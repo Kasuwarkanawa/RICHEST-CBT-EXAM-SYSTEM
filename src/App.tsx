@@ -13,7 +13,7 @@ const load=<T,>(key:string,fallback:T):T=>{try{const v=localStorage.getItem('ric
 export default function App(){
  const [tab,setTab]=useState<Tab>('overview'),[signedIn,setSignedIn]=useState(false),[email,setEmail]=useState('wizardmaster979@gmail.com'),[password,setPassword]=useState('');
  const [exams,setExams]=useState<Exam[]>(()=>load('exams',[])),[candidates,setCandidates]=useState<Candidate[]>(()=>load('candidates',[])),[results,setResults]=useState<Result[]>(()=>load('results',[]));
- const [notice,setNotice]=useState(''); const [search,setSearch]=useState(''); const [editingExam,setEditingExam]=useState(''); const [printResult,setPrintResult]=useState<Result|null>(null);
+ const [notice,setNotice]=useState(''); const [search,setSearch]=useState(''); const [editingExam,setEditingExam]=useState(''); const [printResult,setPrintResult]=useState<Result|null>(null);\n const [candidatePortal,setCandidatePortal]=useState(false),[candidateReg,setCandidateReg]=useState(''),[candidateExamChoice,setCandidateExamChoice]=useState(''),[activeCandidateExam,setActiveCandidateExam]=useState(''),[candidateSeconds,setCandidateSeconds]=useState(0),[candidateAnswers,setCandidateAnswers]=useState<Record<number,number>>({}),[attemptSubmitted,setAttemptSubmitted]=useState(false);
  useEffect(()=>{localStorage.setItem('richest-exams',JSON.stringify(exams));},[exams]);
  useEffect(()=>{localStorage.setItem('richest-candidates',JSON.stringify(candidates));},[candidates]);
  useEffect(()=>{localStorage.setItem('richest-results',JSON.stringify(results));},[results]);
