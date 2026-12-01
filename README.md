@@ -2,14 +2,39 @@
 
 **HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)**
 
-A new, independent project. It is not connected to Kasuwar KANAWA E-STORE or the legacy Richest-result-portal.
+Independent project repository: `Kasuwarkanawa/RICHEST-CBT-EXAM-SYSTEM`.
 
-## Initial scope
-- One Super Admin control panel: wizardmaster979@gmail.com.
-- Create exams, MCQs, duration, pass mark and registration-number assignments.
-- Candidates enter an assigned exam by registration number only. No student, staff or provost portals.
-- Automatic scoring, configurable grading, printable result slips and admission letters.
-- Windows CBT client with offline/LAN operation as a development milestone.
+## Current implemented preview features
+- One Super Admin control panel; admin email allowlist: `wizardmaster979@gmail.com`.
+- Email + password form with no OTP. **Current password check is a frontend preview stub, not secure authentication.**
+- Create examinations/tests, add MCQs, set duration/pass mark and assign candidate registration numbers.
+- Candidate CBT entry by registration number only. No student, staff or provost portal.
+- Timed MCQ preview with automatic submission and local scoring.
+- Export a published exam as a RICHEST JSON package for transfer to an offline computer.
+- Import that exam package into the CBT client; package includes correct answers and must be kept confidential.
+- Export completed CBT results as a JSON transfer file and import matching records into the admin result register.
+- Printable individual result slips, CSV result export and printable admission letter preview.
+- Electron Windows NSIS installer is built by GitHub Actions and uploaded as the workflow artifact `RICHEST-CBT-Windows-Installer`.
 
-## Security and readiness
-This repository is at initial setup. Do not use for official examinations until authentication, exam authorization, secure timing and submission, persistent results, backups and LAN synchronization are implemented and tested. Never store admin secrets in frontend code.
+## Offline package workflow (preview)
+1. On the admin computer, register candidates and create an exam.
+2. Add the MCQ questions and correct answers, assign candidates, then publish the exam.
+3. In the Examinations table, choose **CBT package** for that exam. Keep the JSON file private; it contains the answer key.
+4. Transfer the package to the Windows CBT computer using a USB drive or another approved method.
+5. Open the installed RICHEST CBT app, choose **Open Candidate CBT Exam Entry**, import the JSON package, then enter the candidate registration number and start the assigned exam.
+6. After the candidate submits, export the result transfer JSON from the candidate entry screen.
+7. On the admin computer, open Results & Reports and import the result transfer file. Check the candidate and examination match before treating the record as official.
+
+## Important limitations — not yet approved for official examinations
+- The current web app uses browser `localStorage`. Admin and CBT computers do not share a central database.
+- Exam package import/export is manual file transfer; LAN distribution and automatic result synchronization are not implemented.
+- The admin password is currently only checked for non-empty input in the browser. Do not use a real confidential password or official student records.
+- The offline package contains correct answers for local automatic scoring. Protect it from candidates before and during the examination.
+- The current Electron shell is not a locked-down kiosk. Candidates may still access operating-system controls.
+- No anti-cheating controls, signed exam packages, secure server-side time enforcement, central backups or audit logs are implemented.
+- Grading policy remains subject to official school approval; no GPA/CGPA or grade boundaries are assumed.
+
+## Build
+- Web preview: `npm install` then `npm run build`.
+- Windows installer: `npm run desktop:win`.
+- GitHub Actions runs both web build and Windows installer packaging on pushes to `main`. Download the installer from the workflow run's Artifacts section.
