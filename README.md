@@ -34,7 +34,36 @@ Independent project repository: `Kasuwarkanawa/RICHEST-CBT-EXAM-SYSTEM`.
 - No anti-cheating controls, signed exam packages, secure server-side time enforcement, central backups or audit logs are implemented.
 - Grading policy remains subject to official school approval; no GPA/CGPA or grade boundaries are assumed.
 
+
+## Local wireless-network CBT server (foundation added)
+The repository now includes a Node.js LAN server in `server/index.cjs`. It is designed to run on one designated school computer connected to the school's wireless router. Candidate computers on the same Wi-Fi can reach the server at `http://<SERVER-LAN-IP>:47821`, even when the router has no internet connection.
+
+### Start the local server
+1. Install Node.js 20 or later on the designated server computer.
+2. Download/clone this repository and run `npm install`.
+3. Generate a password hash locally: `npm run server:hash -- "YOUR-STRONG-PASSWORD"` (use at least 12 characters). Copy the printed hash; do not put the password itself in a source file or GitHub.
+4. Set environment variables in the server computer's terminal:
+   - `RICHEST_ADMIN_EMAIL=wizardmaster979@gmail.com`
+   - `RICHEST_ADMIN_PASSWORD_HASH=scrypt:<salt-hex>:<hash-hex>` (paste the generated value)
+   - Optional: `RICHEST_PORT=47821`, `RICHEST_DATA_DIR=./richest-data`
+5. Run `npm run server:start`. Allow Node.js through the computer's private-network firewall only.
+6. Find the server computer's Wi-Fi IPv4 address (for example, `192.168.1.20`) and test `http://192.168.1.20:47821/api/health` from another device on the same Wi-Fi.
+
+### LAN API foundation
+- `GET /api/health`: local server health.
+- `POST /api/admin/login`: email/password login; returns an 8-hour in-memory bearer session.
+- `GET /api/admin/data`: authenticated admin data snapshot.
+- `POST /api/admin/candidates`: add a candidate.
+- `POST /api/admin/exams`: create/update an exam with MCQs and assigned registration numbers.
+- `GET /api/candidate/exams?registrationNumber=...`: list published exams assigned to a registration number.
+- `POST /api/candidate/attempt/start`: start an assigned exam; answer keys are not sent to the candidate.
+- `POST /api/candidate/attempt/:attemptId/submit`: submit answers for server-side scoring.
+
+### Current LAN foundation limitations
+This is the first backend foundation, not a completed production deployment. The existing React admin and candidate screens have not yet been switched over to these API routes. The current exam import/export preview still exists separately. Online cloud synchronization, a LAN discovery screen, Windows server packaging, server-side auto-submit for abandoned attempts, TLS, role/audit administration UI, automated backup/restore, and full end-to-end multi-PC testing remain outstanding. Keep the school Wi-Fi private and restrict firewall access to the examination network. Candidate access by registration number alone is intentionally limited and is not strong identity verification.
+
 ## Build
-- Web preview: `npm install` then `npm run build`.
+- Web preview: `npm install` then `npm run build` (also checks local server JavaScript syntax).
+- Local LAN server: `npm run server:start` after setting the admin password hash as described above.
 - Windows installer: `npm run desktop:win`.
 - GitHub Actions runs both web build and Windows installer packaging on pushes to `main`. Download the installer from the workflow run's Artifacts section.
