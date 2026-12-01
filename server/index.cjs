@@ -1,0 +1,179 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const HOST = process.env.RICHEST_HOST || '0.0.0.0';
+const PORT = Number(process.env.RICHEST_PORT || 47821);
+const ADMIN_EMAIL = (process.env.RICHEST_ADMIN_EMAIL || 'wizardmaster979@gmail.com').toLowerCase();
+const ADMIN_HASH = process.env.RICHEST_ADMIN_PASSWORD_HASH || '';
+const DATA_DIR = path.resolve(process.env.RICHEST_DATA_DIR || path.join(process.cwd(), 'richest-data'));
+const DB_FILE = path.join(DATA_DIR, 'database.json');
+const SCHOOL = 'HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
+const sessions = new Map();
+const attempts = new Map();
+const MAX_BODY = 2 * 1024 * 1024;
+
+function readDb() {
+  try { return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
+  catch { return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [] }; }
+}
+let db = readDb();
+function saveDb() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const temp = DB_FILE + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(db, null, 2), { mode: 0o600 });
+  fs.renameSync(temp, DB_FILE);
+}
+function audit(action, detail) {
+  db.audit.unshift({ id: crypto.randomUUID(), action, detail, at: new Date().toISOString() });
+  db.audit = db.audit.slice(0, 5000);
+}
+function json(res, status, data) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(data));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', chunk => {
+      raw += chunk;
+      if (raw.length > MAX_BODY) { reject(new Error('Request too large')); req.destroy(); }
+    });
+    req.on('end', () => {
+      try { resolve(raw ? JSON.parse(raw) : {}); }
+      catch { reject(new Error('Invalid JSON body')); }
+    });
+    req.on('error', reject);
+  });
+}
+function passwordMatches(password) {
+  // Format: scrypt:<salt hex>:<derived-key hex>. No plaintext password is stored.
+  const parts = ADMIN_HASH.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  try {
+    const expected = Buffer.from(parts[2], 'hex');
+    const actual = crypto.scryptSync(String(password), Buffer.from(parts[1], 'hex'), expected.length);
+    return expected.length > 0 && crypto.timingSafeEqual(actual, expected);
+  } catch { return false; }
+}
+function auth(req) {
+  const value = req.headers.authorization || '';
+  const token = value.startsWith('Bearer ') ? value.slice(7) : '';
+  const session = sessions.get(token);
+  if (!session || session.expiresAt < Date.now()) { if (token) sessions.delete(token); return null; }
+  return session;
+}
+function cleanQuestion(q) {
+  if (!q || typeof q.text !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6) return null;
+  if (!q.options.every(x => typeof x === 'string' && x.trim())) return null;
+  if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length) return null;
+  return { text: q.text.slice(0, 2000), options: q.options.map(x => x.slice(0, 500)), answer: q.answer };
+}
+function safeExam(exam) {
+  return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, passMark: exam.passMark, questions: exam.questions.map(({ text, options }) => ({ text, options })), assigned: exam.assigned, status: exam.status };
+}
+function sendCandidateExam(exam) {
+  return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, questionCount: exam.questions.length };
+}
+function privateLanOrigin(origin) {
+  if (!origin) return true;
+  try {
+    const u = new URL(origin);
+    const host = u.hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' ||
+      /^10\./.test(host) || /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+  } catch { return false; }
+}
+const server = http.createServer(async (req, res) => {
+  const origin = req.headers.origin;
+  if (!privateLanOrigin(origin)) return json(res, 403, { error: 'Origin not allowed on the RICHEST local network.' });
+  if (origin) {
+    res.setHeader('access-control-allow-origin', origin);
+    res.setHeader('vary', 'Origin');
+    res.setHeader('access-control-allow-headers', 'content-type, authorization');
+    res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+  }
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  const url = new URL(req.url, 'http://localhost');
+  try {
+    if (req.method === 'GET' && url.pathname === '/api/health') {
+      return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: 'LAN', school: SCHOOL, time: new Date().toISOString() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/login') {
+      const body = await readBody(req);
+      if (!ADMIN_HASH) return json(res, 503, { error: 'Admin password hash is not configured. Follow the server setup instructions.' });
+      if (String(body.email || '').toLowerCase() !== ADMIN_EMAIL || !passwordMatches(body.password)) {
+        audit('admin_login_failed', { email: String(body.email || '').slice(0, 120) }); saveDb();
+        return json(res, 401, { error: 'Invalid admin email or password.' });
+      }
+      const token = crypto.randomBytes(32).toString('hex');
+      sessions.set(token, { role: 'admin', expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
+      audit('admin_login', { email: ADMIN_EMAIL }); saveDb();
+      return json(res, 200, { token, expiresIn: 28800, email: ADMIN_EMAIL });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/logout') {
+      const session = auth(req); if (!session) return json(res, 401, { error: 'Admin session required.' });
+      sessions.delete((req.headers.authorization || '').slice(7));
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname.startsWith('/api/admin/')) {
+      if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
+      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams.map(safeExam), results: db.results, audit: db.audit.slice(0, 200) });
+      if (req.method === 'POST' && url.pathname === '/api/admin/candidates') {
+        const body = await readBody(req); const regNo = String(body.regNo || '').trim().toUpperCase();
+        if (!regNo || !String(body.name || '').trim()) return json(res, 400, { error: 'Registration number and candidate name are required.' });
+        if (db.candidates.some(c => c.regNo === regNo)) return json(res, 409, { error: 'Registration number already exists.' });
+        const candidate = { regNo, name: String(body.name).trim().slice(0, 160), department: String(body.department || '').slice(0, 120), level: String(body.level || '').slice(0, 40) };
+        db.candidates.push(candidate); audit('candidate_created', { regNo }); saveDb(); return json(res, 201, candidate);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/exams') {
+        const body = await readBody(req);
+        const questions = Array.isArray(body.questions) ? body.questions.map(cleanQuestion) : [];
+        if (!body.title || !body.course || !Number.isInteger(Number(body.duration)) || Number(body.duration) < 1 || questions.some(q => !q)) return json(res, 400, { error: 'Exam details or MCQ questions are invalid.' });
+        const exam = { id: String(body.id || crypto.randomUUID()), title: String(body.title).slice(0, 200), course: String(body.course).slice(0, 120), kind: body.kind === 'Test' ? 'Test' : 'Examination', duration: Number(body.duration), passMark: Math.min(100, Math.max(0, Number(body.passMark || 0))), questions, assigned: Array.isArray(body.assigned) ? [...new Set(body.assigned.map(x => String(x).toUpperCase()))] : [], status: body.status === 'Published' && questions.length && body.assigned?.length ? 'Published' : 'Draft' };
+        const index = db.exams.findIndex(x => x.id === exam.id); if (index >= 0) db.exams[index] = exam; else db.exams.push(exam);
+        audit('exam_saved', { examId: exam.id, status: exam.status }); saveDb(); return json(res, 201, safeExam(exam));
+      }
+      return json(res, 404, { error: 'Admin endpoint not found.' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/candidate/exams') {
+      const regNo = String(url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
+      if (!db.candidates.some(c => c.regNo === regNo)) return json(res, 404, { error: 'Candidate registration number not found.' });
+      return json(res, 200, db.exams.filter(e => e.status === 'Published' && e.assigned.includes(regNo)).map(sendCandidateExam));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/candidate/attempt/start') {
+      const body = await readBody(req); const regNo = String(body.registrationNumber || '').trim().toUpperCase();
+      if (!db.candidates.some(c => c.regNo === regNo)) return json(res, 404, { error: 'Candidate registration number not found.' });
+      const exam = db.exams.find(e => e.id === body.examId && e.status === 'Published' && e.assigned.includes(regNo));
+      if (!exam || !exam.questions.length) return json(res, 403, { error: 'This examination is not assigned or available.' });
+      const id = crypto.randomUUID(); const startedAt = Date.now(); const endsAt = startedAt + exam.duration * 60000;
+      attempts.set(id, { id, regNo, examId: exam.id, startedAt, endsAt, submitted: false });
+      audit('candidate_attempt_started', { regNo, examId: exam.id }); saveDb();
+      return json(res, 201, { attemptId: id, endsAt: new Date(endsAt).toISOString(), exam: { ...sendCandidateExam(exam), questions: exam.questions.map(({ text, options }) => ({ text, options })) } });
+    }
+    if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/submit')) {
+      const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
+      if (!attempt || attempt.submitted) return json(res, 404, { error: 'Attempt not found or already submitted.' });
+      const body = await readBody(req); const exam = db.exams.find(e => e.id === attempt.examId);
+      if (!exam) return json(res, 404, { error: 'Exam record not found.' });
+      const answers = Array.isArray(body.answers) ? body.answers : [];
+      const score = exam.questions.reduce((sum, q, i) => sum + (Number.isInteger(answers[i]) && answers[i] === q.answer ? 1 : 0), 0);
+      const percentage = exam.questions.length ? Math.round(score / exam.questions.length * 10000) / 100 : 0;
+      const result = { id: crypto.randomUUID(), regNo: attempt.regNo, examId: exam.id, score, total: exam.questions.length, percentage, passed: percentage >= exam.passMark, date: new Date().toISOString(), submittedAfterDeadline: Date.now() > attempt.endsAt };
+      attempt.submitted = true; db.results.unshift(result); audit('candidate_attempt_submitted', { regNo: attempt.regNo, examId: exam.id, resultId: result.id }); saveDb();
+      return json(res, 201, { result });
+    }
+    return json(res, 404, { error: 'Route not found.' });
+  } catch (error) {
+    return json(res, 400, { error: error.message || 'Request failed.' });
+  }
+});
+server.listen(PORT, HOST, () => {
+  console.log('RICHEST Local CBT Server listening on ' + HOST + ':' + PORT);
+  console.log('School Wi-Fi clients should use http://<SERVER-LAN-IP>:' + PORT);
+  if (!ADMIN_HASH) console.warn('WARNING: RICHEST_ADMIN_PASSWORD_HASH is not set; admin login is disabled.');
+});
