@@ -78,6 +78,21 @@ function safeExam(exam) {
 function sendCandidateExam(exam) {
   return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, questionCount: exam.questions.length };
 }
+function completeAttempt(attempt, answers, forcedByTimer) {
+  if (!attempt || attempt.submitted) return null;
+  const exam = db.exams.find(e => e.id === attempt.examId);
+  if (!exam) return null;
+  const late = forcedByTimer || Date.now() > attempt.endsAt;
+  const submittedAnswers = late ? [] : (Array.isArray(answers) ? answers : []);
+  const score = exam.questions.reduce((sum, q, i) => sum + (Number.isInteger(submittedAnswers[i]) && submittedAnswers[i] === q.answer ? 1 : 0), 0);
+  const percentage = exam.questions.length ? Math.round(score / exam.questions.length * 10000) / 100 : 0;
+  const result = { id: crypto.randomUUID(), regNo: attempt.regNo, examId: exam.id, score, total: exam.questions.length, percentage, passed: percentage >= exam.passMark, date: new Date().toISOString(), submittedAfterDeadline: late };
+  attempt.submitted = true;
+  db.results.unshift(result);
+  audit('candidate_attempt_submitted', { regNo: attempt.regNo, examId: exam.id, resultId: result.id, autoSubmitted: Boolean(forcedByTimer) });
+  saveDb();
+  return result;
+}
 function privateLanOrigin(origin) {
   if (!origin) return true;
   try {
@@ -151,7 +166,10 @@ const server = http.createServer(async (req, res) => {
       const exam = db.exams.find(e => e.id === body.examId && e.status === 'Published' && e.assigned.includes(regNo));
       if (!exam || !exam.questions.length) return json(res, 403, { error: 'This examination is not assigned or available.' });
       const id = crypto.randomUUID(); const startedAt = Date.now(); const endsAt = startedAt + exam.duration * 60000;
-      attempts.set(id, { id, regNo, examId: exam.id, startedAt, endsAt, submitted: false });
+      const attempt = { id, regNo, examId: exam.id, startedAt, endsAt, submitted: false };
+      attempts.set(id, attempt);
+      const timer = setTimeout(() => completeAttempt(attempt, [], true), exam.duration * 60000);
+      if (typeof timer.unref === 'function') timer.unref();
       audit('candidate_attempt_started', { regNo, examId: exam.id }); saveDb();
       return json(res, 201, { attemptId: id, endsAt: new Date(endsAt).toISOString(), exam: { ...sendCandidateExam(exam), questions: exam.questions.map(({ text, options }) => ({ text, options })) } });
     }
@@ -160,11 +178,8 @@ const server = http.createServer(async (req, res) => {
       if (!attempt || attempt.submitted) return json(res, 404, { error: 'Attempt not found or already submitted.' });
       const body = await readBody(req); const exam = db.exams.find(e => e.id === attempt.examId);
       if (!exam) return json(res, 404, { error: 'Exam record not found.' });
-      const answers = Array.isArray(body.answers) ? body.answers : [];
-      const score = exam.questions.reduce((sum, q, i) => sum + (Number.isInteger(answers[i]) && answers[i] === q.answer ? 1 : 0), 0);
-      const percentage = exam.questions.length ? Math.round(score / exam.questions.length * 10000) / 100 : 0;
-      const result = { id: crypto.randomUUID(), regNo: attempt.regNo, examId: exam.id, score, total: exam.questions.length, percentage, passed: percentage >= exam.passMark, date: new Date().toISOString(), submittedAfterDeadline: Date.now() > attempt.endsAt };
-      attempt.submitted = true; db.results.unshift(result); audit('candidate_attempt_submitted', { regNo: attempt.regNo, examId: exam.id, resultId: result.id }); saveDb();
+      const result = completeAttempt(attempt, body.answers, false);
+      if (!result) return json(res, 409, { error: 'Attempt has already been submitted.' });
       return json(res, 201, { result });
     }
     return json(res, 404, { error: 'Route not found.' });
