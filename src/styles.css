@@ -57,3 +57,30 @@
 .exam-editor .assign-list label{padding:7px;border:1px solid #e5ece7;border-radius:7px;background:#fff}
 .exam-editor .question-list{max-height:220px;overflow:auto}
 @media(max-width:760px){.exam-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Individual printable academic result slip */
+.result-slip{display:none;max-width:850px;margin:24px auto;padding:42px 48px;background:#fff;border:1px solid #d8e3da;color:#26392e;line-height:1.6}
+.slip-header{display:flex;align-items:center;gap:18px;text-align:center;justify-content:center}
+.slip-crest{width:58px;height:58px;border:2px solid #c9a85c;border-radius:50%;display:grid;place-items:center;color:#174b36;flex:none}
+.slip-header h1{font:800 15px/1.4 Manrope;color:#174b36;margin:0}
+.slip-header p{font-size:9px;letter-spacing:2px;color:#73877a;margin:5px 0}
+.slip-header b{font-size:9px;letter-spacing:1.6px;color:#b08b3e}
+.slip-rule{height:4px;background:linear-gradient(90deg,#174b36 0 78%,#c6a65c 78%);margin:22px 0}
+.slip-meta{display:flex;justify-content:space-between;font-size:9px;color:#65776b}
+.result-slip>h2{text-align:center;font:800 15px Manrope;letter-spacing:1.2px;color:#174b36;margin:30px 0 20px}
+.slip-details{display:grid;grid-template-columns:1fr 1fr;border:1px solid #dfe8e1}
+.slip-details>div{padding:13px 15px;border-bottom:1px solid #e8eee9}
+.slip-details>div:nth-child(odd){border-right:1px solid #e8eee9}
+.slip-details small,.slip-details b{display:block}
+.slip-details small,.slip-score small{font-size:8px;letter-spacing:1px;color:#829187;margin-bottom:5px}
+.slip-details b{font-size:10px;color:#294b37}
+.slip-score{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0}
+.slip-score>div{padding:14px;background:#f5f8f5;border:1px solid #e4ebe5;border-radius:8px}
+.slip-score small,.slip-score strong{display:block}
+.slip-score strong{font:800 18px Manrope;color:#174b36}
+.slip-policy{font-size:9px;color:#65776b;line-height:1.7}
+.slip-signatures{display:flex;justify-content:space-between;margin:42px 0 22px;font-size:9px;color:#42594a}
+.slip-disclaimer{border-top:1px solid #e5ece6;padding-top:12px;text-align:center;color:#9b7130;font-size:8px;letter-spacing:.2px}
+@media print{.printing-result .sidebar,.printing-result .main>*:not(.result-slip){display:none!important}.printing-result .main{padding:0!important;margin:0!important;max-width:none!important}.printing-result .result-slip{display:block!important;border:0;margin:0 auto;padding:16mm 14mm;max-width:none}.printing-result .slip-score strong{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media(max-width:700px){.result-slip{padding:22px 16px}.slip-details{grid-template-columns:1fr}.slip-details>div:nth-child(odd){border-right:0}.slip-meta{flex-direction:column}.slip-score{grid-template-columns:1fr}}
