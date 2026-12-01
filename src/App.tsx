@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { GraduationCap, LayoutDashboard, ClipboardList, Users, FileText, Settings, LogOut, Plus, Search, Bell, ShieldCheck, Monitor, BookOpen, Printer, Trash2, Download, AlertTriangle } from 'lucide-react';
 
 type Tab='overview'|'exams'|'candidates'|'results'|'admission'|'settings';
