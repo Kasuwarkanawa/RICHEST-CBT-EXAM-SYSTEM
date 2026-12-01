@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node --check server/index.cjs && node --check server/create-admin-hash.cjs && tsc -b && vite build",
     "preview": "vite preview",
     "desktop": "electron .",
-    "desktop:win": "npm run build && electron-builder --win nsis --publish never"
+    "desktop:win": "npm run build && electron-builder --win nsis --publish never",
+    "server:start": "node server/index.cjs",
+    "server:hash": "node server/create-admin-hash.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",
