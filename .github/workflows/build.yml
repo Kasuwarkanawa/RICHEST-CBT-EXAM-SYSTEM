@@ -16,3 +16,19 @@ jobs:
           node-version: 20
       - run: npm install
       - run: npm run build
+  windows-installer:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run desktop:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RICHEST-CBT-Windows-Installer
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
