@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "desktop": "electron .",
-    "desktop:win": "npm run build && electron-builder --win nsis"
+    "desktop:win": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "react": "^18.3.1",
