@@ -132,7 +132,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (req.method === 'GET' && url.pathname === '/api/health') {
-      return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: 'LAN', school: SCHOOL, time: new Date().toISOString() });
+      return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: 'LAN', school: SCHOOL, adminConfigured: Boolean(ADMIN_HASH), time: new Date().toISOString() });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/login') {
       const body = await readBody(req);
