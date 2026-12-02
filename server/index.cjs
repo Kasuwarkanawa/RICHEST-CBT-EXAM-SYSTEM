@@ -156,6 +156,12 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/admin/')) {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
       if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams, results: db.results, audit: db.audit.slice(0, 200) });
+      if (req.method === 'GET' && url.pathname === '/api/admin/backup') {
+        persistAttempts();
+        const backup = { format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db };
+        res.setHeader('content-disposition', 'attachment; filename="RICHEST-Local-Server-Backup.json"');
+        return json(res, 200, backup);
+      }
       if (req.method === 'POST' && url.pathname === '/api/admin/candidates') {
         const body = await readBody(req); const regNo = String(body.regNo || '').trim().toUpperCase();
         if (!regNo || !String(body.name || '').trim()) return json(res, 400, { error: 'Registration number and candidate name are required.' });
