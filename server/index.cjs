@@ -183,7 +183,7 @@ const server = http.createServer(async (req, res) => {
         const result = { id: String(body.id || crypto.randomUUID()), regNo, examId, score, total, percentage: Math.round(score / total * 10000) / 100, date: importedDate, source };
         const index = db.results.findIndex(x => x.id === result.id);
         if (index >= 0) db.results[index] = result; else db.results.unshift(result);
-        audit('manual_result_saved', { regNo, examId, resultId: result.id });
+        audit(source === 'offline_import' ? 'offline_result_imported' : 'manual_result_saved', { regNo, examId, resultId: result.id });
         saveDb();
         return json(res, 201, result);
       }
