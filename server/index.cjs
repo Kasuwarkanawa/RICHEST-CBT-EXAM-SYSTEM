@@ -22,6 +22,7 @@ function readDb() {
 }
 let db = readDb();
 if (!Array.isArray(db.attempts)) db.attempts = [];
+if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
 for (const savedAttempt of db.attempts) {
   if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
 }
@@ -156,7 +157,20 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
-      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams, results: db.results, audit: db.audit.slice(0, 200) });
+      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams, results: db.results, gradeBands: db.gradeBands, audit: db.audit.slice(0, 200) });
+      if (req.method === 'PUT' && url.pathname === '/api/admin/settings/grades') {
+        const body = await readBody(req);
+        if (!Array.isArray(body.gradeBands) || body.gradeBands.length > 6) return json(res, 400, { error: 'Grade scale must contain no more than six grade bands.' });
+        const seenGrades = new Set(); const seenMinimums = new Set(); const gradeBands = [];
+        for (const item of body.gradeBands) {
+          const grade = String(item?.grade || '').trim().toUpperCase(); const minimum = Number(item?.minimum);
+          if (!['A', 'B', 'C', 'D', 'E', 'F'].includes(grade) || seenGrades.has(grade) || !Number.isFinite(minimum) || minimum < 0 || minimum > 100 || seenMinimums.has(minimum)) return json(res, 400, { error: 'Each grade must be unique and have a unique minimum percentage from 0 to 100.' });
+          seenGrades.add(grade); seenMinimums.add(minimum); gradeBands.push({ grade, minimum });
+        }
+        db.gradeBands = gradeBands.sort((a, b) => a.grade.localeCompare(b.grade));
+        audit('grade_scale_updated', { grades: db.gradeBands.map(x => x.grade) }); saveDb();
+        return json(res, 200, { gradeBands: db.gradeBands });
+      }
       if (req.method === 'GET' && url.pathname === '/api/admin/backup') {
         persistAttempts();
         const backup = { format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db };
