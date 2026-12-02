@@ -1,0 +1,32 @@
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ConfigDir = Join-Path $env:LOCALAPPDATA 'RICHEST-CBT'
+$ConfigPath = Join-Path $ConfigDir 'server-config.json'
+$LogPath = Join-Path $ConfigDir 'server.log'
+if (-not (Test-Path $ConfigPath)) { throw "RICHEST server config not found. Run Setup-RICHEST-Server.ps1 first." }
+$Config = Get-Content -Raw -Path $ConfigPath | ConvertFrom-Json
+if (-not $Config.adminEmail -or -not $Config.passwordHash) { throw "RICHEST server config is incomplete. Run Setup-RICHEST-Server.ps1 again." }
+$Port = 47821
+$Listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($Listener) {
+  Write-Output "RICHEST Local Server is already listening on port $Port (PID $($Listener.OwningProcess))."
+  exit 0
+}
+$Node = (Get-Command node -ErrorAction Stop).Source
+$env:RICHEST_ADMIN_EMAIL = [string]$Config.adminEmail
+$env:RICHEST_ADMIN_PASSWORD_HASH = [string]$Config.passwordHash
+$env:RICHEST_PORT = [string]$Port
+$env:RICHEST_DATA_DIR = Join-Path $Root 'richest-data'
+$env:RICHEST_HOST = '0.0.0.0'
+$Process = Start-Process -FilePath $Node -ArgumentList 'server/index.cjs' -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput $LogPath -RedirectStandardError ($LogPath + '.err')
+Start-Sleep -Seconds 2
+$Health = $false
+try { $Health = (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 4).ok -eq $true } catch {}
+if ($Health) {
+  Write-Output "RICHEST Local Server is running. PID $($Process.Id)."
+  Write-Output "Local address: http://localhost:$Port"
+  Write-Output "LAN address: http://<THIS-PC-WIFI-IP>:$Port"
+  Write-Output "Log: $LogPath"
+} else {
+  Write-Warning "Server process started but health check did not pass. Check $LogPath and $($LogPath).err"
+}
