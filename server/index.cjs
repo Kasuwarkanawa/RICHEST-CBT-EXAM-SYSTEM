@@ -94,7 +94,7 @@ function sendCandidateExam(exam) {
 }
 function completeAttempt(attempt, answers, forcedByTimer) {
   if (!attempt || attempt.submitted) return null;
-  const exam = db.exams.find(e => e.id === attempt.examId);
+  const exam = attempt.examSnapshot || db.exams.find(e => e.id === attempt.examId);
   if (!exam) return null;
   const late = forcedByTimer || Date.now() > attempt.endsAt;
   // The server is the source of truth. Never score answers supplied in the submit request.
@@ -216,7 +216,7 @@ const server = http.createServer(async (req, res) => {
       const exam = db.exams.find(e => e.id === body.examId && e.status === 'Published' && e.assigned.includes(regNo));
       if (!exam || !exam.questions.length) return json(res, 403, { error: 'This examination is not assigned or available.' });
       const id = crypto.randomUUID(); const startedAt = Date.now(); const endsAt = startedAt + exam.duration * 60000;
-      const attempt = { id, regNo, examId: exam.id, startedAt, endsAt, submitted: false, answers: [] };
+      const attempt = { id, regNo, examId: exam.id, examSnapshot: JSON.parse(JSON.stringify(exam)), startedAt, endsAt, submitted: false, answers: [] };
       attempts.set(id, attempt);
       audit('candidate_attempt_started', { regNo, examId: exam.id }); persistAttempts(); saveDb();
       scheduleAttempt(attempt);
@@ -228,7 +228,7 @@ const server = http.createServer(async (req, res) => {
       if (attempt.submitted) return json(res, 200, { result: attempt.result });
       if (Date.now() >= attempt.endsAt) return json(res, 409, { error: 'Examination time has expired.' });
       const body = await readBody(req); const index = Number(body.questionIndex); const option = Number(body.optionIndex);
-      const exam = db.exams.find(e => e.id === attempt.examId);
+      const exam = attempt.examSnapshot || db.exams.find(e => e.id === attempt.examId);
       if (!exam || !Number.isInteger(index) || index < 0 || index >= exam.questions.length || !Number.isInteger(option) || option < 0 || option >= exam.questions[index].options.length) return json(res, 400, { error: 'Invalid answer selection.' });
       attempt.answers[index] = option;
       persistAttempts(); saveDb();
@@ -237,7 +237,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname.startsWith('/api/candidate/attempt/')) {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
       if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
-      const exam = db.exams.find(e => e.id === attempt.examId);
+      const exam = attempt.examSnapshot || db.exams.find(e => e.id === attempt.examId);
       return json(res, 200, {
         submitted: attempt.submitted,
         result: attempt.result || null,
