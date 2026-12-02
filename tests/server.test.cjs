@@ -118,6 +118,21 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     });
     assert.equal(examResponse.status, 201);
 
+    const manualResultResponse = await fetch(baseUrl + '/api/admin/results', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ regNo: 'RICHEST/TEST/001', examId: 'test-exam-001', score: 8, total: 10 })
+    });
+    assert.equal(manualResultResponse.status, 201);
+    const manualResult = await manualResultResponse.json();
+    assert.equal(manualResult.percentage, 80);
+    assert.equal(manualResult.source, 'manual');
+
+    const invalidManualResult = await fetch(baseUrl + '/api/admin/results', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ regNo: 'RICHEST/TEST/001', examId: 'test-exam-001', score: 11, total: 10 })
+    });
+    assert.equal(invalidManualResult.status, 400);
+
     const lookup = await fetch(baseUrl + '/api/candidate/lookup?registrationNumber=RICHEST%2FTEST%2F001');
     assert.equal(lookup.status, 200);
     assert.equal((await lookup.json()).exams.length, 1);
@@ -178,14 +193,14 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     const data = await fetch(baseUrl + '/api/admin/data', { headers: { authorization: 'Bearer ' + restoredAdminToken } });
     assert.equal(data.status, 200);
     const adminData = await data.json();
-    assert.equal(adminData.results.length, 1);
+    assert.equal(adminData.results.length, 2);
     assert.ok(adminData.audit.some(event => event.action === 'candidate_attempt_submitted'));
 
     const backupResponse = await fetch(baseUrl + '/api/admin/backup', { headers: { authorization: 'Bearer ' + restoredAdminToken } });
     assert.equal(backupResponse.status, 200);
     const backup = await backupResponse.json();
     assert.equal(backup.format, 'RICHEST_LOCAL_SERVER_BACKUP');
-    assert.equal(backup.database.results.length, 1);
+    assert.equal(backup.database.results.length, 2);
     assert.equal(backup.database.attempts.length, 1);
     const deniedBackup = await fetch(baseUrl + '/api/admin/backup');
     assert.equal(deniedBackup.status, 401);
