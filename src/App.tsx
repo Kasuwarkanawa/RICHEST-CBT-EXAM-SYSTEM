@@ -25,7 +25,7 @@ export default function App(){
  };
  const testLanConnection=async()=>{
   setLanBusy(true);
-  try{const response=await fetch(lanUrl+'/api/health',{cache:'no-store',signal:AbortSignal.timeout(12000)});const data=await response.json();if(!response.ok||!data.ok)throw new Error('Local Server health check failed.');setLanStatus('Connected · LAN');show('Connected to RICHEST Local Server.');}
+  try{const response=await fetch(lanUrl+'/api/health',{cache:'no-store',signal:AbortSignal.timeout(12000)});const data=await response.json();if(!response.ok||!data.ok)throw new Error('Local Server health check failed.');if(data.adminConfigured===false){setLanStatus('Connected · Admin setup required');show('Server is online, but the admin password is not configured. Run Setup-RICHEST-Server.ps1 on the school server PC.');return;}setLanStatus('Connected · LAN · Admin ready');show('RICHEST Local Server is online and admin setup is ready.');}
   catch(error){setLanStatus('Offline / unreachable');show(error instanceof Error?error.message:'Could not reach Local Server.');}
   finally{setLanBusy(false);}
  };
