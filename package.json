@@ -11,7 +11,8 @@
     "desktop:win": "npm run build && electron-builder --win nsis --publish never",
     "server:start": "node server/index.cjs",
     "server:hash": "node server/create-admin-hash.cjs",
-    "test": "node --test tests/*.test.cjs"
+    "test": "node --test tests/*.test.cjs",
+    "server:restore": "node server/restore-backup.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",
