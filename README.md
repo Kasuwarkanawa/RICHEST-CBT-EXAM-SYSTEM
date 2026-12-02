@@ -80,7 +80,7 @@ Keep the designated server computer powered on throughout the examination. Use a
 | `GET /api/admin/backup` | Authenticated full JSON backup |
 | `POST /api/admin/candidates` | Add/update candidate |
 | `POST /api/admin/exams` | Add/update assessment and assignments |
-| `POST /api/admin/results` | Save a validated manual academic result |
+| `POST /api/admin/results` | Save a validated manual result or an authenticated offline CBT result import |
 | `GET /api/candidate/lookup?registrationNumber=...` | Candidate lookup and assigned published assessments |
 | `POST /api/candidate/attempt/start` | Start an assigned assessment |
 | `POST /api/candidate/attempt/:attemptId/answer` | Save a candidate answer |
