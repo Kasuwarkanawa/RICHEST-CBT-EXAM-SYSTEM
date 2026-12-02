@@ -61,7 +61,7 @@ The Node.js Local Server serves the built web application and API from one desig
    powershell -NoProfile -ExecutionPolicy Bypass -File .\\Start-RICHEST-Server.ps1
    ```
 
-   To check it, open `http://localhost:47821/api/health`. The server log is stored at `%LOCALAPPDATA%\\RICHEST-CBT\\server.log`.
+   To check it, open `http://localhost:47821/api/health`. The server log is stored at `%LOCALAPPDATA%\\RICHEST-CBT\\server.log`, and the Local Server database is stored at `%LOCALAPPDATA%\\RICHEST-CBT\\data` so it remains separate from downloaded source folders.
 
 6. Allow Node.js through the computer's private-network firewall. Keep the designated server computer powered on and signed in throughout examinations.
 7. Find the server computer's Wi-Fi IPv4 address. On each school computer, open `http://<SERVER-LAN-IP>:47821`.
