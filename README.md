@@ -47,24 +47,25 @@ The Node.js Local Server serves the built web application and API from one desig
 1. Install Node.js 20 or later on the designated server computer.
 2. Download/clone this repository and run `npm install`.
 3. Build the application: `npm run build`.
-4. Generate a strong admin password hash locally:
+4. Run the Windows setup helper from PowerShell:
 
-   ```bash
-   npm run server:hash -- "YOUR-STRONG-PASSWORD"
+   ```powershell
+   .\\Setup-RICHEST-Server.ps1
    ```
 
-   Use a password of at least 12 characters. Copy the generated `scrypt:...` hash. Never commit the plain password or hash to GitHub.
+   Enter the admin email and a NEW private password of at least 12 characters when prompted. The helper generates a scrypt hash without placing the password in the command line, saves the hash under `%LOCALAPPDATA%\\RICHEST-CBT` (not in the GitHub repository), registers a Windows Task Scheduler task, and starts the Local Server. Never commit the local configuration or password hash to GitHub.
 
-5. Set the following environment variables on the server computer:
-   - `RICHEST_ADMIN_EMAIL=wizardmaster979@gmail.com`
-   - `RICHEST_ADMIN_PASSWORD_HASH=scrypt:<salt-hex>:<hash-hex>`
-   - Optional: `RICHEST_PORT=47821`
-   - Optional: `RICHEST_DATA_DIR=./richest-data`
+5. The helper configures the server to start automatically when the designated Windows account signs in after a reboot. To start it manually, run:
 
-6. Start the server with `npm run server:start`.
-7. Allow Node.js through the computer's private-network firewall.
-8. Find the server computer's Wi-Fi IPv4 address. On each school computer, open `http://<SERVER-LAN-IP>:47821`.
-9. The admin enters the Local Server address, configured email, and password. Candidates use the same server address and their registration numbers.
+   ```powershell
+   .\\Start-RICHEST-Server.ps1
+   ```
+
+   To check it, open `http://localhost:47821/api/health`. The server log is stored at `%LOCALAPPDATA%\\RICHEST-CBT\\server.log`.
+
+6. Allow Node.js through the computer's private-network firewall. Keep the designated server computer powered on and signed in throughout examinations.
+7. Find the server computer's Wi-Fi IPv4 address. On each school computer, open `http://<SERVER-LAN-IP>:47821`.
+8. The admin enters the Local Server address, configured email, and password. Candidates use the same server address and their registration numbers.
 
 Keep the designated server computer powered on throughout the examination. Use a protected school Wi-Fi network and restrict firewall access to that network.
 
@@ -134,7 +135,7 @@ GitHub Actions runs the automated server integration test, web build, and Window
 
 - The Local Server uses a JSON file database, not a production-grade database. Maintain external backups and test recovery before official use.
 - A validated command-line backup restore is implemented; an in-dashboard restore workflow, automated backup scheduling, kiosk lockdown, and anti-cheating controls are not implemented.
-- The Windows installer packages the Electron client; it does not automatically install or start the separate Local Server. The designated server computer needs Node.js and the server start command.
+- The Windows installer packages the Electron client; it does not automatically install the separate Node.js Local Server. The designated server computer needs Node.js, and the Windows setup helper must be run once to configure the Local Server and its logon startup task.
 - LAN communication currently uses HTTP, not TLS. Never expose the Local Server to the public internet.
 - Candidate registration-number-only access is the requested workflow, but it does not strongly verify candidate identity.
 - Exam answer keys are held by the server and are not returned in the candidate attempt response. Any separately exported exam package containing answer keys must be kept confidential.
