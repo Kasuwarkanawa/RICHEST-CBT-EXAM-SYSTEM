@@ -231,6 +231,18 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     });
     assert.equal(editDuringAttempt.status, 201);
 
+    const saveGrades = await fetch(baseUrl + '/api/admin/settings/grades', {
+      method: 'PUT', headers: adminHeaders,
+      body: JSON.stringify({ gradeBands: [{ grade: 'A', minimum: 80 }, { grade: 'B', minimum: 70 }, { grade: 'C', minimum: 60 }] })
+    });
+    assert.equal(saveGrades.status, 200);
+    assert.equal((await saveGrades.json()).gradeBands.length, 3);
+    const invalidGrades = await fetch(baseUrl + '/api/admin/settings/grades', {
+      method: 'PUT', headers: adminHeaders,
+      body: JSON.stringify({ gradeBands: [{ grade: 'A', minimum: 80 }, { grade: 'B', minimum: 80 }] })
+    });
+    assert.equal(invalidGrades.status, 400);
+
     await stopServer(child);
     child = null;
 
@@ -277,6 +289,8 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(data.status, 200);
     const adminData = await data.json();
     assert.equal(adminData.results.length, 3);
+    assert.deepEqual(adminData.gradeBands, [{ grade: 'A', minimum: 80 }, { grade: 'B', minimum: 70 }, { grade: 'C', minimum: 60 }]);
+    assert.ok(adminData.audit.some(event => event.action === 'grade_scale_updated'));
     assert.ok(adminData.audit.some(event => event.action === 'candidate_attempt_submitted'));
 
     const backupResponse = await fetch(baseUrl + '/api/admin/backup', { headers: { authorization: 'Bearer ' + restoredAdminToken } });
