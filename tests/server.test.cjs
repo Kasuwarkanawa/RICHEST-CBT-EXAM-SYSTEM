@@ -167,17 +167,25 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(duplicateBody.alreadySubmitted, true);
     assert.equal(duplicateBody.result.id, firstResult.id);
 
-    const data = await fetch(baseUrl + '/api/admin/data', { headers: { authorization: 'Bearer ' + token } });
+    // Admin sessions are intentionally memory-only and must be re-established after a server restart.
+    const relogin = await fetch(baseUrl + '/api/admin/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password })
+    });
+    assert.equal(relogin.status, 200);
+    const { token: restoredAdminToken } = await relogin.json();
+
+    const data = await fetch(baseUrl + '/api/admin/data', { headers: { authorization: 'Bearer ' + restoredAdminToken } });
     assert.equal(data.status, 200);
     const adminData = await data.json();
     assert.equal(adminData.results.length, 1);
     assert.ok(adminData.audit.some(event => event.action === 'candidate_attempt_submitted'));
 
     const logout = await fetch(baseUrl + '/api/admin/logout', {
-      method: 'POST', headers: { authorization: 'Bearer ' + token }
+      method: 'POST', headers: { authorization: 'Bearer ' + restoredAdminToken }
     });
     assert.equal(logout.status, 200);
-    const afterLogout = await fetch(baseUrl + '/api/admin/data', { headers: { authorization: 'Bearer ' + token } });
+    const afterLogout = await fetch(baseUrl + '/api/admin/data', { headers: { authorization: 'Bearer ' + restoredAdminToken } });
     assert.equal(afterLogout.status, 401);
   } finally {
     await stopServer(child);
