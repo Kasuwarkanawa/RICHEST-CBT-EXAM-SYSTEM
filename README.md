@@ -54,6 +54,7 @@ The Node.js Local Server serves the built web application and API from one desig
    ```
 
    Enter the admin email and a NEW private password of at least 12 characters when prompted. The helper generates a scrypt hash without placing the password in the command line, saves the hash under `%LOCALAPPDATA%\\RICHEST-CBT` (not in the GitHub repository), registers a Windows Task Scheduler task, and starts the Local Server. Never commit the local configuration or password hash to GitHub.
+   Run PowerShell as **Administrator** so the helper can also create the inbound Windows Firewall rule for TCP port `47821` on Domain/Private network profiles. If you run it without administrator rights, the helper warns that other school computers may be blocked until the firewall rule is added by an administrator.
 
 5. The helper configures the server to start automatically when the designated Windows account signs in after a reboot. To start it manually, run:
 
@@ -69,7 +70,7 @@ The Node.js Local Server serves the built web application and API from one desig
 
    The diagnostic checks the TCP listener, HTTP health endpoint, startup task, and recent server logs. To check it manually, open `http://localhost:47821/api/health`. The server log is stored at `%LOCALAPPDATA%\\RICHEST-CBT\\server.log`, and the Local Server database is stored at `%LOCALAPPDATA%\\RICHEST-CBT\\data` so it remains separate from downloaded source folders.
 
-6. Allow Node.js through the computer's private-network firewall. Keep the designated server computer powered on and signed in throughout examinations.
+6. Keep the designated server computer powered on and signed in throughout examinations. The setup helper opens TCP port `47821` for trusted Domain/Private network profiles when run as Administrator.
 7. Find the server computer's Wi-Fi IPv4 address. On each school computer, open `http://<SERVER-LAN-IP>:47821`.
 8. The admin enters the Local Server address, configured email, and password. Candidates use the same server address and their registration numbers.
 
