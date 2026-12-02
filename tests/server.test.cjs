@@ -1,0 +1,186 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+
+const repoRoot = path.resolve(__dirname, '..');
+
+async function freePort() {
+  return await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const port = probe.address().port;
+      probe.close(error => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+function makePasswordHash(password) {
+  const salt = crypto.randomBytes(16);
+  return 'scrypt:' + salt.toString('hex') + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
+}
+
+async function waitForHealth(baseUrl, child) {
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new Error('Local Server exited before becoming healthy.');
+    try {
+      const response = await fetch(baseUrl + '/api/health');
+      if (response.ok) return;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error('Local Server did not become healthy within 10 seconds.');
+}
+
+function launchServer({ port, dataDir, passwordHash }) {
+  return spawn(process.execPath, [path.join(repoRoot, 'server/index.cjs')], {
+    cwd: repoRoot,
+    env: {
+      ...process.env,
+      RICHEST_HOST: '127.0.0.1',
+      RICHEST_PORT: String(port),
+      RICHEST_DATA_DIR: dataDir,
+      RICHEST_ADMIN_EMAIL: 'wizardmaster979@gmail.com',
+      RICHEST_ADMIN_PASSWORD_HASH: passwordHash
+    },
+    stdio: 'ignore'
+  });
+}
+
+async function stopServer(child) {
+  if (!child || child.exitCode !== null) return;
+  child.kill('SIGTERM');
+  await Promise.race([
+    new Promise(resolve => child.once('exit', resolve)),
+    new Promise(resolve => setTimeout(resolve, 3000))
+  ]);
+  if (child.exitCode === null) child.kill('SIGKILL');
+}
+
+test('Local Server supports secure admin access and recoverable, idempotent CBT attempts', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'richest-cbt-test-'));
+  const port = await freePort();
+  const baseUrl = 'http://127.0.0.1:' + port;
+  const password = 'RICHEST-Test-Password-2026!';
+  const passwordHash = makePasswordHash(password);
+  let child;
+
+  try {
+    child = launchServer({ port, dataDir, passwordHash });
+    await waitForHealth(baseUrl, child);
+
+    const health = await fetch(baseUrl + '/api/health').then(r => r.json());
+    assert.equal(health.ok, true);
+
+    const denied = await fetch(baseUrl + '/api/admin/data');
+    assert.equal(denied.status, 401);
+
+    const badLogin = await fetch(baseUrl + '/api/admin/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password: 'incorrect-password' })
+    });
+    assert.equal(badLogin.status, 401);
+
+    const login = await fetch(baseUrl + '/api/admin/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password })
+    });
+    assert.equal(login.status, 200);
+    const { token } = await login.json();
+    assert.ok(token);
+
+    const adminHeaders = { 'content-type': 'application/json', authorization: 'Bearer ' + token };
+    const candidateResponse = await fetch(baseUrl + '/api/admin/candidates', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ regNo: 'RICHEST/TEST/001', name: 'Test Candidate', department: 'CHEW', level: '100' })
+    });
+    assert.equal(candidateResponse.status, 201);
+
+    const examResponse = await fetch(baseUrl + '/api/admin/exams', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({
+        id: 'test-exam-001', title: 'Automated LAN Test', course: 'ICT',
+        kind: 'Examination', duration: 10, passMark: 50,
+        questions: [
+          { text: 'Two plus two?', options: ['3', '4'], answer: 1 },
+          { text: 'Capital of Nigeria?', options: ['Abuja', 'Kano'], answer: 0 }
+        ],
+        assigned: ['RICHEST/TEST/001'], status: 'Published'
+      })
+    });
+    assert.equal(examResponse.status, 201);
+
+    const lookup = await fetch(baseUrl + '/api/candidate/lookup?registrationNumber=RICHEST%2FTEST%2F001');
+    assert.equal(lookup.status, 200);
+    assert.equal((await lookup.json()).exams.length, 1);
+
+    const start = await fetch(baseUrl + '/api/candidate/attempt/start', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', examId: 'test-exam-001' })
+    });
+    assert.equal(start.status, 201);
+    const started = await start.json();
+
+    const saveAnswer = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/answer', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ questionIndex: 0, optionIndex: 1 })
+    });
+    assert.equal(saveAnswer.status, 200);
+
+    await stopServer(child);
+    child = null;
+
+    child = launchServer({ port, dataDir, passwordHash });
+    await waitForHealth(baseUrl, child);
+
+    const recoveredResponse = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId);
+    assert.equal(recoveredResponse.status, 200);
+    const recovered = await recoveredResponse.json();
+    assert.equal(recovered.submitted, false);
+    assert.equal(recovered.endsAt, started.endsAt);
+    assert.equal(recovered.answers[0], 1);
+    assert.equal(recovered.exam.questions.length, 2);
+
+    const submit = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/submit', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ answers: [1, 0] })
+    });
+    assert.equal(submit.status, 201);
+    const firstResult = (await submit.json()).result;
+    assert.equal(firstResult.score, 2);
+    assert.equal(firstResult.total, 2);
+
+    const duplicateSubmit = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/submit', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ answers: [0, 1] })
+    });
+    assert.equal(duplicateSubmit.status, 200);
+    const duplicateBody = await duplicateSubmit.json();
+    assert.equal(duplicateBody.alreadySubmitted, true);
+    assert.equal(duplicateBody.result.id, firstResult.id);
+
+    const data = await fetch(baseUrl + '/api/admin/data', { headers: { authorization: 'Bearer ' + token } });
+    assert.equal(data.status, 200);
+    const adminData = await data.json();
+    assert.equal(adminData.results.length, 1);
+    assert.ok(adminData.audit.some(event => event.action === 'candidate_attempt_submitted'));
+
+    const logout = await fetch(baseUrl + '/api/admin/logout', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token }
+    });
+    assert.equal(logout.status, 200);
+    const afterLogout = await fetch(baseUrl + '/api/admin/data', { headers: { authorization: 'Bearer ' + token } });
+    assert.equal(afterLogout.status, 401);
+  } finally {
+    await stopServer(child);
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
