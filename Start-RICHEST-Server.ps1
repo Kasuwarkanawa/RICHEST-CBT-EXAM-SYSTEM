@@ -9,8 +9,16 @@ if (-not $Config.adminEmail -or -not $Config.passwordHash) { throw "RICHEST serv
 $Port = 47821
 $Listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($Listener) {
-  Write-Output "RICHEST Local Server is already listening on port $Port (PID $($Listener.OwningProcess))."
-  exit 0
+  try {
+    $ExistingHealth = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 4
+    if ($ExistingHealth.ok -eq $true -and $ExistingHealth.service -eq 'RICHEST Local CBT Server') {
+      Write-Output "RICHEST Local Server is already healthy on port $Port (PID $($Listener.OwningProcess))."
+      exit 0
+    }
+  } catch {
+    throw "Port $Port is occupied (PID $($Listener.OwningProcess)), but the RICHEST health check failed. Close the conflicting application or inspect it before starting RICHEST. Details: $($_.Exception.Message)"
+  }
+  throw "Port $Port is occupied by a service that did not identify itself as RICHEST Local CBT Server (PID $($Listener.OwningProcess)). No second server was started."
 }
 $Node = (Get-Command node -ErrorAction Stop).Source
 $env:RICHEST_ADMIN_EMAIL = [string]$Config.adminEmail
@@ -25,13 +33,13 @@ $env:RICHEST_DATA_DIR = $DataDir
 $env:RICHEST_HOST = '0.0.0.0'
 $Process = Start-Process -FilePath $Node -ArgumentList 'server/index.cjs' -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput $LogPath -RedirectStandardError ($LogPath + '.err')
 Start-Sleep -Seconds 2
-$Health = $false
-try { $Health = (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 4).ok -eq $true } catch {}
-if ($Health) {
-  Write-Output "RICHEST Local Server is running. PID $($Process.Id)."
+$Health = $null
+try { $Health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 4 } catch {}
+if ($Health -and $Health.ok -eq $true -and $Health.service -eq 'RICHEST Local CBT Server') {
+  Write-Output "RICHEST Local Server is running and healthy. PID $($Process.Id)."
   Write-Output "Local address: http://localhost:$Port"
   Write-Output "LAN address: http://<THIS-PC-WIFI-IP>:$Port"
   Write-Output "Log: $LogPath"
 } else {
-  Write-Warning "Server process started but health check did not pass. Check $LogPath and $($LogPath).err"
+  Write-Warning "Server process started but the RICHEST health check did not pass. Check $LogPath and $($LogPath).err"
 }
