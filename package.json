@@ -10,7 +10,8 @@
     "desktop": "electron .",
     "desktop:win": "npm run build && electron-builder --win nsis --publish never",
     "server:start": "node server/index.cjs",
-    "server:hash": "node server/create-admin-hash.cjs"
+    "server:hash": "node server/create-admin-hash.cjs",
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
     "react": "^18.3.1",
