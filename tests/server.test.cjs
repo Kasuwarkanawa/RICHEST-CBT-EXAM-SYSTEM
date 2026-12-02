@@ -175,6 +175,12 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     });
     assert.equal(saveAnswer.status, 200);
 
+    const saveSecondAnswer = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/answer', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ questionIndex: 1, optionIndex: 0 })
+    });
+    assert.equal(saveSecondAnswer.status, 200);
+
     await stopServer(child);
     child = null;
 
@@ -191,7 +197,8 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const submit = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/submit', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ answers: [1, 0] })
+      // Deliberately forged answers must be ignored; the server should score its saved answers.
+      body: JSON.stringify({ answers: [0, 1] })
     });
     assert.equal(submit.status, 201);
     const firstResult = (await submit.json()).result;
