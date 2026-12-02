@@ -37,10 +37,10 @@ This project contains the RICHEST web administration interface, a Windows Electr
 ### Local Server
 The Node.js Local Server serves the built web application and API from one designated school computer. Computers connected to the same school Wi-Fi can use the application without internet access.
 
-- Candidate, examination, result, audit, and CBT attempt data are persisted in a local JSON database.
+- Candidate, examination, result, approved grade-scale, audit, and CBT attempt data are persisted in a local JSON database.
 - Active attempts are restored when the server restarts; their original deadline is retained.
 - Admin bearer sessions are held in memory, expire after eight hours, and are invalidated on server restart or logout.
-- Full backup endpoint: `GET /api/admin/backup` (admin bearer token required). The backup contains candidates, exams, results, audit events, and saved CBT attempts.
+- Full backup endpoint: `GET /api/admin/backup` (admin bearer token required). The backup contains candidates, exams, results, the configured grade scale, audit events, and saved CBT attempts.
 
 ## Set up the school Local Server
 
@@ -83,7 +83,8 @@ Keep the designated server computer powered on throughout the examination. Use a
 | `GET /api/health` | Health check |
 | `POST /api/admin/login` | Admin email/password login; issues an 8-hour bearer session |
 | `POST /api/admin/logout` | Revoke admin session and record logout audit event |
-| `GET /api/admin/data` | Authenticated admin data snapshot |
+| `GET /api/admin/data` | Authenticated admin data snapshot, including the saved grade scale |
+| `PUT /api/admin/settings/grades` | Validate and persist College-approved A–F grade thresholds |
 | `GET /api/admin/backup` | Authenticated full JSON backup |
 | `POST /api/admin/candidates` | Add/update candidate |
 | `POST /api/admin/exams` | Add/update assessment and assignments |
