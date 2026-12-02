@@ -241,3 +241,29 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+
+test('Local Server health check identifies missing admin configuration without exposing secrets', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'richest-cbt-unconfigured-'));
+  const port = await freePort();
+  const baseUrl = 'http://127.0.0.1:' + port;
+  let child;
+  try {
+    child = launchServer({ port, dataDir, passwordHash: '' });
+    await waitForHealth(baseUrl, child);
+    const health = await fetch(baseUrl + '/api/health').then(response => response.json());
+    assert.equal(health.ok, true);
+    assert.equal(health.adminConfigured, false);
+    assert.equal(Object.hasOwn(health, 'passwordHash'), false);
+    const login = await fetch(baseUrl + '/api/admin/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password: 'any-private-test-value' })
+    });
+    assert.equal(login.status, 503);
+    assert.match((await login.json()).error, /password hash is not configured/i);
+  } finally {
+    await stopServer(child);
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
