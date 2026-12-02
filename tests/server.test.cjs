@@ -181,6 +181,21 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     });
     assert.equal(saveSecondAnswer.status, 200);
 
+    // Editing the published exam must not change the active candidate's question or answer-key snapshot.
+    const editDuringAttempt = await fetch(baseUrl + '/api/admin/exams', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({
+        id: 'test-exam-001', title: 'Edited While Candidate Is Testing', course: 'ICT',
+        kind: 'Examination', duration: 10, passMark: 50,
+        questions: [
+          { text: 'Changed question one?', options: ['3', '4'], answer: 0 },
+          { text: 'Changed question two?', options: ['Abuja', 'Kano'], answer: 1 }
+        ],
+        assigned: ['RICHEST/TEST/001'], status: 'Published'
+      })
+    });
+    assert.equal(editDuringAttempt.status, 201);
+
     await stopServer(child);
     child = null;
 
@@ -194,6 +209,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(recovered.endsAt, started.endsAt);
     assert.equal(recovered.answers[0], 1);
     assert.equal(recovered.exam.questions.length, 2);
+    assert.equal(recovered.exam.questions[0].text, 'Two plus two?');
 
     const submit = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/submit', {
       method: 'POST', headers: { 'content-type': 'application/json' },
