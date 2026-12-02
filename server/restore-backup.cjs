@@ -62,11 +62,29 @@ function ensureServerStopped() {
 
 function atomicWrite(file, content) {
   const temp = file + '.restore-' + process.pid + '.tmp';
+  const previous = file + '.restore-previous-' + process.pid + '.tmp';
+  let movedPrevious = false;
   try {
     fs.writeFileSync(temp, content, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-    fs.renameSync(temp, file);
+    if (fs.existsSync(file)) {
+      fs.renameSync(file, previous);
+      movedPrevious = true;
+    }
+    try {
+      fs.renameSync(temp, file);
+    } catch (error) {
+      if (movedPrevious) {
+        fs.renameSync(previous, file);
+        movedPrevious = false;
+      }
+      throw error;
+    }
+    if (movedPrevious) fs.rmSync(previous, { force: true });
   } catch (error) {
     try { fs.rmSync(temp, { force: true }); } catch {}
+    if (movedPrevious && !fs.existsSync(file)) {
+      try { fs.renameSync(previous, file); } catch {}
+    }
     throw error;
   }
 }
