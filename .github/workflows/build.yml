@@ -15,6 +15,15 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - name: Generate dependency security audit
+        run: npm audit --json > npm-audit.json || true
+      - name: Upload dependency security audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: RICHEST-Dependency-Security-Audit
+          path: npm-audit.json
+          if-no-files-found: error
+          retention-days: 30
       - run: npm test
       - run: npm run build
   windows-installer:
