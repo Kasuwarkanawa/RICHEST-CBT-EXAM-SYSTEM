@@ -32,14 +32,24 @@ New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 $env:RICHEST_DATA_DIR = $DataDir
 $env:RICHEST_HOST = '0.0.0.0'
 $Process = Start-Process -FilePath $Node -ArgumentList 'server/index.cjs' -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput $LogPath -RedirectStandardError ($LogPath + '.err')
-Start-Sleep -Seconds 2
 $Health = $null
-try { $Health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 4 } catch {}
+for ($Attempt = 1; $Attempt -le 10; $Attempt++) {
+  Start-Sleep -Seconds 1
+  try {
+    $Health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 3
+    if ($Health.ok -eq $true -and $Health.service -eq 'RICHEST Local CBT Server') { break }
+  } catch { $Health = $null }
+  if ($Process.HasExited) { break }
+}
 if ($Health -and $Health.ok -eq $true -and $Health.service -eq 'RICHEST Local CBT Server') {
   Write-Output "RICHEST Local Server is running and healthy. PID $($Process.Id)."
   Write-Output "Local address: http://localhost:$Port"
   Write-Output "LAN address: http://<THIS-PC-WIFI-IP>:$Port"
   Write-Output "Log: $LogPath"
 } else {
-  Write-Warning "Server process started but the RICHEST health check did not pass. Check $LogPath and $($LogPath).err"
+  if (-not $Process.HasExited) { Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue }
+  Write-Output "=== Server output ==="
+  if (Test-Path $LogPath) { Get-Content -Path $LogPath -Tail 30 }
+  if (Test-Path ($LogPath + '.err')) { Get-Content -Path ($LogPath + '.err') -Tail 30 }
+  throw "RICHEST Local Server failed its health check after 10 seconds. Review the log output above."
 }
