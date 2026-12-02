@@ -50,5 +50,8 @@
       "perMachine": true,
       "allowToChangeInstallationDirectory": true
     }
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   }
 }
