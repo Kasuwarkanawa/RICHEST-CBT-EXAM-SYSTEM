@@ -178,7 +178,9 @@ const server = http.createServer(async (req, res) => {
         if (!db.candidates.some(c => c.regNo === regNo)) return json(res, 404, { error: 'Candidate registration number not found.' });
         if (!db.exams.some(e => e.id === examId)) return json(res, 404, { error: 'Examination record not found.' });
         if (!Number.isFinite(score) || !Number.isFinite(total) || total <= 0 || score < 0 || score > total) return json(res, 400, { error: 'Score must be between zero and the total marks.' });
-        const result = { id: String(body.id || crypto.randomUUID()), regNo, examId, score, total, percentage: Math.round(score / total * 10000) / 100, date: new Date().toISOString(), source: 'manual' };
+        const source = body.source === 'offline_import' ? 'offline_import' : 'manual';
+        const importedDate = source === 'offline_import' && typeof body.date === 'string' && !Number.isNaN(Date.parse(body.date)) ? body.date : new Date().toISOString();
+        const result = { id: String(body.id || crypto.randomUUID()), regNo, examId, score, total, percentage: Math.round(score / total * 10000) / 100, date: importedDate, source };
         const index = db.results.findIndex(x => x.id === result.id);
         if (index >= 0) db.results[index] = result; else db.results.unshift(result);
         audit('manual_result_saved', { regNo, examId, resultId: result.id });
