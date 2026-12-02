@@ -181,6 +181,15 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(adminData.results.length, 1);
     assert.ok(adminData.audit.some(event => event.action === 'candidate_attempt_submitted'));
 
+    const backupResponse = await fetch(baseUrl + '/api/admin/backup', { headers: { authorization: 'Bearer ' + restoredAdminToken } });
+    assert.equal(backupResponse.status, 200);
+    const backup = await backupResponse.json();
+    assert.equal(backup.format, 'RICHEST_LOCAL_SERVER_BACKUP');
+    assert.equal(backup.database.results.length, 1);
+    assert.equal(backup.database.attempts.length, 1);
+    const deniedBackup = await fetch(baseUrl + '/api/admin/backup');
+    assert.equal(deniedBackup.status, 401);
+
     const logout = await fetch(baseUrl + '/api/admin/logout', {
       method: 'POST', headers: { authorization: 'Bearer ' + restoredAdminToken }
     });
