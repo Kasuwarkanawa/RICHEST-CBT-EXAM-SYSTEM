@@ -149,6 +149,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/admin/logout') {
       const session = auth(req); if (!session) return json(res, 401, { error: 'Admin session required.' });
       sessions.delete((req.headers.authorization || '').slice(7));
+      audit('admin_logout', { role: session.role });
+      saveDb();
       return json(res, 200, { ok: true });
     }
     if (url.pathname.startsWith('/api/admin/')) {
@@ -210,11 +212,19 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname.startsWith('/api/candidate/attempt/')) {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
       if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
-      return json(res, 200, { submitted: attempt.submitted, result: attempt.result || null, endsAt: new Date(attempt.endsAt).toISOString() });
+      const exam = db.exams.find(e => e.id === attempt.examId);
+      return json(res, 200, {
+        submitted: attempt.submitted,
+        result: attempt.result || null,
+        endsAt: new Date(attempt.endsAt).toISOString(),
+        exam: !attempt.submitted && exam ? { ...sendCandidateExam(exam), questions: exam.questions.map(({ text, options }) => ({ text, options })) } : null,
+        answers: attempt.submitted ? [] : (attempt.answers || [])
+      });
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/submit')) {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
-      if (!attempt || attempt.submitted) return json(res, 404, { error: 'Attempt not found or already submitted.' });
+      if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
+      if (attempt.submitted) return json(res, 200, { result: attempt.result, alreadySubmitted: true });
       const body = await readBody(req); const exam = db.exams.find(e => e.id === attempt.examId);
       if (!exam) return json(res, 404, { error: 'Exam record not found.' });
       const result = completeAttempt(attempt, body.answers, false);
