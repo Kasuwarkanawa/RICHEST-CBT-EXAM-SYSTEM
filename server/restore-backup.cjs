@@ -45,6 +45,27 @@ function validateBackup(backup) {
       throw new Error('Backup contains an invalid CBT attempt. No data was changed.');
     }
   }
+  // Backward compatibility: older version-1 backups did not include gradeBands.
+  if (db.gradeBands === undefined) db.gradeBands = [];
+  if (!Array.isArray(db.gradeBands) || db.gradeBands.length > 6) {
+    throw new Error('Backup contains an invalid grading scale. No data was changed.');
+  }
+  const seenGrades = new Set();
+  const seenMinimums = new Set();
+  for (const item of db.gradeBands) {
+    const grade = String(item?.grade || '').trim().toUpperCase();
+    const minimum = Number(item?.minimum);
+    if (!['A', 'B', 'C', 'D', 'E', 'F'].includes(grade) || seenGrades.has(grade) ||
+        !Number.isFinite(minimum) || minimum < 0 || minimum > 100 || seenMinimums.has(minimum)) {
+      throw new Error('Backup contains an invalid grading scale. No data was changed.');
+    }
+    seenGrades.add(grade);
+    seenMinimums.add(minimum);
+  }
+  db.gradeBands = db.gradeBands.map(item => ({
+    grade: String(item.grade).trim().toUpperCase(),
+    minimum: Number(item.minimum)
+  })).sort((a, b) => a.grade.localeCompare(b.grade));
   return db;
 }
 
