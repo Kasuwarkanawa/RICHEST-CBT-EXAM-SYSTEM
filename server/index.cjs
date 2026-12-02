@@ -83,11 +83,12 @@ function completeAttempt(attempt, answers, forcedByTimer) {
   const exam = db.exams.find(e => e.id === attempt.examId);
   if (!exam) return null;
   const late = forcedByTimer || Date.now() > attempt.endsAt;
-  const submittedAnswers = late ? [] : (Array.isArray(answers) ? answers : []);
+  const submittedAnswers = late ? (attempt.answers || []) : (Array.isArray(answers) ? answers : []);
   const score = exam.questions.reduce((sum, q, i) => sum + (Number.isInteger(submittedAnswers[i]) && submittedAnswers[i] === q.answer ? 1 : 0), 0);
   const percentage = exam.questions.length ? Math.round(score / exam.questions.length * 10000) / 100 : 0;
   const result = { id: crypto.randomUUID(), regNo: attempt.regNo, examId: exam.id, score, total: exam.questions.length, percentage, passed: percentage >= exam.passMark, date: new Date().toISOString(), submittedAfterDeadline: late };
   attempt.submitted = true;
+  attempt.result = result;
   db.results.unshift(result);
   audit('candidate_attempt_submitted', { regNo: attempt.regNo, examId: exam.id, resultId: result.id, autoSubmitted: Boolean(forcedByTimer) });
   saveDb();
@@ -173,12 +174,27 @@ const server = http.createServer(async (req, res) => {
       const exam = db.exams.find(e => e.id === body.examId && e.status === 'Published' && e.assigned.includes(regNo));
       if (!exam || !exam.questions.length) return json(res, 403, { error: 'This examination is not assigned or available.' });
       const id = crypto.randomUUID(); const startedAt = Date.now(); const endsAt = startedAt + exam.duration * 60000;
-      const attempt = { id, regNo, examId: exam.id, startedAt, endsAt, submitted: false };
+      const attempt = { id, regNo, examId: exam.id, startedAt, endsAt, submitted: false, answers: [] };
       attempts.set(id, attempt);
       const timer = setTimeout(() => completeAttempt(attempt, [], true), exam.duration * 60000);
       if (typeof timer.unref === 'function') timer.unref();
       audit('candidate_attempt_started', { regNo, examId: exam.id }); saveDb();
       return json(res, 201, { attemptId: id, endsAt: new Date(endsAt).toISOString(), exam: { ...sendCandidateExam(exam), questions: exam.questions.map(({ text, options }) => ({ text, options })) } });
+    }
+    if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/answer')) {
+      const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
+      if (!attempt || attempt.submitted) return json(res, 404, { error: 'Attempt not found or already submitted.' });
+      if (Date.now() >= attempt.endsAt) return json(res, 409, { error: 'Examination time has expired.' });
+      const body = await readBody(req); const index = Number(body.questionIndex); const option = Number(body.optionIndex);
+      const exam = db.exams.find(e => e.id === attempt.examId);
+      if (!exam || !Number.isInteger(index) || index < 0 || index >= exam.questions.length || !Number.isInteger(option) || option < 0 || option >= exam.questions[index].options.length) return json(res, 400, { error: 'Invalid answer selection.' });
+      attempt.answers[index] = option;
+      return json(res, 200, { saved: true });
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/api/candidate/attempt/')) {
+      const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
+      if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
+      return json(res, 200, { submitted: attempt.submitted, result: attempt.result || null, endsAt: new Date(attempt.endsAt).toISOString() });
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/submit')) {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
