@@ -138,7 +138,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
-      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams.map(safeExam), results: db.results, audit: db.audit.slice(0, 200) });
+      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams, results: db.results, audit: db.audit.slice(0, 200) });
       if (req.method === 'POST' && url.pathname === '/api/admin/candidates') {
         const body = await readBody(req); const regNo = String(body.regNo || '').trim().toUpperCase();
         if (!regNo || !String(body.name || '').trim()) return json(res, 400, { error: 'Registration number and candidate name are required.' });
@@ -183,7 +183,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/answer')) {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
-      if (!attempt || attempt.submitted) return json(res, 404, { error: 'Attempt not found or already submitted.' });
+      if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
+      if (attempt.submitted) return json(res, 200, { result: attempt.result });
       if (Date.now() >= attempt.endsAt) return json(res, 409, { error: 'Examination time has expired.' });
       const body = await readBody(req); const index = Number(body.questionIndex); const option = Number(body.optionIndex);
       const exam = db.exams.find(e => e.id === attempt.examId);
