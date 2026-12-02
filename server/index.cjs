@@ -97,7 +97,8 @@ function completeAttempt(attempt, answers, forcedByTimer) {
   const exam = db.exams.find(e => e.id === attempt.examId);
   if (!exam) return null;
   const late = forcedByTimer || Date.now() > attempt.endsAt;
-  const submittedAnswers = late ? (attempt.answers || []) : (Array.isArray(answers) ? answers : []);
+  // The server is the source of truth. Never score answers supplied in the submit request.
+  const submittedAnswers = Array.isArray(attempt.answers) ? attempt.answers : [];
   const score = exam.questions.reduce((sum, q, i) => sum + (Number.isInteger(submittedAnswers[i]) && submittedAnswers[i] === q.answer ? 1 : 0), 0);
   const percentage = exam.questions.length ? Math.round(score / exam.questions.length * 10000) / 100 : 0;
   const result = { id: crypto.randomUUID(), regNo: attempt.regNo, examId: exam.id, score, total: exam.questions.length, percentage, passed: percentage >= exam.passMark, date: new Date().toISOString(), submittedAfterDeadline: late };
@@ -249,9 +250,9 @@ const server = http.createServer(async (req, res) => {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
       if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
       if (attempt.submitted) return json(res, 200, { result: attempt.result, alreadySubmitted: true });
-      const body = await readBody(req); const exam = db.exams.find(e => e.id === attempt.examId);
+      const exam = db.exams.find(e => e.id === attempt.examId);
       if (!exam) return json(res, 404, { error: 'Exam record not found.' });
-      const result = completeAttempt(attempt, body.answers, false);
+      const result = completeAttempt(attempt, [], false);
       if (!result) return json(res, 409, { error: 'Attempt has already been submitted.' });
       return json(res, 201, { result });
     }
