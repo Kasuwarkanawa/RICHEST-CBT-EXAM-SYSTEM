@@ -29,7 +29,7 @@ Write-Output 'Automatic server startup has been scheduled at Windows sign-in.'
 $ExistingListener = Get-NetTCPConnection -LocalPort 47821 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($ExistingListener) {
   $ExistingProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $($ExistingListener.OwningProcess)" -ErrorAction SilentlyContinue
-  if ($ExistingProcess -and $ExistingProcess.CommandLine -match 'server[\\/]index\\.cjs') {
+  if ($ExistingProcess -and ($ExistingProcess.CommandLine.Contains('server/index.cjs') -or $ExistingProcess.CommandLine.Contains('server\index.cjs'))) {
     Stop-Process -Id $ExistingListener.OwningProcess -Force
     Start-Sleep -Seconds 2
   } else {
