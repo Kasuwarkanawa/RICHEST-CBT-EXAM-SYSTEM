@@ -155,6 +155,13 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 404, { error: 'Admin endpoint not found.' });
     }
+    if (req.method === 'GET' && url.pathname === '/api/candidate/lookup') {
+      const regNo = String(url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
+      const candidate = db.candidates.find(c => c.regNo === regNo);
+      if (!candidate) return json(res, 404, { error: 'Candidate registration number not found.' });
+      const exams = db.exams.filter(e => e.status === 'Published' && e.assigned.includes(regNo)).map(sendCandidateExam);
+      return json(res, 200, { candidate, exams });
+    }
     if (req.method === 'GET' && url.pathname === '/api/candidate/exams') {
       const regNo = String(url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
       if (!db.candidates.some(c => c.regNo === regNo)) return json(res, 404, { error: 'Candidate registration number not found.' });
