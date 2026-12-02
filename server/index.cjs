@@ -205,6 +205,20 @@ const server = http.createServer(async (req, res) => {
       if (!result) return json(res, 409, { error: 'Attempt has already been submitted.' });
       return json(res, 201, { result });
     }
+    if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
+      const webRoot = path.resolve(__dirname, '../dist');
+      const requestedPath = decodeURIComponent(url.pathname);
+      let filePath = path.resolve(webRoot, '.' + requestedPath);
+      if (filePath !== webRoot && !filePath.startsWith(webRoot + path.sep)) return json(res, 403, { error: 'Invalid file path.' });
+      if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) filePath = path.join(filePath, 'index.html');
+      if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) filePath = path.join(webRoot, 'index.html');
+      if (fs.existsSync(filePath)) {
+        const ext = path.extname(filePath).toLowerCase();
+        const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2' };
+        res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', 'cache-control': ext === '.html' ? 'no-store' : 'public, max-age=3600' });
+        return fs.createReadStream(filePath).pipe(res);
+      }
+    }
     return json(res, 404, { error: 'Route not found.' });
   } catch (error) {
     return json(res, 400, { error: error.message || 'Request failed.' });
