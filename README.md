@@ -91,7 +91,21 @@ Keep the designated server computer powered on throughout the examination. Use a
 3. Store the downloaded `RICHEST-Local-Server-Backup-YYYY-MM-DD.json` file securely on a separate device or approved backup drive.
 4. Keep backup files private because they contain student records and examination data.
 
-The application currently provides backup export only. A validated restore interface and automated scheduled backups have not yet been implemented. Do not manually overwrite the live database file while the server is running.
+A command-line restore utility is available. First validate a backup without changing data:
+
+```bash
+npm run server:restore -- --check ./RICHEST-Local-Server-Backup.json
+```
+
+To restore, stop the Local Server first (close its terminal with Ctrl+C), then run:
+
+```bash
+npm run server:restore -- ./RICHEST-Local-Server-Backup.json
+```
+
+The utility checks the backup format, version, school identity, and core record structure. It refuses to restore if the configured Local Server port is already occupied. If a current database exists, it creates a timestamped `.pre-restore-*.bak` safety copy before atomically replacing the database. After restore, restart the Local Server, sign in again, and verify candidates, exams, results, and active attempts before reconnecting candidates. Keep both the original backup and safety copy securely.
+
+This is a supervised command-line restore, not an in-dashboard restore feature. Automated scheduled backups are still not implemented. Do not manually overwrite the live database file while the server is running.
 
 ## Build and test
 
@@ -119,7 +133,7 @@ GitHub Actions runs the automated server integration test, web build, and Window
 ## Important limitations and security requirements
 
 - The Local Server uses a JSON file database, not a production-grade database. Maintain external backups and test recovery before official use.
-- Backup restore, automated backup scheduling, kiosk lockdown, and anti-cheating controls are not implemented.
+- A validated command-line backup restore is implemented; an in-dashboard restore workflow, automated backup scheduling, kiosk lockdown, and anti-cheating controls are not implemented.
 - The Windows installer packages the Electron client; it does not automatically install or start the separate Local Server. The designated server computer needs Node.js and the server start command.
 - LAN communication currently uses HTTP, not TLS. Never expose the Local Server to the public internet.
 - Candidate registration-number-only access is the requested workflow, but it does not strongly verify candidate identity.
