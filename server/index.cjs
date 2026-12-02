@@ -169,6 +169,22 @@ const server = http.createServer(async (req, res) => {
         const candidate = { regNo, name: String(body.name).trim().slice(0, 160), department: String(body.department || '').slice(0, 120), level: String(body.level || '').slice(0, 40) };
         db.candidates.push(candidate); audit('candidate_created', { regNo }); saveDb(); return json(res, 201, candidate);
       }
+      if (req.method === 'POST' && url.pathname === '/api/admin/results') {
+        const body = await readBody(req);
+        const regNo = String(body.regNo || '').trim().toUpperCase();
+        const examId = String(body.examId || '');
+        const score = Number(body.score);
+        const total = Number(body.total);
+        if (!db.candidates.some(c => c.regNo === regNo)) return json(res, 404, { error: 'Candidate registration number not found.' });
+        if (!db.exams.some(e => e.id === examId)) return json(res, 404, { error: 'Examination record not found.' });
+        if (!Number.isFinite(score) || !Number.isFinite(total) || total <= 0 || score < 0 || score > total) return json(res, 400, { error: 'Score must be between zero and the total marks.' });
+        const result = { id: String(body.id || crypto.randomUUID()), regNo, examId, score, total, percentage: Math.round(score / total * 10000) / 100, date: new Date().toISOString(), source: 'manual' };
+        const index = db.results.findIndex(x => x.id === result.id);
+        if (index >= 0) db.results[index] = result; else db.results.unshift(result);
+        audit('manual_result_saved', { regNo, examId, resultId: result.id });
+        saveDb();
+        return json(res, 201, result);
+      }
       if (req.method === 'POST' && url.pathname === '/api/admin/exams') {
         const body = await readBody(req);
         const questions = Array.isArray(body.questions) ? body.questions.map(cleanQuestion) : [];
