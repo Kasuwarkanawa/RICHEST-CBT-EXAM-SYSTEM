@@ -35,32 +35,43 @@ Independent project repository: `Kasuwarkanawa/RICHEST-CBT-EXAM-SYSTEM`.
 - Grading policy remains subject to official school approval; no GPA/CGPA or grade boundaries are assumed.
 
 
-## Local wireless-network CBT server (foundation added)
-The repository now includes a Node.js LAN server in `server/index.cjs`. It is designed to run on one designated school computer connected to the school's wireless router. Candidate computers on the same Wi-Fi can reach the server at `http://<SERVER-LAN-IP>:47821`, even when the router has no internet connection.
+## School wireless-network CBT server
+The repository now includes a Node.js Local Server in `server/index.cjs`. It serves the built website and CBT API from one designated school computer. When all computers connect to the same Wi-Fi router, the website and CBT can be used locally without internet access.
 
-### Start the local server
+### First-time server setup
 1. Install Node.js 20 or later on the designated server computer.
 2. Download/clone this repository and run `npm install`.
-3. Generate a password hash locally: `npm run server:hash -- "YOUR-STRONG-PASSWORD"` (use at least 12 characters). Copy the printed hash; do not put the password itself in a source file or GitHub.
-4. Set environment variables in the server computer's terminal:
+3. Build the web app: `npm run build`.
+4. Generate an admin password hash locally: `npm run server:hash -- "YOUR-STRONG-PASSWORD"` (at least 12 characters). Copy the generated `scrypt:...` hash; do not put the plain password or hash in GitHub.
+5. Set these environment variables in the server computer's terminal:
    - `RICHEST_ADMIN_EMAIL=wizardmaster979@gmail.com`
    - `RICHEST_ADMIN_PASSWORD_HASH=scrypt:<salt-hex>:<hash-hex>` (paste the generated value)
    - Optional: `RICHEST_PORT=47821`, `RICHEST_DATA_DIR=./richest-data`
-5. Run `npm run server:start`. Allow Node.js through the computer's private-network firewall only.
-6. Find the server computer's Wi-Fi IPv4 address (for example, `192.168.1.20`) and test `http://192.168.1.20:47821/api/health` from another device on the same Wi-Fi.
+6. Run `npm run server:start` and allow Node.js through the computer's private-network firewall.
+7. Find the server computer's Wi-Fi IPv4 address, then open `http://<SERVER-LAN-IP>:47821` on the admin computer and candidate computers. The Local Server serves the website itself; no internet connection is required on the school Wi-Fi.
+8. On the admin sign-in screen, enter the same Local Server address, admin email and password. Candidate entry uses the same server address and registration number.
 
 ### LAN API foundation
-- `GET /api/health`: local server health.
-- `POST /api/admin/login`: email/password login; returns an 8-hour in-memory bearer session.
-- `GET /api/admin/data`: authenticated admin data snapshot.
+- `GET /api/health`: server health.
+- `POST /api/admin/login`: email/password authentication; issues an 8-hour in-memory bearer session.
+- `GET /api/admin/data`: authenticated central candidates, exams, results and audit snapshot.
 - `POST /api/admin/candidates`: add a candidate.
-- `POST /api/admin/exams`: create/update an exam with MCQs and assigned registration numbers.
-- `GET /api/candidate/exams?registrationNumber=...`: list published exams assigned to a registration number.
-- `POST /api/candidate/attempt/start`: start an assigned exam; answer keys are not sent to the candidate.
-- `POST /api/candidate/attempt/:attemptId/submit`: submit answers for server-side scoring.
+- `POST /api/admin/exams`: create/update an assessment, questions and candidate assignments.
+- `GET /api/candidate/lookup?registrationNumber=...`: validate candidate and list assigned published exams.
+- `POST /api/candidate/attempt/start`: start an assigned assessment; answer keys are not sent to the candidate.
+- `POST /api/candidate/attempt/:attemptId/answer`: save each selected answer to the server.
+- `POST /api/candidate/attempt/:attemptId/submit`: submit for server-side scoring; the server also auto-submits at the deadline.
 
-### Current LAN foundation limitations
-This is the first backend foundation, not a completed production deployment. The existing React admin and candidate screens have not yet been switched over to these API routes. The current exam import/export preview still exists separately. Online cloud synchronization, a LAN discovery screen, Windows server packaging, server-side auto-submit for abandoned attempts, TLS, role/audit administration UI, automated backup/restore, and full end-to-end multi-PC testing remain outstanding. Keep the school Wi-Fi private and restrict firewall access to the examination network. Candidate access by registration number alone is intentionally limited and is not strong identity verification.
+### Current limitations — not yet approved for official examinations
+- The React admin and candidate flows are being connected to the Local Server; verify each workflow on multiple school computers before using official examinations.
+- The Local Server database currently uses a local JSON file in the server computer's data directory. Backups, recovery testing and database hardening remain required.
+- Admin sessions are held in server memory and expire after eight hours; restarting the server invalidates active sessions and in-progress attempt state.
+- Online synchronization to an internet-hosted central system is not implemented yet. The current Local Server works offline on the school's Wi-Fi.
+- Use a private WPA2/WPA3-protected school network and restrict the server firewall to that network. LAN traffic is currently HTTP, not TLS; do not expose this server to the public internet.
+- Candidate access by registration number alone is intentionally limited and is not strong identity verification.
+- The Windows CBT installer is built separately by GitHub Actions; the LAN server currently requires Node.js and a separate server start command on the designated computer.
+- No locked-down kiosk mode, anti-cheating controls, signed exam packages or verified backup/restore process are implemented.
+- Official grade boundaries, GPA/CGPA rules and course-unit policy remain subject to College approval.
 
 ## Build
 - Web preview: `npm install` then `npm run build` (also checks local server JavaScript syntax).
