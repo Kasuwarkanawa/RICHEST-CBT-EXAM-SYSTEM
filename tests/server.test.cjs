@@ -120,6 +120,26 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     });
     assert.equal(candidateResponse.status, 201);
 
+    const disposableCandidate = await fetch(baseUrl + '/api/admin/candidates', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ regNo: 'RICHEST/TEST/DELETE', name: 'Disposable Candidate', department: 'ICT', level: '100' })
+    });
+    assert.equal(disposableCandidate.status, 201);
+    const deletedCandidate = await fetch(baseUrl + '/api/admin/candidates/RICHEST%2FTEST%2FDELETE', {
+      method: 'DELETE', headers: adminHeaders
+    });
+    assert.equal(deletedCandidate.status, 200);
+
+    const disposableExam = await fetch(baseUrl + '/api/admin/exams', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ id: 'disposable-exam', title: 'Disposable', course: 'ICT', duration: 10, passMark: 50, questions: [], assigned: [], status: 'Draft' })
+    });
+    assert.equal(disposableExam.status, 201);
+    const deletedExam = await fetch(baseUrl + '/api/admin/exams/disposable-exam', {
+      method: 'DELETE', headers: adminHeaders
+    });
+    assert.equal(deletedExam.status, 200);
+
     const examResponse = await fetch(baseUrl + '/api/admin/exams', {
       method: 'POST', headers: adminHeaders,
       body: JSON.stringify({
@@ -151,6 +171,15 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     const offlineResult = await offlineImportResponse.json();
     assert.equal(offlineResult.source, 'offline_import');
     assert.equal(offlineResult.date, '2026-11-30T10:00:00.000Z');
+
+    const protectedCandidateDelete = await fetch(baseUrl + '/api/admin/candidates/RICHEST%2FTEST%2F001', {
+      method: 'DELETE', headers: adminHeaders
+    });
+    assert.equal(protectedCandidateDelete.status, 409);
+    const protectedExamDelete = await fetch(baseUrl + '/api/admin/exams/test-exam-001', {
+      method: 'DELETE', headers: adminHeaders
+    });
+    assert.equal(protectedExamDelete.status, 409);
 
     const invalidManualResult = await fetch(baseUrl + '/api/admin/results', {
       method: 'POST', headers: adminHeaders,
