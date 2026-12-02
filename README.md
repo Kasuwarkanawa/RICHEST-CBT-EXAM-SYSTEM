@@ -50,7 +50,7 @@ The Node.js Local Server serves the built web application and API from one desig
 4. Run the Windows setup helper from PowerShell:
 
    ```powershell
-   .\\Setup-RICHEST-Server.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\\Setup-RICHEST-Server.ps1
    ```
 
    Enter the admin email and a NEW private password of at least 12 characters when prompted. The helper generates a scrypt hash without placing the password in the command line, saves the hash under `%LOCALAPPDATA%\\RICHEST-CBT` (not in the GitHub repository), registers a Windows Task Scheduler task, and starts the Local Server. Never commit the local configuration or password hash to GitHub.
@@ -58,7 +58,7 @@ The Node.js Local Server serves the built web application and API from one desig
 5. The helper configures the server to start automatically when the designated Windows account signs in after a reboot. To start it manually, run:
 
    ```powershell
-   .\\Start-RICHEST-Server.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\\Start-RICHEST-Server.ps1
    ```
 
    To check it, open `http://localhost:47821/api/health`. The server log is stored at `%LOCALAPPDATA%\\RICHEST-CBT\\server.log`.
@@ -80,6 +80,7 @@ Keep the designated server computer powered on throughout the examination. Use a
 | `GET /api/admin/backup` | Authenticated full JSON backup |
 | `POST /api/admin/candidates` | Add/update candidate |
 | `POST /api/admin/exams` | Add/update assessment and assignments |
+| `POST /api/admin/results` | Save a validated manual academic result |
 | `GET /api/candidate/lookup?registrationNumber=...` | Candidate lookup and assigned published assessments |
 | `POST /api/candidate/attempt/start` | Start an assigned assessment |
 | `POST /api/candidate/attempt/:attemptId/answer` | Save a candidate answer |
@@ -128,7 +129,7 @@ GitHub Actions runs the automated server integration test, web build, and Window
 ## Verification status
 
 - Automated Local Server integration test covers admin login/logout, protected admin data and backup, candidate/exam creation, candidate lookup, CBT attempt start, answer persistence, server restart recovery, deadline preservation, scoring, and duplicate-submit protection.
-- GitHub Actions run [46834666403](https://github.com/Kasuwarkanawa/RICHEST-CBT-EXAM-SYSTEM/actions/runs/46834666403) completed successfully for both the web build and Windows installer jobs.
+- GitHub Actions run [46867477711](https://github.com/Kasuwarkanawa/RICHEST-CBT-EXAM-SYSTEM/actions/runs/46867477711) completed successfully for both the web build and Windows installer jobs before the latest Windows startup and manual-result changes; those later changes still require a fresh CI run.
 - The successful CI build is not a substitute for a supervised installation and multi-computer test on the College's actual Wi-Fi network.
 
 ## Important limitations and security requirements
