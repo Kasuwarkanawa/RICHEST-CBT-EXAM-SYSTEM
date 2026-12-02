@@ -36,12 +36,12 @@ export default function App(){
   try{
    const response=await fetch(lanUrl+'/api/admin/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:email.trim(),password}),signal:AbortSignal.timeout(12000)});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Admin login failed.');
-   sessionStorage.setItem('richest-lan-token',data.token);setLanToken(data.token);
    const snapshot=await fetch(lanUrl+'/api/admin/data',{headers:{authorization:'Bearer '+data.token},cache:'no-store',signal:AbortSignal.timeout(12000)});
    const records=await snapshot.json();if(!snapshot.ok)throw new Error(records.error||'Could not load school records.');
    setCandidates(records.candidates||[]);setExams(records.exams||[]);setResults(records.results||[]);setGradeBands(Array.isArray(records.gradeBands)?records.gradeBands:[]);
+   sessionStorage.setItem('richest-lan-token',data.token);setLanToken(data.token);
    setSignedIn(true);setLanStatus('Authenticated · Local Server');setPassword('');show('Secure Local Server login successful.');
-  }catch(error){show(error instanceof DOMException&&error.name==='TimeoutError'?'Local Server did not respond within 12 seconds. Start or restart the RICHEST Local Server, then try again.':error instanceof Error?error.message:'Local Server login failed.');}
+  }catch(error){sessionStorage.removeItem('richest-lan-token');setLanToken('');setSignedIn(false);setLanStatus('Login failed · Check Local Server');show(error instanceof DOMException&&error.name==='TimeoutError'?'Local Server did not respond within 12 seconds. Start or restart the RICHEST Local Server, then try again.':error instanceof Error?error.message:'Local Server login failed.');}
   finally{setLanBusy(false);}
  };
  const [exams,setExams]=useState<Exam[]>(()=>load('exams',[])),[candidates,setCandidates]=useState<Candidate[]>(()=>load('candidates',[])),[results,setResults]=useState<Result[]>(()=>load('results',[]));
