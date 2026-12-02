@@ -16,7 +16,12 @@ $Node = (Get-Command node -ErrorAction Stop).Source
 $env:RICHEST_ADMIN_EMAIL = [string]$Config.adminEmail
 $env:RICHEST_ADMIN_PASSWORD_HASH = [string]$Config.passwordHash
 $env:RICHEST_PORT = [string]$Port
-$env:RICHEST_DATA_DIR = Join-Path $Root 'richest-data'
+$DataDir = Join-Path $ConfigDir 'data'
+if (-not (Test-Path $DataDir) -and (Test-Path (Join-Path $Root 'richest-data'))) {
+  Copy-Item -Path (Join-Path $Root 'richest-data') -Destination $DataDir -Recurse
+}
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+$env:RICHEST_DATA_DIR = $DataDir
 $env:RICHEST_HOST = '0.0.0.0'
 $Process = Start-Process -FilePath $Node -ArgumentList 'server/index.cjs' -WorkingDirectory $Root -WindowStyle Hidden -PassThru -RedirectStandardOutput $LogPath -RedirectStandardError ($LogPath + '.err')
 Start-Sleep -Seconds 2
