@@ -18,14 +18,27 @@ const MAX_BODY = 2 * 1024 * 1024;
 
 function readDb() {
   try { return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
-  catch { return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [] }; }
+  catch { return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [] }; }
 }
 let db = readDb();
+if (!Array.isArray(db.attempts)) db.attempts = [];
+for (const savedAttempt of db.attempts) {
+  if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
+}
 function saveDb() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temp = DB_FILE + '.tmp';
   fs.writeFileSync(temp, JSON.stringify(db, null, 2), { mode: 0o600 });
   fs.renameSync(temp, DB_FILE);
+}
+function persistAttempts() {
+  db.attempts = [...attempts.values()];
+}
+function scheduleAttempt(attempt) {
+  if (!attempt || attempt.submitted) return;
+  const remaining = Math.max(0, attempt.endsAt - Date.now());
+  const timer = setTimeout(() => completeAttempt(attempt, [], true), remaining);
+  if (typeof timer.unref === 'function') timer.unref();
 }
 function audit(action, detail) {
   db.audit.unshift({ id: crypto.randomUUID(), action, detail, at: new Date().toISOString() });
@@ -49,6 +62,7 @@ function readBody(req) {
     req.on('error', reject);
   });
 }
+for (const savedAttempt of attempts.values()) scheduleAttempt(savedAttempt);
 function passwordMatches(password) {
   // Format: scrypt:<salt hex>:<derived-key hex>. No plaintext password is stored.
   const parts = ADMIN_HASH.split(':');
@@ -90,6 +104,7 @@ function completeAttempt(attempt, answers, forcedByTimer) {
   attempt.submitted = true;
   attempt.result = result;
   db.results.unshift(result);
+  persistAttempts();
   audit('candidate_attempt_submitted', { regNo: attempt.regNo, examId: exam.id, resultId: result.id, autoSubmitted: Boolean(forcedByTimer) });
   saveDb();
   return result;
@@ -176,9 +191,8 @@ const server = http.createServer(async (req, res) => {
       const id = crypto.randomUUID(); const startedAt = Date.now(); const endsAt = startedAt + exam.duration * 60000;
       const attempt = { id, regNo, examId: exam.id, startedAt, endsAt, submitted: false, answers: [] };
       attempts.set(id, attempt);
-      const timer = setTimeout(() => completeAttempt(attempt, [], true), exam.duration * 60000);
-      if (typeof timer.unref === 'function') timer.unref();
-      audit('candidate_attempt_started', { regNo, examId: exam.id }); saveDb();
+      audit('candidate_attempt_started', { regNo, examId: exam.id }); persistAttempts(); saveDb();
+      scheduleAttempt(attempt);
       return json(res, 201, { attemptId: id, endsAt: new Date(endsAt).toISOString(), exam: { ...sendCandidateExam(exam), questions: exam.questions.map(({ text, options }) => ({ text, options })) } });
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/answer')) {
@@ -190,6 +204,7 @@ const server = http.createServer(async (req, res) => {
       const exam = db.exams.find(e => e.id === attempt.examId);
       if (!exam || !Number.isInteger(index) || index < 0 || index >= exam.questions.length || !Number.isInteger(option) || option < 0 || option >= exam.questions[index].options.length) return json(res, 400, { error: 'Invalid answer selection.' });
       attempt.answers[index] = option;
+      persistAttempts(); saveDb();
       return json(res, 200, { saved: true });
     }
     if (req.method === 'GET' && url.pathname.startsWith('/api/candidate/attempt/')) {
