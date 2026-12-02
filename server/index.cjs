@@ -196,6 +196,31 @@ const server = http.createServer(async (req, res) => {
         const index = db.exams.findIndex(x => x.id === exam.id); if (index >= 0) db.exams[index] = exam; else db.exams.push(exam);
         audit('exam_saved', { examId: exam.id, status: exam.status }); saveDb(); return json(res, 201, safeExam(exam));
       }
+      if (req.method === 'DELETE' && url.pathname.startsWith('/api/admin/candidates/')) {
+        const regNo = decodeURIComponent(url.pathname.slice('/api/admin/candidates/'.length)).trim().toUpperCase();
+        if (!regNo) return json(res, 400, { error: 'Registration number is required.' });
+        if (db.results.some(r => r.regNo === regNo) || [...attempts.values()].some(a => a.regNo === regNo)) {
+          return json(res, 409, { error: 'Candidate has examination history. Archive or retain this record; it cannot be deleted.' });
+        }
+        const index = db.candidates.findIndex(c => c.regNo === regNo);
+        if (index < 0) return json(res, 404, { error: 'Candidate not found.' });
+        db.candidates.splice(index, 1);
+        for (const exam of db.exams) exam.assigned = (exam.assigned || []).filter(x => x !== regNo);
+        audit('candidate_deleted', { regNo }); saveDb();
+        return json(res, 200, { ok: true, regNo });
+      }
+      if (req.method === 'DELETE' && url.pathname.startsWith('/api/admin/exams/')) {
+        const examId = decodeURIComponent(url.pathname.slice('/api/admin/exams/'.length));
+        if (!examId) return json(res, 400, { error: 'Examination ID is required.' });
+        if (db.results.some(r => r.examId === examId) || [...attempts.values()].some(a => a.examId === examId)) {
+          return json(res, 409, { error: 'This assessment has results or CBT attempts. Close it instead of deleting its academic history.' });
+        }
+        const index = db.exams.findIndex(e => e.id === examId);
+        if (index < 0) return json(res, 404, { error: 'Examination not found.' });
+        db.exams.splice(index, 1);
+        audit('exam_deleted', { examId }); saveDb();
+        return json(res, 200, { ok: true, examId });
+      }
       return json(res, 404, { error: 'Admin endpoint not found.' });
     }
     if (req.method === 'GET' && url.pathname === '/api/candidate/lookup') {
