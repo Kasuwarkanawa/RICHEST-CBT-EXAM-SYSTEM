@@ -93,6 +93,8 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const health = await fetch(baseUrl + '/api/health').then(r => r.json());
     assert.equal(health.ok, true);
+    assert.equal(health.service, 'RICHEST Local CBT Server');
+    assert.equal(health.adminConfigured, true);
 
     const denied = await fetch(baseUrl + '/api/admin/data');
     assert.equal(denied.status, 401);
