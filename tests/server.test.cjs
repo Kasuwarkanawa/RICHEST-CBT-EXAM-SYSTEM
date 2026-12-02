@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -21,6 +21,20 @@ async function freePort() {
     });
   });
 }
+
+test('admin password hash generator accepts a password through stdin', () => {
+  const password = 'RICHEST-Setup-Test-Password-2026!';
+  const generated = spawnSync(process.execPath, [path.join(repoRoot, 'server/create-admin-hash.cjs'), '--stdin'], {
+    input: password,
+    encoding: 'utf8'
+  });
+  assert.equal(generated.status, 0, generated.stderr);
+  const parts = generated.stdout.trim().split(':');
+  assert.equal(parts.length, 3);
+  assert.equal(parts[0], 'scrypt');
+  const expected = crypto.scryptSync(password, Buffer.from(parts[1], 'hex'), 64).toString('hex');
+  assert.equal(parts[2], expected);
+});
 
 function makePasswordHash(password) {
   const salt = crypto.randomBytes(16);
