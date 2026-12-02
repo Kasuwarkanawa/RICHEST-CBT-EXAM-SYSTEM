@@ -240,6 +240,8 @@ const server = http.createServer(async (req, res) => {
       if (!db.candidates.some(c => c.regNo === regNo)) return json(res, 404, { error: 'Candidate registration number not found.' });
       const exam = db.exams.find(e => e.id === body.examId && e.status === 'Published' && e.assigned.includes(regNo));
       if (!exam || !exam.questions.length) return json(res, 403, { error: 'This examination is not assigned or available.' });
+      const existingAttempt = [...attempts.values()].find(a => a.regNo === regNo && a.examId === exam.id && !a.submitted && Date.now() < a.endsAt);
+      if (existingAttempt) return json(res, 409, { error: 'An active attempt already exists for this candidate and examination. Recover the existing attempt instead of starting another.' });
       const id = crypto.randomUUID(); const startedAt = Date.now(); const endsAt = startedAt + exam.duration * 60000;
       const attempt = { id, regNo, examId: exam.id, examSnapshot: JSON.parse(JSON.stringify(exam)), startedAt, endsAt, submitted: false, answers: [] };
       attempts.set(id, attempt);
