@@ -198,6 +198,43 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(start.status, 201);
     const started = await start.json();
 
+    const pauseAttempt = await fetch(baseUrl + '/api/admin/attempts/' + started.attemptId + '/control', {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ action: 'pause' })
+    });
+    assert.equal(pauseAttempt.status, 200);
+    assert.equal((await pauseAttempt.json()).status, 'paused');
+    const pausedAnswer = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/answer', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ questionIndex: 0, optionIndex: 1 })
+    });
+    assert.equal(pausedAnswer.status, 423);
+    const resumeAttempt = await fetch(baseUrl + '/api/admin/attempts/' + started.attemptId + '/control', {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ action: 'resume' })
+    });
+    assert.equal(resumeAttempt.status, 200);
+    assert.equal((await resumeAttempt.json()).status, 'active');
+
+    const suspiciousActivity = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/heartbeat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', activity: 'tab_hidden' })
+    });
+    assert.equal(suspiciousActivity.status, 200);
+    assert.equal((await suspiciousActivity.json()).activeAlerts.length, 1);
+    const liveMonitor = await fetch(baseUrl + '/api/admin/monitor', { headers: adminHeaders });
+    assert.equal(liveMonitor.status, 200);
+    const liveData = await liveMonitor.json();
+    assert.equal(liveData.students.length, 1);
+    assert.equal(liveData.alerts.length, 1);
+    const dismissAlert = await fetch(baseUrl + '/api/admin/alerts/' + liveData.alerts[0].id + '/dismiss', {
+      method: 'POST', headers: adminHeaders
+    });
+    assert.equal(dismissAlert.status, 200);
+    const afterDismissHeartbeat = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/heartbeat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001' })
+    });
+    assert.equal((await afterDismissHeartbeat.json()).activeAlerts.length, 0);
+
     const duplicateActiveStart = await fetch(baseUrl + '/api/candidate/attempt/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', examId: 'test-exam-001' })
