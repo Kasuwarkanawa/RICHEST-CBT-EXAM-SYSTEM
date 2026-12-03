@@ -10,7 +10,7 @@ type Result={id:string;regNo:string;examId:string;score:number;total:number;date
 const nav:{id:Tab;label:string;icon:any}[]=[{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'exams',label:'Examinations',icon:ClipboardList},{id:'candidates',label:'Candidates',icon:Users},{id:'monitor',label:'Live CBT Monitor',icon:Activity},{id:'results',label:'Results & Reports',icon:FileText},{id:'admission',label:'Admission Letters',icon:GraduationCap},{id:'settings',label:'System Settings',icon:Settings}];
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
 const BUILD_MODE=(import.meta as any).env?.VITE_RICHEST_MODE||'both';
-const ONLINE_API_URL=(import.meta as any).env?.VITE_RICHEST_API_URL||'';
+const ONLINE_API_URL=BUILD_MODE==='offline'?'':((import.meta as any).env?.VITE_RICHEST_API_URL||'');
 const load=<T,>(key:string,fallback:T):T=>{try{const v=localStorage.getItem('richest-'+key);return v?JSON.parse(v):fallback;}catch{return fallback;}};
 export default function App(){
  const [tab,setTab]=useState<Tab>('overview'),[signedIn,setSignedIn]=useState(false),[email,setEmail]=useState('wizardmaster979@gmail.com'),[password,setPassword]=useState('');
