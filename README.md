@@ -42,6 +42,22 @@ The Node.js Local Server serves the built web application and API from one desig
 - Admin bearer sessions are held in memory, expire after eight hours, and are invalidated on server restart or logout.
 - Full backup endpoint: `GET /api/admin/backup` (admin bearer token required). The backup contains candidates, exams, results, the configured grade scale, audit events, and saved CBT attempts.
 
+## Online and offline deployment modes
+
+The Windows build workflow now accepts a `build_mode` choice: `offline`, `online`, or `both`. Open **Actions → Build RICHEST CBT → Run workflow** and select the required mode before downloading the generated `RICHEST-CBT-Windows-Installer` artifact. A normal push build defaults to `both`.
+
+- **Offline:** use a school-hosted Local Server on the school Wi-Fi/LAN. Keep its data directory on the school computer. No cloud sync is performed by this mode.
+- **Online:** the same Node.js API must be hosted on an internet-reachable server behind HTTPS. Set `VITE_RICHEST_API_URL` at build time to that API URL and set `RICHEST_ALLOWED_ORIGINS` on the API host to the exact website origin(s), comma-separated. Set `RICHEST_MODE=online` on that server.
+- **Both:** build with both capabilities. Keep the offline Local Server and online API deployments separate, with separate `RICHEST_DATA_DIR` values, so offline records are not mixed into the website's online records. Do not point an offline school server at the online database.
+
+GitHub Pages is static hosting and cannot itself receive or store exam submissions. Online results and live monitoring require the separate HTTPS Node.js API to be deployed and reachable. The current workflow builds the selected installer; it does not provision that API server or publish a secure API credential into the website. Never put an admin token, GitHub token, or server secret in frontend code.
+
+### Live supervision
+
+The authenticated Admin API includes `GET /api/admin/monitor`, `POST /api/admin/attempts/:id/control` with `pause`, `resume`, or `suspend`, and `POST /api/admin/alerts/:id/dismiss`. Candidate heartbeat reports tab-hidden, window-blur, and fullscreen-exit signals. Those signals create persistent supervisor alerts until Admin dismisses them. They are browser activity indicators, not definitive proof of cheating; browser restrictions cannot provide full anti-cheat or observe activity outside the CBT page.
+
+Candidate records support profile photo, course of study, level, session, and academic year. Keep photo files small; the current form accepts JPG/PNG images up to 350 KB.
+
 ## Set up the school Local Server
 
 1. Install Node.js 20 or later on the designated server computer.
