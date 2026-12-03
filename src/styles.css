@@ -201,3 +201,18 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
 .brand{align-items:center;gap:12px}
 .brand-logo{width:48px;height:48px;object-fit:contain;flex:none;border-radius:12px;background:#fff;padding:4px;box-shadow:0 5px 16px rgba(0,0,0,.16)}
 @media(max-width:700px){.brand-logo{width:40px;height:40px}}
+
+
+/* Responsive official school header banner across website and CBT */
+.school-banner{width:100%;overflow:hidden;background:#fff;border-bottom:3px solid #c7a24f;line-height:0}
+.school-banner img{display:block;width:100%;height:clamp(150px,25vw,310px);object-fit:contain;object-position:center;background:#fff}
+.school-banner-login{width:min(100%,1500px);align-self:start;grid-column:1/-1;box-shadow:0 8px 28px rgba(18,61,44,.08)}
+.school-banner-dashboard{order:-1;flex:0 0 100%;width:100%;border-bottom:4px solid #c7a24f}
+.app-shell{flex-wrap:wrap}
+.school-banner-exam{position:relative}
+@media(max-width:700px){
+ .school-banner img{height:clamp(112px,38vw,190px)}
+ .school-banner-login{width:100%}
+ .school-banner-dashboard{border-bottom-width:3px}
+}
+@media print{.school-banner{display:block!important}}
