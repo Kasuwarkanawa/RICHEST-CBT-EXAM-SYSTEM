@@ -15,6 +15,7 @@ const SCHOOL = 'HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KA
 const sessions = new Map();
 const attempts = new Map();
 const loginFailures = new Map();
+const attemptTimers = new Map();
 const LOGIN_FAILURE_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_BODY = 2 * 1024 * 1024;
@@ -26,6 +27,7 @@ function readDb() {
 let db = readDb();
 if (!Array.isArray(db.attempts)) db.attempts = [];
 if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
+if (!Array.isArray(db.alerts)) db.alerts = [];
 for (const savedAttempt of db.attempts) {
   if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
 }
@@ -39,9 +41,12 @@ function persistAttempts() {
   db.attempts = [...attempts.values()];
 }
 function scheduleAttempt(attempt) {
-  if (!attempt || attempt.submitted) return;
+  if (!attempt || attempt.submitted || attempt.status === 'paused' || attempt.status === 'suspended') return;
+  const previous = attemptTimers.get(attempt.id);
+  if (previous) clearTimeout(previous);
   const remaining = Math.max(0, attempt.endsAt - Date.now());
   const timer = setTimeout(() => completeAttempt(attempt, [], true), remaining);
+  attemptTimers.set(attempt.id, timer);
   if (typeof timer.unref === 'function') timer.unref();
 }
 function audit(action, detail) {
@@ -107,6 +112,8 @@ function completeAttempt(attempt, answers, forcedByTimer) {
   const percentage = exam.questions.length ? Math.round(score / exam.questions.length * 10000) / 100 : 0;
   const result = { id: crypto.randomUUID(), regNo: attempt.regNo, examId: exam.id, score, total: exam.questions.length, percentage, passed: percentage >= exam.passMark, date: new Date().toISOString(), submittedAfterDeadline: late };
   attempt.submitted = true;
+  attempt.status = 'submitted';
+  const timer = attemptTimers.get(attempt.id); if (timer) clearTimeout(timer); attemptTimers.delete(attempt.id);
   attempt.result = result;
   db.results.unshift(result);
   persistAttempts();
@@ -178,7 +185,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
-      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams, results: db.results, gradeBands: db.gradeBands, audit: db.audit.slice(0, 200) });
+      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams, results: db.results, gradeBands: db.gradeBands, alerts: db.alerts, attempts: [...attempts.values()].map(a => ({ id: a.id, regNo: a.regNo, examId: a.examId, status: a.status || (a.submitted ? 'submitted' : 'active'), startedAt: a.startedAt, endsAt: a.endsAt, lastSeenAt: a.lastSeenAt || null, activity: (a.activity || []).slice(-30) })), audit: db.audit.slice(0, 200) });
       if (req.method === 'PUT' && url.pathname === '/api/admin/settings/grades') {
         const body = await readBody(req);
         if (!Array.isArray(body.gradeBands) || body.gradeBands.length > 6) return json(res, 400, { error: 'Grade scale must contain no more than six grade bands.' });
@@ -192,6 +199,42 @@ const server = http.createServer(async (req, res) => {
         audit('grade_scale_updated', { grades: db.gradeBands.map(x => x.grade) }); saveDb();
         return json(res, 200, { gradeBands: db.gradeBands });
       }
+      if (req.method === 'GET' && url.pathname === '/api/admin/monitor') {
+        const now = Date.now();
+        return json(res, 200, {
+          students: [...attempts.values()].filter(a => !a.submitted).map(a => ({
+            attemptId: a.id, regNo: a.regNo, examId: a.examId, status: a.status || 'active',
+            startedAt: a.startedAt, endsAt: a.endsAt, lastSeenAt: a.lastSeenAt || null,
+            online: Boolean(a.lastSeenAt && now - Date.parse(a.lastSeenAt) < 20000),
+            activity: (a.activity || []).slice(-50),
+            alerts: db.alerts.filter(x => x.attemptId === a.id && !x.dismissedAt)
+          })),
+          alerts: db.alerts.filter(x => !x.dismissedAt)
+        });
+      }
+      if (req.method === 'POST' && url.pathname.startsWith('/api/admin/attempts/') && url.pathname.endsWith('/control')) {
+        const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
+        if (!attempt || attempt.submitted) return json(res, 404, { error: 'Active student attempt not found.' });
+        const body = await readBody(req); const action = String(body.action || '');
+        if (!['pause', 'resume', 'suspend'].includes(action)) return json(res, 400, { error: 'Control action must be pause, resume, or suspend.' });
+        const now = Date.now();
+        if (action === 'pause') {
+          if (attempt.status !== 'paused') { attempt.status = 'paused'; attempt.pausedAt = now; const timer = attemptTimers.get(id); if (timer) clearTimeout(timer); attemptTimers.delete(id); }
+        } else if (action === 'resume') {
+          if (attempt.status === 'paused') { attempt.endsAt += Math.max(0, now - (attempt.pausedAt || now)); delete attempt.pausedAt; attempt.status = 'active'; scheduleAttempt(attempt); }
+        } else {
+          attempt.status = 'suspended'; attempt.suspendedAt = new Date().toISOString(); const timer = attemptTimers.get(id); if (timer) clearTimeout(timer); attemptTimers.delete(id);
+        }
+        attempt.activity = [...(attempt.activity || []), { type: 'admin_' + action, at: new Date().toISOString() }].slice(-200);
+        persistAttempts(); audit('candidate_attempt_' + action, { regNo: attempt.regNo, examId: attempt.examId, attemptId: id }); saveDb();
+        return json(res, 200, { ok: true, status: attempt.status, endsAt: new Date(attempt.endsAt).toISOString() });
+      }
+      if (req.method === 'POST' && url.pathname.startsWith('/api/admin/alerts/') && url.pathname.endsWith('/dismiss')) {
+        const id = url.pathname.split('/')[4]; const alert = db.alerts.find(x => x.id === id);
+        if (!alert) return json(res, 404, { error: 'Malpractice alert not found.' });
+        if (!alert.dismissedAt) { alert.dismissedAt = new Date().toISOString(); alert.dismissedBy = ADMIN_EMAIL; audit('malpractice_alert_dismissed', { alertId: id, regNo: alert.regNo }); saveDb(); }
+        return json(res, 200, { ok: true, alert });
+      }
       if (req.method === 'GET' && url.pathname === '/api/admin/backup') {
         persistAttempts();
         const backup = { format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db };
@@ -202,7 +245,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req); const regNo = String(body.regNo || '').trim().toUpperCase();
         if (!regNo || !String(body.name || '').trim()) return json(res, 400, { error: 'Registration number and candidate name are required.' });
         if (db.candidates.some(c => c.regNo === regNo)) return json(res, 409, { error: 'Registration number already exists.' });
-        const candidate = { regNo, name: String(body.name).trim().slice(0, 160), department: String(body.department || '').slice(0, 120), level: String(body.level || '').slice(0, 40) };
+        const candidate = { regNo, name: String(body.name).trim().slice(0, 160), department: String(body.department || body.courseOfStudy || '').slice(0, 120), courseOfStudy: String(body.courseOfStudy || body.department || '').slice(0, 120), level: String(body.level || '').slice(0, 40), session: String(body.session || '').slice(0, 40), academicYear: String(body.academicYear || '').slice(0, 40), photo: typeof body.photo === 'string' && body.photo.length <= 500000 ? body.photo : '' };
         db.candidates.push(candidate); audit('candidate_created', { regNo }); saveDb(); return json(res, 201, candidate);
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/results') {
@@ -258,6 +301,31 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 404, { error: 'Admin endpoint not found.' });
     }
+    if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/heartbeat')) {
+      const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
+      if (!attempt || attempt.submitted) return json(res, 404, { error: 'Active attempt not found.' });
+      const body = await readBody(req);
+      if (String(body.registrationNumber || '').trim().toUpperCase() !== attempt.regNo) return json(res, 403, { error: 'Registration number does not match this attempt.' });
+      attempt.lastSeenAt = new Date().toISOString();
+      const activityType = String(body.activity || 'heartbeat').slice(0, 60);
+      if (activityType !== 'heartbeat') attempt.activity = [...(attempt.activity || []), { type: activityType, at: attempt.lastSeenAt }].slice(-200);
+      persistAttempts(); saveDb();
+      return json(res, 200, { ok: true, status: attempt.status || 'active', activeAlerts: db.alerts.filter(x => x.attemptId === id && !x.dismissedAt), endsAt: new Date(attempt.endsAt).toISOString() });
+    }
+    if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/alert')) {
+      const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
+      if (!attempt || attempt.submitted) return json(res, 404, { error: 'Active attempt not found.' });
+      const body = await readBody(req);
+      if (String(body.registrationNumber || '').trim().toUpperCase() !== attempt.regNo) return json(res, 403, { error: 'Registration number does not match this attempt.' });
+      const type = String(body.type || 'suspicious_activity').slice(0, 80);
+      const recent = db.alerts.find(x => x.attemptId === id && x.type === type && Date.now() - Date.parse(x.createdAt) < 30000);
+      if (recent) return json(res, 200, { alert: recent, duplicate: true });
+      const alert = { id: crypto.randomUUID(), attemptId: id, regNo: attempt.regNo, examId: attempt.examId, type, detail: String(body.detail || '').slice(0, 300), createdAt: new Date().toISOString(), dismissedAt: null };
+      db.alerts.unshift(alert); db.alerts = db.alerts.slice(0, 1000);
+      attempt.activity = [...(attempt.activity || []), { type: 'alert_' + type, at: alert.createdAt }].slice(-200);
+      persistAttempts(); audit('malpractice_alert_created', { alertId: alert.id, regNo: attempt.regNo, type }); saveDb();
+      return json(res, 201, { alert });
+    }
     if (req.method === 'GET' && url.pathname === '/api/candidate/lookup') {
       const regNo = String(url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
       const candidate = db.candidates.find(c => c.regNo === regNo);
@@ -278,7 +346,7 @@ const server = http.createServer(async (req, res) => {
       const existingAttempt = [...attempts.values()].find(a => a.regNo === regNo && a.examId === exam.id && !a.submitted && Date.now() < a.endsAt);
       if (existingAttempt) return json(res, 409, { error: 'An active attempt already exists for this candidate and examination. Recover the existing attempt instead of starting another.' });
       const id = crypto.randomUUID(); const startedAt = Date.now(); const endsAt = startedAt + exam.duration * 60000;
-      const attempt = { id, regNo, examId: exam.id, examSnapshot: JSON.parse(JSON.stringify(exam)), startedAt, endsAt, submitted: false, answers: [] };
+      const attempt = { id, regNo, examId: exam.id, examSnapshot: JSON.parse(JSON.stringify(exam)), startedAt, endsAt, submitted: false, status: 'active', lastSeenAt: new Date().toISOString(), activity: [{ type: 'exam_started', at: new Date().toISOString() }], answers: [] };
       attempts.set(id, attempt);
       audit('candidate_attempt_started', { regNo, examId: exam.id }); persistAttempts(); saveDb();
       scheduleAttempt(attempt);
@@ -288,6 +356,8 @@ const server = http.createServer(async (req, res) => {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
       if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
       if (attempt.submitted) return json(res, 200, { result: attempt.result });
+      if (attempt.status === 'paused') return json(res, 423, { error: 'Your examination is paused by the supervisor.' });
+      if (attempt.status === 'suspended') return json(res, 423, { error: 'Your examination access has been suspended. Contact the supervisor.' });
       if (Date.now() >= attempt.endsAt) return json(res, 409, { error: 'Examination time has expired.' });
       const body = await readBody(req); const index = Number(body.questionIndex); const option = Number(body.optionIndex);
       const exam = attempt.examSnapshot || db.exams.find(e => e.id === attempt.examId);
@@ -302,6 +372,8 @@ const server = http.createServer(async (req, res) => {
       const exam = attempt.examSnapshot || db.exams.find(e => e.id === attempt.examId);
       return json(res, 200, {
         submitted: attempt.submitted,
+        status: attempt.status || (attempt.submitted ? 'submitted' : 'active'),
+        activeAlerts: db.alerts.filter(x => x.attemptId === id && !x.dismissedAt),
         result: attempt.result || null,
         endsAt: new Date(attempt.endsAt).toISOString(),
         exam: !attempt.submitted && exam ? { ...sendCandidateExam(exam), questions: exam.questions.map(({ text, options }) => ({ text, options })) } : null,
