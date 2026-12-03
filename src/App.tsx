@@ -14,7 +14,7 @@ const ONLINE_API_URL=(import.meta as any).env?.VITE_RICHEST_API_URL||'';
 const load=<T,>(key:string,fallback:T):T=>{try{const v=localStorage.getItem('richest-'+key);return v?JSON.parse(v):fallback;}catch{return fallback;}};
 export default function App(){
  const [tab,setTab]=useState<Tab>('overview'),[signedIn,setSignedIn]=useState(false),[email,setEmail]=useState('wizardmaster979@gmail.com'),[password,setPassword]=useState('');
- const [lanServerUrl,setLanServerUrl]=useState<string>(()=>load('lan-url',window.location.port==='47821'?window.location.origin:'http://127.0.0.1:47821'));
+ const [lanServerUrl,setLanServerUrl]=useState<string>(()=>load('lan-url',ONLINE_API_URL||(window.location.port==='47821'?window.location.origin:'http://127.0.0.1:47821')));
  const [lanStatus,setLanStatus]=useState('Not connected');
  const [lanToken,setLanToken]=useState<string>(()=>sessionStorage.getItem('richest-lan-token')||'');
  const [lanBusy,setLanBusy]=useState(false);
