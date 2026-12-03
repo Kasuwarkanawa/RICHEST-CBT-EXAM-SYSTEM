@@ -366,11 +366,13 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/answer')) {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
       if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
+      const body = await readBody(req);
+      if (String(body.registrationNumber || '').trim().toUpperCase() !== attempt.regNo) return json(res, 403, { error: 'Registration number does not match this attempt.' });
       if (attempt.submitted) return json(res, 200, { result: attempt.result });
       if (attempt.status === 'paused') return json(res, 423, { error: 'Your examination is paused by the supervisor.' });
       if (attempt.status === 'suspended') return json(res, 423, { error: 'Your examination access has been suspended. Contact the supervisor.' });
       if (Date.now() >= attempt.endsAt) return json(res, 409, { error: 'Examination time has expired.' });
-      const body = await readBody(req); const index = Number(body.questionIndex); const option = Number(body.optionIndex);
+      const index = Number(body.questionIndex); const option = Number(body.optionIndex);
       const exam = attempt.examSnapshot || db.exams.find(e => e.id === attempt.examId);
       if (!exam || !Number.isInteger(index) || index < 0 || index >= exam.questions.length || !Number.isInteger(option) || option < 0 || option >= exam.questions[index].options.length) return json(res, 400, { error: 'Invalid answer selection.' });
       attempt.answers[index] = option;
@@ -394,6 +396,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname.startsWith('/api/candidate/attempt/') && url.pathname.endsWith('/submit')) {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
       if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
+      const body = await readBody(req);
+      if (String(body.registrationNumber || '').trim().toUpperCase() !== attempt.regNo) return json(res, 403, { error: 'Registration number does not match this attempt.' });
       if (attempt.submitted) return json(res, 200, { result: attempt.result, alreadySubmitted: true });
       if (attempt.status === 'paused') return json(res, 423, { error: 'Your examination is paused by the supervisor.' });
       if (attempt.status === 'suspended') return json(res, 423, { error: 'Your examination access has been suspended.' });
