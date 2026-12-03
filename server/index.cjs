@@ -14,6 +14,9 @@ const DB_FILE = path.join(DATA_DIR, 'database.json');
 const SCHOOL = 'HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
 const sessions = new Map();
 const attempts = new Map();
+const loginFailures = new Map();
+const LOGIN_FAILURE_LIMIT = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_BODY = 2 * 1024 * 1024;
 
 function readDb() {
@@ -139,10 +142,28 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/admin/login') {
       const body = await readBody(req);
       if (!ADMIN_HASH) return json(res, 503, { error: 'Admin password hash is not configured. Follow the server setup instructions.' });
+      const clientKey = req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      let failures = loginFailures.get(clientKey);
+      if (failures && failures.windowStartedAt + LOGIN_WINDOW_MS <= now) {
+        loginFailures.delete(clientKey);
+        failures = null;
+      }
+      if (failures?.blockedUntil > now) {
+        return json(res, 429, { error: 'Too many failed login attempts. Try again after the temporary security lock.', retryAfterSeconds: Math.ceil((failures.blockedUntil - now) / 1000) });
+      }
       if (String(body.email || '').toLowerCase() !== ADMIN_EMAIL || !passwordMatches(body.password)) {
-        audit('admin_login_failed', { email: String(body.email || '').slice(0, 120) }); saveDb();
+        const next = failures || { count: 0, windowStartedAt: now, blockedUntil: 0 };
+        next.count += 1;
+        if (next.count >= LOGIN_FAILURE_LIMIT) next.blockedUntil = now + LOGIN_WINDOW_MS;
+        loginFailures.set(clientKey, next);
+        audit('admin_login_failed', { email: String(body.email || '').slice(0, 120), attemptsFromAddress: next.count }); saveDb();
+        if (next.blockedUntil > now) {
+          return json(res, 429, { error: 'Too many failed login attempts. Try again after the temporary security lock.', retryAfterSeconds: LOGIN_WINDOW_MS / 1000 });
+        }
         return json(res, 401, { error: 'Invalid admin email or password.' });
       }
+      loginFailures.delete(clientKey);
       const token = crypto.randomBytes(32).toString('hex');
       sessions.set(token, { role: 'admin', expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
       audit('admin_login', { email: ADMIN_EMAIL }); saveDb();
