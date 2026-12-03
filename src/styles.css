@@ -116,3 +116,23 @@
 .offline-dot{background:#b77b31}
 .lan-settings .button-row{margin-top:12px;flex-wrap:wrap}
 @media(max-width:700px){.lan-settings .select-label{max-width:100%}}
+
+
+/* Live online CBT supervision */
+.candidate-identity{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid #dce7df;border-radius:12px;padding:14px;margin:16px 0 22px}
+.candidate-identity img{width:68px;height:68px;object-fit:cover;border-radius:10px;border:2px solid #dce7df}
+.candidate-identity b,.candidate-identity small{display:block}
+.candidate-identity b{font-size:15px;color:#174b36}
+.candidate-identity small{font-size:11px;color:#63796b;margin-top:5px}
+.malpractice-banner,.malpractice-admin-alert{display:flex;align-items:center;gap:14px;background:#8e101b;color:#fff;border:2px solid #e83c4c;border-radius:12px;padding:15px 18px;margin:12px 0;box-shadow:0 0 0 2px #d51f3020,0 0 22px #e3263a55;animation:richest-alert-pulse 1.2s ease-in-out infinite}
+.malpractice-banner b,.malpractice-banner small,.malpractice-admin-alert b,.malpractice-admin-alert small{display:block}
+.malpractice-banner small,.malpractice-admin-alert small{font-size:11px;color:#ffe1e3;margin-top:4px}
+.heartbeat-dot{width:13px;height:13px;flex:none;border-radius:50%;background:#ffb6bd;box-shadow:0 0 0 0 #ff6474;animation:richest-heartbeat .9s infinite}
+.student-control-banner{background:#6e4a08;color:#fff;border-radius:10px;padding:16px;font-weight:900;text-align:center;margin:14px 0}
+@keyframes richest-heartbeat{0%{transform:scale(.85);box-shadow:0 0 0 0 #ff6474}50%{transform:scale(1.2);box-shadow:0 0 0 9px #ff647400}100%{transform:scale(.85);box-shadow:0 0 0 0 #ff647400}}
+@keyframes richest-alert-pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.18)}}
+.monitor-alerts{display:grid;gap:8px}
+.malpractice-admin-alert{margin:0;justify-content:space-between}
+.malpractice-admin-alert>div{flex:1;min-width:0}
+.malpractice-admin-alert .danger-btn{background:#fff;color:#8e101b;border-color:#fff;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.malpractice-banner,.malpractice-admin-alert,.heartbeat-dot{animation:none}}
