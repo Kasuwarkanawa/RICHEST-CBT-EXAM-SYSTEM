@@ -140,3 +140,48 @@
 .inline-link{display:inline-flex;align-items:center;padding:10px 14px;border:1px solid #bfd1c4;border-radius:8px;color:#174b36;text-decoration:none;font-weight:700;font-size:12px;margin-top:6px}.inline-link:hover{background:#edf6ef}
 
 .activity-details{min-width:150px;font-size:11px;color:#345a42}.activity-details summary{cursor:pointer;font-weight:800}.activity-details ul{padding-left:16px;max-height:150px;overflow:auto}.activity-details li{margin:5px 0;white-space:nowrap}
+
+/* RICHEST professional visual system — responsive college-grade interface */
+:root{--richest-forest:#123d2c;--richest-green:#1c6243;--richest-leaf:#2f8058;--richest-gold:#c39a4b;--richest-ink:#172b23;--richest-line:#e2eae4;--richest-canvas:#f3f7f4}
+body{background:var(--richest-canvas);color:var(--richest-ink);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{transition:border-color .18s ease,box-shadow .18s ease,background .18s ease,transform .18s ease}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(47,128,88,.22);outline-offset:2px}
+button:disabled{cursor:not-allowed;opacity:.55}
+.primary{background:linear-gradient(135deg,var(--richest-forest),var(--richest-green));box-shadow:0 7px 18px rgba(18,61,44,.16)}
+.primary:hover:not(:disabled){background:linear-gradient(135deg,#0d3324,#245f41);transform:translateY(-1px);box-shadow:0 10px 22px rgba(18,61,44,.2)}
+.login-wrap{background:radial-gradient(ellipse at 12% 8%,rgba(195,154,75,.13),transparent 30%),radial-gradient(ellipse at 90% 90%,#dcebe2 0,transparent 42%),linear-gradient(135deg,#f7faf7,#eaf2ec)}
+.login-card{border-radius:24px;box-shadow:0 28px 80px rgba(18,61,44,.13);border-color:#dce7df}
+.login-card input:focus,.candidate-entry-card input:focus,.candidate-entry-card select:focus{border-color:#438564;box-shadow:0 0 0 4px rgba(47,128,88,.10);outline:0}
+.crest,.brand-icon{background:linear-gradient(145deg,#174b36,#2f8058);box-shadow:0 8px 20px rgba(18,61,44,.18)}
+.app-shell{background:var(--richest-canvas)}
+.sidebar{background:linear-gradient(180deg,#123d2c 0%,#0e3325 100%);box-shadow:8px 0 30px rgba(18,61,44,.06)}
+.nav-item{transition:all .18s ease}
+.nav-item.active{box-shadow:inset 3px 0 0 var(--richest-gold);background:linear-gradient(90deg,#2b6247,#24543d)}
+.main{background:linear-gradient(180deg,#f7faf7 0%,#f1f6f2 100%)}
+.panel,.stat,.stat-card,.card,.dashboard-card{border:1px solid var(--richest-line);border-radius:16px;box-shadow:0 8px 26px rgba(18,61,44,.045);background:#fff}
+.panel{padding:24px}
+.panel-title h3{font:800 19px Manrope;color:var(--richest-forest)}
+.panel-title p{line-height:1.55}
+input,select,textarea{border-radius:9px}
+table{border-collapse:separate;border-spacing:0}
+th{background:#f3f7f4;color:#496454;font-size:10px;letter-spacing:.07em;text-transform:uppercase}
+td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
+.candidate-entry-wrap{position:relative;overflow:hidden;background:radial-gradient(circle at 12% 10%,rgba(195,154,75,.16),transparent 26%),radial-gradient(circle at 90% 90%,#d7e9dd 0,transparent 42%),linear-gradient(145deg,#f7faf7,#eaf2ec)}
+.candidate-entry-card{position:relative;border-radius:22px;padding:38px;box-shadow:0 28px 75px rgba(18,61,44,.14);border-color:#d9e6dc}
+.candidate-exam-shell{background:linear-gradient(180deg,#f6f9f6,#edf3ef)}
+.candidate-exam-head{background:linear-gradient(105deg,#103725,#1d5b3e);border-bottom:3px solid var(--richest-gold)}
+.candidate-timer{border:1px solid rgba(255,255,255,.6);box-shadow:0 5px 15px rgba(0,0,0,.12);font-size:16px}
+.candidate-exam-body{max-width:980px}
+.candidate-exam-body>h1{font-size:30px;letter-spacing:-.035em}
+.candidate-question{border-radius:16px;padding:26px;border-color:#dce7df;box-shadow:0 10px 28px rgba(18,61,44,.055)}
+.candidate-question h3{font-size:17px;line-height:1.7;color:#203d2c}
+.candidate-option{padding:14px 16px;border-radius:11px;line-height:1.55;transition:all .16s ease}
+.candidate-option:hover{border-color:#8bb49a;background:#f7fbf8}
+.candidate-option:has(input:checked){background:#eaf4ed;border-color:#438564;box-shadow:inset 0 0 0 1px #438564}
+.candidate-option input{width:17px;height:17px;flex:none}
+.result-slip,.professional-letter{box-shadow:0 16px 44px rgba(18,61,44,.10)}
+.document-tag{background:#f8f1e3;color:#8c682b;border:1px solid #ead9b8;border-radius:999px;padding:7px 11px;font-size:9px;font-weight:800;letter-spacing:.08em}
+.malpractice-banner,.malpractice-admin-alert{border-radius:14px}
+@media(max-width:900px){.sidebar{width:220px}.main{padding:24px}}
+@media(max-width:700px){.app-shell{display:block}.sidebar{width:100%;padding:14px 12px}.brand{padding:0 6px 12px}.sidebar nav{display:flex;overflow-x:auto;gap:6px;padding-bottom:5px}.nav-item{white-space:nowrap;flex:none;padding:10px 12px;font-size:12px}.side-label,.side-bottom{display:none}.main{padding:18px 14px}.panel{padding:17px;border-radius:13px}.candidate-entry-card{padding:27px 19px;border-radius:18px}.candidate-exam-body{padding:0 13px 35px;margin:20px auto}.candidate-question{padding:18px 15px}.candidate-exam-body>h1{font-size:23px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
