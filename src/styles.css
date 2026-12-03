@@ -138,3 +138,5 @@
 @media(prefers-reduced-motion:reduce){.malpractice-banner,.malpractice-admin-alert,.heartbeat-dot{animation:none}}
 
 .inline-link{display:inline-flex;align-items:center;padding:10px 14px;border:1px solid #bfd1c4;border-radius:8px;color:#174b36;text-decoration:none;font-weight:700;font-size:12px;margin-top:6px}.inline-link:hover{background:#edf6ef}
+
+.activity-details{min-width:150px;font-size:11px;color:#345a42}.activity-details summary{cursor:pointer;font-weight:800}.activity-details ul{padding-left:16px;max-height:150px;overflow:auto}.activity-details li{margin:5px 0;white-space:nowrap}
