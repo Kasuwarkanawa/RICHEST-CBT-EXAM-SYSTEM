@@ -196,3 +196,8 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
 .login-wrap::before,.candidate-entry-wrap::before{background-size:min(58vw,500px);opacity:.065}
 .candidate-exam-shell::before{background-size:min(54vw,480px);opacity:.045}
 @media(max-width:600px){.school-logo-login{width:138px;height:138px}.candidate-entry-card .school-logo-login{width:166px;height:166px}.app-shell::before,.login-wrap::before,.candidate-entry-wrap::before,.candidate-exam-shell::before{background-size:min(86vw,420px);opacity:.045}}
+
+
+.brand{align-items:center;gap:12px}
+.brand-logo{width:48px;height:48px;object-fit:contain;flex:none;border-radius:12px;background:#fff;padding:4px;box-shadow:0 5px 16px rgba(0,0,0,.16)}
+@media(max-width:700px){.brand-logo{width:40px;height:40px}}
