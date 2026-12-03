@@ -116,7 +116,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     const adminHeaders = { 'content-type': 'application/json', authorization: 'Bearer ' + token };
     const candidateResponse = await fetch(baseUrl + '/api/admin/candidates', {
       method: 'POST', headers: adminHeaders,
-      body: JSON.stringify({ regNo: 'RICHEST/TEST/001', name: 'Test Candidate', department: 'CHEW', level: '100' })
+      body: JSON.stringify({ regNo: 'RICHEST/TEST/001', name: 'Test Candidate', department: 'CHEW', courseOfStudy: 'Community Health', level: 'ND I', session: '2026/2027', academicYear: '2026', photo: 'data:image/png;base64,AAAA' })
     });
     assert.equal(candidateResponse.status, 201);
 
@@ -189,7 +189,12 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const lookup = await fetch(baseUrl + '/api/candidate/lookup?registrationNumber=RICHEST%2FTEST%2F001');
     assert.equal(lookup.status, 200);
-    assert.equal((await lookup.json()).exams.length, 1);
+    const lookupData = await lookup.json();
+    assert.equal(lookupData.exams.length, 1);
+    assert.equal(lookupData.candidate.courseOfStudy, 'Community Health');
+    assert.equal(lookupData.candidate.session, '2026/2027');
+    assert.equal(lookupData.candidate.academicYear, '2026');
+    assert.equal(lookupData.candidate.photo, 'data:image/png;base64,AAAA');
 
     const start = await fetch(baseUrl + '/api/candidate/attempt/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
