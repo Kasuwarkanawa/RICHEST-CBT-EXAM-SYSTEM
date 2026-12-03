@@ -325,7 +325,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const duplicateSubmit = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/submit', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ answers: [0, 1] })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', answers: [0, 1] })
     });
     assert.equal(duplicateSubmit.status, 200);
     const duplicateBody = await duplicateSubmit.json();
