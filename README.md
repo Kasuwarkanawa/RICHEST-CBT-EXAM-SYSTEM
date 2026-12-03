@@ -52,6 +52,12 @@ The Windows build workflow now accepts a `build_mode` choice: `offline`, `online
 
 GitHub Pages is static hosting and cannot itself receive or store exam submissions. Online results and live monitoring require the separate HTTPS Node.js API to be deployed and reachable. The current workflow builds the selected installer; it does not provision that API server or publish a secure API credential into the website. Never put an admin token, GitHub token, or server secret in frontend code.
 
+### Exam malpractice and anti-cheat signals
+
+During a server-connected online/LAN attempt, the candidate page now blocks browser copy, cut, paste, right-click context menu, print, view-source, and common developer-tools shortcuts. It reports tab-hidden, browser-window blur, and fullscreen-exit signals to the attempt heartbeat. The server records activity against the attempt and creates persistent alerts for the supervisor. Alerts remain visible to the candidate and in the Admin monitor until an authenticated Admin dismisses them. Admin can pause, resume, or suspend the attempt.
+
+These signals are evidence for review, not conclusive proof of cheating. Browser software cannot reliably detect a second phone, another computer, all screenshots, external notes, remote desktop, or activity outside the browser. Keyboard shortcuts and context menus can also be triggered accidentally or by accessibility tools. The system must not automatically mark a candidate guilty or fail an exam from a browser signal alone. Use invigilators, candidate identity checks, controlled exam-room rules, and a documented review/appeal process. Full kiosk lockdown requires managed school computers and a separately configured operating-system kiosk policy.
+
 ### Live supervision
 
 The authenticated Admin API includes `GET /api/admin/monitor`, `POST /api/admin/attempts/:id/control` with `pause`, `resume`, or `suspend`, and `POST /api/admin/alerts/:id/dismiss`. Candidate heartbeat reports tab-hidden, window-blur, and fullscreen-exit signals. Those signals create persistent supervisor alerts until Admin dismisses them. They are browser activity indicators, not definitive proof of cheating; browser restrictions cannot provide full anti-cheat or observe activity outside the CBT page.
