@@ -210,7 +210,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal((await pauseAttempt.json()).status, 'paused');
     const pausedAnswer = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/answer', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ questionIndex: 0, optionIndex: 1 })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', questionIndex: 0, optionIndex: 1 })
     });
     assert.equal(pausedAnswer.status, 423);
     const resumeAttempt = await fetch(baseUrl + '/api/admin/attempts/' + started.attemptId + '/control', {
@@ -253,6 +253,12 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     });
     assert.equal(duplicateActiveStart.status, 409);
 
+    const wrongCandidateAnswer = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/answer', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OTHER/999', questionIndex: 0, optionIndex: 1 })
+    });
+    assert.equal(wrongCandidateAnswer.status, 403);
+
     const saveAnswer = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/answer', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ questionIndex: 0, optionIndex: 1 })
@@ -261,7 +267,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const saveSecondAnswer = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/answer', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ questionIndex: 1, optionIndex: 0 })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', questionIndex: 1, optionIndex: 0 })
     });
     assert.equal(saveSecondAnswer.status, 200);
 
@@ -310,7 +316,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     const submit = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/submit', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       // Deliberately forged answers must be ignored; the server should score its saved answers.
-      body: JSON.stringify({ answers: [0, 1] })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', answers: [0, 1] })
     });
     assert.equal(submit.status, 201);
     const firstResult = (await submit.json()).result;
