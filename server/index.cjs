@@ -313,9 +313,9 @@ const server = http.createServer(async (req, res) => {
       const activityType = String(body.activity || 'heartbeat').slice(0, 60);
       if (activityType !== 'heartbeat') {
         attempt.activity = [...(attempt.activity || []), { type: activityType, at: attempt.lastSeenAt }].slice(-200);
-        if (['tab_hidden', 'window_blur', 'fullscreen_exit', 'copy_attempt'].includes(activityType)) {
+        if (['tab_hidden', 'window_blur', 'fullscreen_exit', 'copy_attempt', 'paste_attempt', 'context_menu', 'print_attempt', 'view_source_attempt', 'developer_tools_shortcut'].includes(activityType)) {
           const recent = db.alerts.find(x => x.attemptId === id && x.type === activityType && Date.now() - Date.parse(x.createdAt) < 30000);
-          if (!recent) db.alerts.unshift({ id: crypto.randomUUID(), attemptId: id, regNo: attempt.regNo, examId: attempt.examId, type: activityType, detail: 'Automated browser activity signal. Supervisor review required.', createdAt: attempt.lastSeenAt, dismissedAt: null });
+          if (!recent) db.alerts.unshift({ id: crypto.randomUUID(), attemptId: id, regNo: attempt.regNo, examId: attempt.examId, type: activityType, detail: 'Anti-cheat signal detected by the CBT browser. This is an indicator for supervisor review, not automatic proof of misconduct.', createdAt: attempt.lastSeenAt, dismissedAt: null });
           db.alerts = db.alerts.slice(0, 1000);
           audit('malpractice_alert_created', { regNo: attempt.regNo, type: activityType });
         }
