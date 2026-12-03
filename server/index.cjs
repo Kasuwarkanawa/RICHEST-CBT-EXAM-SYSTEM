@@ -308,7 +308,15 @@ const server = http.createServer(async (req, res) => {
       if (String(body.registrationNumber || '').trim().toUpperCase() !== attempt.regNo) return json(res, 403, { error: 'Registration number does not match this attempt.' });
       attempt.lastSeenAt = new Date().toISOString();
       const activityType = String(body.activity || 'heartbeat').slice(0, 60);
-      if (activityType !== 'heartbeat') attempt.activity = [...(attempt.activity || []), { type: activityType, at: attempt.lastSeenAt }].slice(-200);
+      if (activityType !== 'heartbeat') {
+        attempt.activity = [...(attempt.activity || []), { type: activityType, at: attempt.lastSeenAt }].slice(-200);
+        if (['tab_hidden', 'window_blur', 'fullscreen_exit', 'copy_attempt'].includes(activityType)) {
+          const recent = db.alerts.find(x => x.attemptId === id && x.type === activityType && Date.now() - Date.parse(x.createdAt) < 30000);
+          if (!recent) db.alerts.unshift({ id: crypto.randomUUID(), attemptId: id, regNo: attempt.regNo, examId: attempt.examId, type: activityType, detail: 'Automated browser activity signal. Supervisor review required.', createdAt: attempt.lastSeenAt, dismissedAt: null });
+          db.alerts = db.alerts.slice(0, 1000);
+          audit('malpractice_alert_created', { regNo: attempt.regNo, type: activityType });
+        }
+      }
       persistAttempts(); saveDb();
       return json(res, 200, { ok: true, status: attempt.status || 'active', activeAlerts: db.alerts.filter(x => x.attemptId === id && !x.dismissedAt), endsAt: new Date(attempt.endsAt).toISOString() });
     }
