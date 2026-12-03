@@ -261,7 +261,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const saveAnswer = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/answer', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ questionIndex: 0, optionIndex: 1 })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', questionIndex: 0, optionIndex: 1 })
     });
     assert.equal(saveAnswer.status, 200);
 
