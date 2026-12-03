@@ -192,7 +192,7 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
 .login-card .school-logo-login{width:clamp(148px,24vw,205px);height:clamp(148px,24vw,205px);margin-bottom:14px}
 .candidate-entry-card .school-logo-login{width:clamp(170px,28vw,230px);height:clamp(170px,28vw,230px);margin-bottom:16px}
 .app-shell,.login-wrap,.candidate-entry-wrap,.candidate-exam-shell{position:relative;isolation:isolate}
-.app-shell::before,.login-wrap::before,.candidate-entry-wrap::before,.candidate-exam-shell::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:url("/richest-school-logo.png");background-repeat:no-repeat;background-position:center center;background-size:min(62vw,560px);opacity:.055}
+.app-shell::before,.login-wrap::before,.candidate-entry-wrap::before,.candidate-exam-shell::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:url("./richest-school-logo.png");background-repeat:no-repeat;background-position:center center;background-size:min(62vw,560px);opacity:.055}
 .login-wrap::before,.candidate-entry-wrap::before{background-size:min(58vw,500px);opacity:.065}
 .candidate-exam-shell::before{background-size:min(54vw,480px);opacity:.045}
 @media(max-width:600px){.school-logo-login{width:138px;height:138px}.candidate-entry-card .school-logo-login{width:166px;height:166px}.app-shell::before,.login-wrap::before,.candidate-entry-wrap::before,.candidate-exam-shell::before{background-size:min(86vw,420px);opacity:.045}}
