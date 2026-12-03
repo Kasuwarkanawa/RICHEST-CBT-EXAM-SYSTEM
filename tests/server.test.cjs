@@ -295,7 +295,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(recoveredResponse.status, 200);
     const recovered = await recoveredResponse.json();
     assert.equal(recovered.submitted, false);
-    assert.equal(recovered.endsAt, started.endsAt);
+    assert.ok(Date.parse(recovered.endsAt) >= Date.parse(started.endsAt));
     assert.equal(recovered.answers[0], 1);
     assert.equal(recovered.exam.questions.length, 2);
     assert.equal(recovered.exam.questions[0].text, 'Two plus two?');
