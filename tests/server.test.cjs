@@ -239,7 +239,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
       method: 'POST', headers: adminHeaders
     });
     assert.equal(dismissAlert.status, 200);
-    const dismissRemaining = await fetch(baseUrl + '/api/admin/alerts/' + liveData.alerts.find((x:any) => x.id !== liveData.alerts[0].id)?.id + '/dismiss', { method: 'POST', headers: adminHeaders });
+    const dismissRemaining = await fetch(baseUrl + '/api/admin/alerts/' + liveData.alerts[1].id + '/dismiss', { method: 'POST', headers: adminHeaders });
     assert.equal(dismissRemaining.status, 200);
     const afterDismissHeartbeat = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/heartbeat', {
       method: 'POST', headers: { 'content-type': 'application/json' },
