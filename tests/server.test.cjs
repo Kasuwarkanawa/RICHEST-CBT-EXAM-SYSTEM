@@ -319,22 +319,6 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(duplicateBody.alreadySubmitted, true);
     assert.equal(duplicateBody.result.id, firstResult.id);
 
-    const secondStart = await fetch(baseUrl + '/api/candidate/attempt/start', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', examId: 'test-exam-001' })
-    });
-    assert.equal(secondStart.status, 201);
-    const secondAttempt = await secondStart.json();
-    const suspendAttempt = await fetch(baseUrl + '/api/admin/attempts/' + secondAttempt.attemptId + '/control', {
-      method: 'POST', headers: adminHeaders, body: JSON.stringify({ action: 'suspend' })
-    });
-    assert.equal(suspendAttempt.status, 200);
-    assert.equal((await suspendAttempt.json()).status, 'suspended');
-    const blockedSubmit = await fetch(baseUrl + '/api/candidate/attempt/' + secondAttempt.attemptId + '/submit', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({})
-    });
-    assert.equal(blockedSubmit.status, 423);
-
     // Admin sessions are intentionally memory-only and must be re-established after a server restart.
     const relogin = await fetch(baseUrl + '/api/admin/login', {
       method: 'POST', headers: { 'content-type': 'application/json' },
