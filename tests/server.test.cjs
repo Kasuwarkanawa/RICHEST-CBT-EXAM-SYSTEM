@@ -339,3 +339,33 @@ test('Local Server health check identifies missing admin configuration without e
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+
+test('Local Server temporarily locks admin login after repeated failures from one client', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'richest-cbt-login-lock-'));
+  const port = await freePort();
+  const baseUrl = 'http://127.0.0.1:' + port;
+  const passwordHash = makePasswordHash('RICHEST-Lock-Test-Password-2026!');
+  let child;
+  try {
+    child = launchServer({ port, dataDir, passwordHash });
+    await waitForHealth(baseUrl, child);
+    for (let i = 0; i < 5; i += 1) {
+      const response = await fetch(baseUrl + '/api/admin/login', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'wrong@example.com', password: 'incorrect-password' })
+      });
+      assert.equal(response.status, i === 4 ? 429 : 401);
+    }
+    const blocked = await fetch(baseUrl + '/api/admin/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password: 'RICHEST-Lock-Test-Password-2026!' })
+    });
+    assert.equal(blocked.status, 429);
+    const details = await blocked.json();
+    assert.equal(details.retryAfterSeconds, 900);
+  } finally {
+    await stopServer(child);
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
