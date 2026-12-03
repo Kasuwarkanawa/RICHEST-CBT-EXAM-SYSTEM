@@ -136,3 +136,5 @@
 .malpractice-admin-alert>div{flex:1;min-width:0}
 .malpractice-admin-alert .danger-btn{background:#fff;color:#8e101b;border-color:#fff;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.malpractice-banner,.malpractice-admin-alert,.heartbeat-dot{animation:none}}
+
+.inline-link{display:inline-flex;align-items:center;padding:10px 14px;border:1px solid #bfd1c4;border-radius:8px;color:#174b36;text-decoration:none;font-weight:700;font-size:12px;margin-top:6px}.inline-link:hover{background:#edf6ef}
