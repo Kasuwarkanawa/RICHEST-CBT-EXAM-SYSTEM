@@ -1,6 +1,16 @@
 name: Build RICHEST CBT
 on:
   workflow_dispatch:
+    inputs:
+      build_mode:
+        description: 'CBT installer operating mode'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - offline
+          - online
+          - both
   push:
     branches: [main]
   pull_request:
@@ -26,7 +36,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - run: npm test
-      - run: npm run build
+      - name: Build web application
+        env:
+          VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
+        run: npm run build
   windows-installer:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
@@ -47,7 +60,10 @@ jobs:
             if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
             Write-Output "PowerShell syntax OK: $file"
           }
-      - run: npm run desktop:win
+      - name: Build Windows installer
+        env:
+          VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
+        run: npm run desktop:win
       - uses: actions/upload-artifact@v4
         with:
           name: RICHEST-CBT-Windows-Installer
