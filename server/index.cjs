@@ -19,6 +19,8 @@ const attemptTimers = new Map();
 const LOGIN_FAILURE_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_BODY = 2 * 1024 * 1024;
+const ALLOWED_ORIGINS = new Set(String(process.env.RICHEST_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean));
+const DEPLOYMENT_MODE = ['offline', 'online', 'both'].includes(process.env.RICHEST_MODE) ? process.env.RICHEST_MODE : 'both';
 
 function readDb() {
   try { return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
@@ -123,6 +125,7 @@ function completeAttempt(attempt, answers, forcedByTimer) {
 }
 function privateLanOrigin(origin) {
   if (!origin) return true;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
   try {
     const u = new URL(origin);
     const host = u.hostname;
@@ -144,7 +147,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (req.method === 'GET' && url.pathname === '/api/health') {
-      return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: 'LAN', school: SCHOOL, adminConfigured: Boolean(ADMIN_HASH), time: new Date().toISOString() });
+      return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: DEPLOYMENT_MODE, school: SCHOOL, adminConfigured: Boolean(ADMIN_HASH), time: new Date().toISOString() });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/login') {
       const body = await readBody(req);
@@ -392,6 +395,8 @@ const server = http.createServer(async (req, res) => {
       const id = url.pathname.split('/')[4]; const attempt = attempts.get(id);
       if (!attempt) return json(res, 404, { error: 'Attempt not found.' });
       if (attempt.submitted) return json(res, 200, { result: attempt.result, alreadySubmitted: true });
+      if (attempt.status === 'paused') return json(res, 423, { error: 'Your examination is paused by the supervisor.' });
+      if (attempt.status === 'suspended') return json(res, 423, { error: 'Your examination access has been suspended.' });
       const exam = db.exams.find(e => e.id === attempt.examId);
       if (!exam) return json(res, 404, { error: 'Exam record not found.' });
       const result = completeAttempt(attempt, [], false);
