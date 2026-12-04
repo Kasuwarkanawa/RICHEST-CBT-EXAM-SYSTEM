@@ -216,3 +216,53 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
  .school-banner-dashboard{border-bottom-width:3px}
 }
 @media print{.school-banner{display:block!important}}
+
+
+/* Public landing page and separate administrator entry */
+.public-home{min-height:100vh;background:#f4f7f5;color:#183b2b}
+.public-top{min-height:82px;padding:12px clamp(18px,5vw,72px);display:flex;align-items:center;gap:14px;background:#fff;border-bottom:1px solid #e2eae4}
+.public-top>img{width:54px;height:54px;object-fit:contain}
+.public-top>div{display:grid;gap:3px}
+.public-top>div b{font:800 20px Manrope;letter-spacing:1.5px;color:#174b36}
+.public-top>div small{font-size:9px;letter-spacing:1.1px;color:#78897e}
+.public-admin-link{margin-left:auto;border:1px solid #1c6040;border-radius:9px;padding:11px 18px;background:#fff;color:#174b36;font-weight:800;font-size:12px}
+.public-banner img{height:clamp(145px,22vw,260px)}
+.public-hero{max-width:1240px;margin:42px auto 30px;padding:42px clamp(22px,5vw,64px);display:flex;align-items:center;justify-content:space-between;gap:35px;background:linear-gradient(115deg,#103b2a,#1e6544);border-radius:22px;color:#fff;overflow:hidden}
+.public-hero-copy{max-width:690px}
+.public-hero .eyebrow{color:#e4c986}
+.public-hero h1{font:800 clamp(28px,4.2vw,48px)/1.14 Manrope;margin:8px 0 16px;letter-spacing:-1.3px}
+.public-hero-copy>p:not(.eyebrow){max-width:620px;color:#d5e6da;font-size:14px;line-height:1.8}
+.public-actions{display:flex;gap:11px;flex-wrap:wrap;margin-top:24px}
+.public-actions .primary{background:#d0ad62;color:#173b2b;margin:0;padding:14px 19px}
+.public-actions .secondary{background:transparent;border-color:#ffffff80;color:#fff;padding:13px 18px}
+.public-hero-mark{width:190px;height:190px;flex:none;border-radius:50%;background:#fff;padding:13px;box-shadow:0 15px 42px #061e1440}
+.public-hero-mark img{width:100%;height:100%;object-fit:contain}
+.public-info{max-width:1240px;margin:0 auto 45px;padding:0 22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.public-info article{padding:24px;background:#fff;border:1px solid #e1eae3;border-radius:15px;box-shadow:0 8px 24px #123d2c08}
+.public-info article>span{font:800 12px Manrope;color:#b08b3e;letter-spacing:1px}
+.public-info h2{font:800 17px Manrope;color:#174b36;margin:14px 0 9px}
+.public-info p{font-size:12px;line-height:1.8;color:#718078;min-height:66px}
+.text-action{border:0;background:transparent;padding:8px 0;color:#1d6745;font-weight:800;font-size:11px}
+.public-footer{padding:24px 18px;background:#103b2a;color:#d3e2d7;text-align:center;font-size:10px;line-height:1.7}
+.admin-login-card{position:relative}
+.back-home{border:0;background:transparent;color:#246345;font-size:12px;font-weight:800;padding:0;margin:0 0 20px}
+.admin-login-card .school-logo-login{margin-top:2px}
+@media(max-width:760px){
+ .public-top{min-height:70px;padding:10px 14px}
+ .public-top>img{width:43px;height:43px}
+ .public-top>div b{font-size:17px}
+ .public-top>div small{font-size:7px;letter-spacing:.5px}
+ .public-admin-link{padding:10px 12px;font-size:11px}
+ .public-banner img{height:clamp(110px,34vw,175px)}
+ .public-hero{margin:18px 12px 20px;padding:27px 20px;border-radius:16px}
+ .public-hero h1{font-size:29px}
+ .public-hero-copy>p:not(.eyebrow){font-size:12px}
+ .public-hero-mark{width:94px;height:94px;padding:7px}
+ .public-info{grid-template-columns:1fr;margin-bottom:24px;padding:0 12px;gap:11px}
+ .public-info article{padding:19px}
+ .public-info p{min-height:0}
+ .login-wrap{align-content:start;gap:0;padding:0 12px 24px}
+ .login-card{width:min(100%,500px);margin:18px auto;padding:26px 20px}
+ .login-card .school-logo-login{width:128px;height:128px}
+}
+@media(max-width:390px){.public-hero-mark{display:none}.public-hero h1{font-size:26px}}
