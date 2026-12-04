@@ -266,3 +266,54 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
  .login-card .school-logo-login{width:128px;height:128px}
 }
 @media(max-width:390px){.public-hero-mark{display:none}.public-hero h1{font-size:26px}}
+
+
+/* RICHEST premium institutional portal refresh */
+.public-home{background:#f5f7f4;color:#142f25;font-family:Inter,Manrope,system-ui,sans-serif}
+.public-top{height:86px;max-width:none;padding:12px clamp(18px,6vw,100px);background:#fff;border-bottom:1px solid #e5ece6;box-shadow:0 4px 18px #102d1d08;position:relative;z-index:2}
+.public-top>img{width:58px;height:58px;padding:3px}
+.public-top>div b{font-size:22px;letter-spacing:2px;font-weight:900}
+.public-top>div small{font-size:9px;letter-spacing:1.5px;font-weight:700}
+.public-admin-link{border:1px solid #1b6847;background:#174b35;color:#fff;border-radius:7px;padding:13px 22px;box-shadow:0 5px 14px #174b3520;transition:transform .2s,background .2s}
+.public-admin-link:hover{background:#0e3927;transform:translateY(-1px)}
+.public-banner{background:#fff;padding:12px clamp(12px,4vw,58px);border-bottom:1px solid #e7ece7}
+.public-banner img{width:100%;max-width:1500px;height:clamp(120px,18vw,220px);object-fit:contain;display:block;margin:auto}
+.public-hero{max-width:1320px;min-height:390px;margin:32px auto 28px;padding:clamp(28px,5vw,68px);border-radius:18px;background:radial-gradient(circle at 85% 10%,#367958 0,transparent 32%),linear-gradient(118deg,#0c3022 0%,#14583b 62%,#1d6848 100%);box-shadow:0 22px 50px #123b281e;position:relative}
+.public-hero:after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid #ffffff20;border-radius:inherit}
+.public-hero-copy{position:relative;z-index:1;max-width:720px}
+.public-hero .eyebrow{font-size:10px;font-weight:900;letter-spacing:2.5px;color:#e6c77e}
+.public-hero h1{max-width:700px;font-size:clamp(34px,5vw,58px);line-height:1.08;letter-spacing:-2px;font-weight:900;margin:13px 0 18px}
+.public-hero-copy>p:not(.eyebrow){font-size:15px;line-height:1.9;color:#d6e6db;max-width:600px}
+.public-actions{gap:12px;margin-top:30px}
+.public-actions button{min-height:48px;border-radius:7px;font-size:12px;font-weight:900;padding:14px 21px}
+.public-actions .primary{background:#e3c477;color:#163b2b;box-shadow:0 8px 18px #071d142e}
+.public-actions .primary:hover{background:#f0d58e}
+.public-actions .secondary{border:1px solid #ffffff70;background:#ffffff10;color:#fff}
+.public-hero-mark{width:clamp(135px,17vw,215px);height:clamp(135px,17vw,215px);margin-right:3%;padding:15px;background:#fff;border:5px solid #e3c477;box-shadow:0 20px 45px #061d153b}
+.public-info{max-width:1320px;margin:0 auto 46px;padding:0 22px;gap:18px}
+.public-info article{position:relative;min-height:215px;padding:27px 25px;background:#fff;border:1px solid #e3eae4;border-radius:12px;box-shadow:0 10px 30px #123b2808;transition:transform .2s,box-shadow .2s}
+.public-info article:hover{transform:translateY(-3px);box-shadow:0 16px 34px #123b2812}
+.public-info article>span{display:inline-flex;width:34px;height:34px;align-items:center;justify-content:center;border-radius:8px;background:#edf4ee;color:#216343;font-size:11px;font-weight:900}
+.public-info h2{font-size:18px;letter-spacing:-.3px;margin:18px 0 10px}
+.public-info p{font-size:12px;line-height:1.85;color:#697a70;min-height:62px}
+.text-action{font-size:11px;letter-spacing:.2px}
+.public-footer{padding:27px 18px;background:#0b2c20;color:#d0dfd5;font-size:11px;letter-spacing:.2px}
+.admin-login-card{border:1px solid #e2eae3;border-radius:14px;box-shadow:0 18px 55px #092c1b18}
+@media(min-width:761px){.public-hero{padding-right:8%}.public-info{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){
+ .public-top{height:72px;padding:9px 14px}
+ .public-top>img{width:46px;height:46px}
+ .public-top>div b{font-size:18px}
+ .public-admin-link{padding:11px 14px}
+ .public-banner{padding:8px}
+ .public-banner img{height:clamp(100px,31vw,165px)}
+ .public-hero{min-height:0;margin:16px 12px 20px;padding:29px 21px;border-radius:13px}
+ .public-hero h1{font-size:clamp(30px,8vw,39px);letter-spacing:-1.2px}
+ .public-hero-copy>p:not(.eyebrow){font-size:13px;line-height:1.75}
+ .public-hero-mark{width:92px;height:92px;margin:0;padding:7px;border-width:3px}
+ .public-actions{margin-top:22px}
+ .public-actions button{width:100%}
+ .public-info{grid-template-columns:1fr;padding:0 12px;gap:12px}
+ .public-info article{min-height:0;padding:21px}
+ .public-info p{min-height:0}
+}
