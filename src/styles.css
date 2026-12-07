@@ -317,3 +317,6 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
  .public-info article{min-height:0;padding:21px}
  .public-info p{min-height:0}
 }
+
+/* Hide network-address configuration in the standalone Windows CBT client. */
+.desktop-hidden{display:none!important}
