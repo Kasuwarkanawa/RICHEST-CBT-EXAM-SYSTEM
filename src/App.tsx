@@ -116,7 +116,7 @@ export default function App(){
      if(!loginResponse.ok)throw new Error(localSession.error||'Offline administrator sign-in failed.');
      const dataResponse=await fetch(base+'/api/admin/data',{headers:{authorization:'Bearer '+localSession.token},cache:'no-store'});
      const records=await dataResponse.json();
-     if(!dataResponse.ok)throw new Error(records.error||'Could not load this computer's CBT records.');
+     if(!dataResponse.ok)throw new Error(records.error||"Could not load this computer's CBT records.");
      setCandidates(records.candidates||[]);setExams(records.exams||[]);setResults(records.results||[]);setGradeBands(Array.isArray(records.gradeBands)?records.gradeBands:[]);
      setLocalAdminMode(true);setLocalAdminSetupRequired(false);setLanToken(localSession.token);setSignedIn(true);setLanStatus('Offline computer storage');setAdminSetupRequired(false);setPassword('');setConfirmPassword('');
      show(localSetup?'Offline administrator account created.':'Signed in to this computer’s offline records.');
