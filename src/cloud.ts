@@ -4,7 +4,7 @@ export const CBT_API = SUPABASE_URL + '/functions/v1/richest-cbt';
 
 async function request(path: string, body?: unknown, token?: string) {
   const response = await fetch(SUPABASE_URL + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: body === undefined ? 'GET' : method,
     headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
@@ -36,7 +36,7 @@ export async function signInAdmin(email: string, password: string, setup: boolea
   return { token: session.access_token, user: session.user };
 }
 
-export async function cloudRequest(path: string, token: string, body?: unknown) {
+export async function cloudRequest(path: string, token: string, body?: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST') {
   const response = await fetch(CBT_API + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
