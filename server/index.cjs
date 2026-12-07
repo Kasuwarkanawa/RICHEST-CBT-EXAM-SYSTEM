@@ -151,6 +151,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/health') {
       return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: DEPLOYMENT_MODE, school: SCHOOL, adminConfigured: Boolean(ADMIN_HASH), time: new Date().toISOString() });
     }
+    if (req.method === 'GET' && url.pathname === '/api/desktop/export-results') {
+      if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Offline result export is available only inside the RICHEST Windows application.' });
+      return json(res, 200, { format: 'RICHEST_CBT_RESULT_TRANSFER', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), results: db.results || [] });
+    }
     if (req.method === 'POST' && url.pathname === '/api/desktop/import') {
       if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Offline data import is available only inside the RICHEST Windows application.' });
       const body = await readBody(req);
