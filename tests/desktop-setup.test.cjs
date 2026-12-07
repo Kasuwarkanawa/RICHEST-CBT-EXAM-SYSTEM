@@ -83,7 +83,21 @@ test('desktop first-run setup creates a persistent admin credential without a LA
       body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password })
     });
     assert.equal(login.status, 200);
-    assert.ok((await login.json()).token);
+    const localSession = await login.json();
+    assert.ok(localSession.token);
+
+    const blockedExport = await fetch(base + '/api/desktop/export-results', {
+      headers: { origin: 'null' }
+    });
+    assert.equal(blockedExport.status, 401);
+
+    const authorisedExport = await fetch(base + '/api/desktop/export-results', {
+      headers: { origin: 'null', authorization: 'Bearer ' + localSession.token }
+    });
+    assert.equal(authorisedExport.status, 200);
+    const transfer = await authorisedExport.json();
+    assert.equal(transfer.format, 'RICHEST_CBT_RESULT_TRANSFER');
+    assert.deepEqual(transfer.results, []);
   } finally {
     child.kill('SIGTERM');
     await Promise.race([
