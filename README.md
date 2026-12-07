@@ -28,7 +28,7 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 - An administrator can export candidates and published examinations as a CBT data package.
 - Import that package into the offline Windows application before the examination.
 - Each offline computer stores its own attempts and results; offline computers do not automatically share records.
-- For offline administration, sign in from the Windows application with the authorised administrator email. First use on that computer creates a local password-protected administrator profile.
+- For offline administration, the College administrator must sign in from the Windows application with the authorised administrator email and create the local password-protected administrator profile before students use that computer. Do not leave first-time setup for students.
 - From the signed-in local administrator's Results Centre, export completed offline results and import the result-transfer JSON file into the website's Results Centre.
 - Review imported results before treating them as official school records.
 
