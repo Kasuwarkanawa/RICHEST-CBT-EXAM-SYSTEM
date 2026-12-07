@@ -57,19 +57,19 @@ test('desktop first-run setup creates a persistent admin credential without a LA
 
     const weak = await fetch(base + '/api/admin/setup', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' },
-      body: JSON.stringify({ email: 'admin@example.edu', password: 'short' })
+      body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password: 'short' })
     });
     assert.equal(weak.status, 400);
 
     const password = 'RICHEST-Private-Admin-2026!';
     const setup = await fetch(base + '/api/admin/setup', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' },
-      body: JSON.stringify({ email: 'admin@example.edu', password })
+      body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password })
     });
     assert.equal(setup.status, 201);
     assert.equal(fs.existsSync(configFile), true);
     const saved = JSON.parse(fs.readFileSync(configFile, 'utf8'));
-    assert.equal(saved.adminEmail, 'admin@example.edu');
+    assert.equal(saved.adminEmail, 'wizardmaster979@gmail.com');
     assert.match(saved.passwordHash, /^scrypt:/);
 
     const duplicate = await fetch(base + '/api/admin/setup', {
@@ -80,7 +80,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
 
     const login = await fetch(base + '/api/admin/login', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'admin@example.edu', password })
+      body: JSON.stringify({ email: 'wizardmaster979@gmail.com', password })
     });
     assert.equal(login.status, 200);
     assert.ok((await login.json()).token);
