@@ -28,19 +28,20 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 - An administrator can export candidates and published examinations as a CBT data package.
 - Import that package into the offline Windows application before the examination.
 - Each offline computer stores its own attempts and results; offline computers do not automatically share records.
-- Export completed offline results from the Windows application and import the result-transfer JSON file into the website's Results Centre.
+- For offline administration, sign in from the Windows application with the authorised administrator email. First use on that computer creates a local password-protected administrator profile.
+- From the signed-in local administrator's Results Centre, export completed offline results and import the result-transfer JSON file into the website's Results Centre.
 - Review imported results before treating them as official school records.
 
 ## Online administration and security
 
 - The first administrator account is restricted to the authorised college administrator email.
 - First-time account creation may require confirming the email verification link if Supabase email confirmation is enabled. No OTP is used.
-- Student exam payloads exclude correct-answer fields. Scoring is performed by the cloud service for online attempts.
+- Student exam payloads exclude correct-answer fields. Scoring is performed by the cloud service for online attempts. Each cloud attempt receives a random session token; subsequent answer, activity, recovery and submission requests must present that token.
 - CBT tables have Row Level Security enabled and direct public/authenticated table access revoked. The Edge Function accesses those tables with its server-side service role key; that key is never placed in the website or Windows client.
 - Live remote monitoring and pause/suspend controls require internet connectivity. Offline-only exams cannot be monitored remotely.
 
 ## Build and verification
 
-The GitHub Actions workflow runs the automated tests, builds the website, validates the Windows PowerShell support scripts, and packages the Windows installer. A successful CI build confirms packaging and test completion; it does not replace a real installation and supervised examination test on the College's Windows computers. Each Windows installer embeds its selected mode (Offline, Online, or Both) during packaging.
+The GitHub Actions workflow runs the automated tests, builds the website, and packages the Windows installer. A successful CI build confirms packaging and test completion; it does not replace a real installation and supervised examination test on the College's Windows computers. Each Windows installer embeds its selected mode (Offline, Online, or Both) during packaging.
 
 Installer artifacts are retained by GitHub Actions for 30 days. Open the repository's Actions tab and download **RICHEST-CBT-Windows-Installer** from the successful **Build RICHEST CBT** run.
