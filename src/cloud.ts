@@ -55,10 +55,10 @@ export async function cloudRequest(path: string, token: string, body?: unknown, 
   return data;
 }
 
-export async function studentRequest(path: string, body?: unknown) {
+export async function studentRequest(path: string, body?: unknown, accessToken?: string) {
   const response = await fetch(CBT_API + path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(accessToken ? { 'x-cbt-access': accessToken } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     cache: 'no-store'
   });
