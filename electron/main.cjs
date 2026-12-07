@@ -52,7 +52,7 @@ async function startLocalService() {
     RICHEST_ADMIN_CONFIG_FILE: configFile,
     RICHEST_ADMIN_EMAIL: config.adminEmail || 'wizardmaster979@gmail.com',
     RICHEST_ADMIN_PASSWORD_HASH: config.passwordHash || '',
-    RICHEST_MODE: process.env.RICHEST_MODE || 'offline',
+    RICHEST_MODE: BUILD_MODE,
     RICHEST_ALLOW_FILE_ORIGIN: '1'
   };
   serverProcess = spawn(process.execPath, [serverFile], { env, stdio: 'ignore', windowsHide: true });
@@ -72,7 +72,11 @@ function createWindow() {
 
 ipcMain.handle('richest:get-api-url', () => apiBaseUrl);
 
-const BUILD_MODE = process.env.RICHEST_MODE || 'both';
+let BUILD_MODE = process.env.RICHEST_MODE || 'both';
+try {
+  const packagedMode = JSON.parse(fs.readFileSync(path.join(__dirname, 'build-mode.json'), 'utf8')).mode;
+  if (['offline', 'online', 'both'].includes(packagedMode)) BUILD_MODE = packagedMode;
+} catch {}
 
 app.whenReady().then(async () => {
   try {
