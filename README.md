@@ -41,6 +41,6 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 
 ## Build and verification
 
-The GitHub Actions workflow runs the automated tests, builds the website, validates the Windows PowerShell support scripts, and packages the Windows installer. A successful CI build confirms packaging and test completion; it does not replace a real installation and supervised examination test on the College's Windows computers.
+The GitHub Actions workflow runs the automated tests, builds the website, validates the Windows PowerShell support scripts, and packages the Windows installer. A successful CI build confirms packaging and test completion; it does not replace a real installation and supervised examination test on the College's Windows computers. Each Windows installer embeds its selected mode (Offline, Online, or Both) during packaging.
 
 Installer artifacts are retained by GitHub Actions for 30 days. Open the repository's Actions tab and download **RICHEST-CBT-Windows-Installer** from the successful **Build RICHEST CBT** run.
