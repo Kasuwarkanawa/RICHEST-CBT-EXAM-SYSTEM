@@ -23,9 +23,16 @@ export async function getAdminStatus() {
 export async function signInAdmin(email: string, password: string, setup: boolean) {
   let session: any;
   if (setup) {
-    const created = await request('/auth/v1/signup', { email, password });
-    session = created;
-    if (!session.access_token) throw new Error('Supabase email confirmation is enabled. Disable email confirmation in Supabase Auth settings to complete the requested no-OTP administrator setup.');
+    try {
+      session = await request('/auth/v1/signup', { email, password });
+    } catch (signupError) {
+      try { session = await request('/auth/v1/token?grant_type=password', { email, password }); }
+      catch { throw signupError; }
+    }
+    if (!session.access_token) {
+      try { session = await request('/auth/v1/token?grant_type=password', { email, password }); }
+      catch { throw new Error('Confirm the email verification link sent to the authorised administrator mailbox, then return and select Create Secure Admin Account again. No OTP is used.'); }
+    }
     const response = await fetch(CBT_API + '/setup', { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: '{}' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Administrator setup failed.');
