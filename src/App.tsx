@@ -53,8 +53,16 @@ export default function App(){
   return {ok:response.ok,json:()=>response.json(),backend:'offline'};
  };
  const lanRequest=async(path:string,init:RequestInit={})=>{
-  if(!lanToken)throw new Error('Please sign in to the secure CBT cloud.');
+  if(!lanToken)throw new Error('Please sign in as an administrator.');
   const method=init.method||'GET';
+  if(localAdminMode){
+   const base=candidateServerUrl.trim().replace(/\/$/,'');
+   if(!base)throw new Error('This computer’s offline storage is not ready.');
+   const response=await fetch(base+path,{method,headers:{authorization:'Bearer '+lanToken,...(init.body?{'content-type':'application/json'}:{})},...(init.body?{body:init.body}:{})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'Offline administrator request failed.');
+   return data;
+  }
   const payload=init.body?JSON.parse(String(init.body)):{};
   if(path==='/api/admin/data')return cloudRequest('/data',lanToken,method==='POST'?{...payload,gradeBands}:undefined);
   if(path==='/api/admin/monitor')return cloudRequest('/admin/monitor',lanToken);
