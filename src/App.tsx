@@ -45,7 +45,7 @@ export default function App(){
     const accessToken=at>=0?localStorage.getItem('richest-cbt-access-'+attemptId)||'':'';
     const data=await studentRequest(onlinePath,payload?.activity?{registrationNumber:reg,type:payload.activity}:payload,accessToken);
     return {ok:true,json:async()=>data,backend:'cloud'};
-   }catch(error){if(BUILD_MODE==='online'||(remoteAttemptId&&candidateBackend==='cloud')||(typeof error==='object'&&error!==null&&'status' in error&&(error as any).status<500))throw error;}
+   }catch(error){if(BUILD_MODE==='online'||(remoteAttemptId&&candidateBackend==='cloud')||(typeof error==='object'&&error!==null&&'status' in error&&(error as any).status<500&&(error as any).status!==404))throw error;}
   }
   const base=candidateServerUrl.trim().replace(/\/$/,'');
   if(!base)throw new Error('No internet connection is available and this installer has no offline CBT service.');
