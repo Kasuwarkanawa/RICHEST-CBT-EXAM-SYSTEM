@@ -61,7 +61,7 @@ export default function App(){
   finally{setLanBusy(false);}
  };
  useEffect(()=>{if(!isDesktop)return;let active=true;void (async()=>{try{const apiUrl=await (window as any).richestDesktop.getApiUrl();if(!active||!apiUrl)return;setLanServerUrl(apiUrl);setCandidateServerUrl(apiUrl);localStorage.setItem('richest-lan-url',apiUrl);const response=await fetch(apiUrl+'/api/health',{cache:'no-store'});const health=await response.json();if(active){setAdminSetupRequired(health.adminConfigured===false);setLanStatus(health.adminConfigured===false?'Desktop CBT ready · Admin setup required':'Desktop CBT service ready');}}catch{if(active)setLanStatus('Desktop CBT service unavailable');}})();return()=>{active=false;};},[]);
- const [exams,setExams=useState<Exam[]>(()=>load('exams',[])),[candidates,setCandidates]=useState<Candidate[]>(()=>load('candidates',[])),[results,setResults]=useState<Result[]>(()=>load('results',[]));
+ const [exams,setExams]=useState<Exam[]>(()=>load('exams',[])),[candidates,setCandidates]=useState<Candidate[]>(()=>load('candidates',[])),[results,setResults]=useState<Result[]>(()=>load('results',[]));
  const [gradeBands,setGradeBands]=useState<{grade:string;minimum:number|string}[]>(()=>load('grade-bands',[]));
  const [resultExamFilter,setResultExamFilter]=useState('all');
  const [notice,setNotice]=useState(''); const [search,setSearch]=useState(''); const [editingExam,setEditingExam]=useState(''); const [printResult,setPrintResult]=useState<Result|null>(null);
