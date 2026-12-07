@@ -153,6 +153,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/desktop/export-results') {
       if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Offline result export is available only inside the RICHEST Windows application.' });
+      if (!auth(req)) return json(res, 401, { error: 'Administrator sign-in required to export offline results.' });
       return json(res, 200, { format: 'RICHEST_CBT_RESULT_TRANSFER', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), results: db.results || [] });
     }
     if (req.method === 'POST' && url.pathname === '/api/desktop/import') {
