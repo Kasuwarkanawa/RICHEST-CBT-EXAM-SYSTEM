@@ -156,7 +156,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid administrator email address.' });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid administrator email address.' });
       if (password.length < 12) return json(res, 400, { error: 'Create a password with at least 12 characters.' });
       const salt = crypto.randomBytes(16);
       const hash = 'scrypt:' + salt.toString('hex') + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
