@@ -4,7 +4,7 @@ export const CBT_API = SUPABASE_URL + '/functions/v1/richest-cbt';
 
 async function request(path: string, body?: unknown, token?: string) {
   const response = await fetch(SUPABASE_URL + path, {
-    method: body === undefined && method === 'POST' ? 'GET' : method,
+    method: body === undefined ? 'GET' : 'POST',
     headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
@@ -38,7 +38,7 @@ export async function signInAdmin(email: string, password: string, setup: boolea
 
 export async function cloudRequest(path: string, token: string, body?: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST') {
   const response = await fetch(CBT_API + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method: body === undefined && method === 'POST' ? 'GET' : method,
     headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     cache: 'no-store'
@@ -56,6 +56,6 @@ export async function studentRequest(path: string, body?: unknown) {
     cache: 'no-store'
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Student CBT cloud request failed.');
+  if (!response.ok) { const error = new Error(data.error || 'Student CBT cloud request failed.'); (error as any).status = response.status; throw error; }
   return data;
 }
