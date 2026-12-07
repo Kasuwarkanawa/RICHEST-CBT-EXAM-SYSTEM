@@ -85,6 +85,7 @@ export default function App(){
  const loginAdmin=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();setLanBusy(true);
   try{
+   if(isDesktop&&BUILD_MODE==='offline')throw new Error('This installer is configured for offline administration.');
    const setup=adminSetupRequired;
    if(setup&&password!==confirmPassword)throw new Error('The password confirmation does not match.');
    if(setup&&password.length<12)throw new Error('Create an administrator password with at least 12 characters.');
@@ -124,7 +125,7 @@ export default function App(){
   }
   finally{setLanBusy(false);}
  };
- useEffect(()=>{let active=true;void getAdminStatus().then(value=>{if(active){setAdminSetupRequired(!value);setLocalAdminSetupRequired(false);setCloudAvailable(true);setLanStatus('Secure cloud ready');}}).catch(error=>{if(active){setCloudAvailable(false);setLanStatus(isDesktop&&BUILD_MODE!=='online'?'Offline computer storage may be used':'Cloud connection unavailable');if(!isDesktop)show(error instanceof Error?error.message:'Could not reach the CBT cloud.');}});return()=>{active=false;};},[]);
+ useEffect(()=>{if(isDesktop&&BUILD_MODE==='offline'){setCloudAvailable(false);setLanStatus('Offline computer storage');return;}let active=true;void getAdminStatus().then(value=>{if(active){setAdminSetupRequired(!value);setLocalAdminSetupRequired(false);setCloudAvailable(true);setLanStatus('Secure cloud ready');}}).catch(error=>{if(active){setCloudAvailable(false);setLanStatus(isDesktop&&BUILD_MODE!=='online'?'Offline computer storage may be used':'Cloud connection unavailable');if(!isDesktop)show(error instanceof Error?error.message:'Could not reach the CBT cloud.');}});return()=>{active=false;};},[]);
  useEffect(()=>{if(!isDesktop)return;let active=true;void (async()=>{try{const apiUrl=await (window as any).richestDesktop.getApiUrl();if(!active||!apiUrl)return;setCandidateServerUrl(apiUrl);localStorage.setItem('richest-lan-url',apiUrl);}catch{if(active)show('Offline CBT storage could not start. Restart the Windows CBT application.');}})();return()=>{active=false;};},[]);
  const [exams,setExams]=useState<Exam[]>(()=>load('exams',[])),[candidates,setCandidates]=useState<Candidate[]>(()=>load('candidates',[])),[results,setResults]=useState<Result[]>(()=>load('results',[]));
  const [gradeBands,setGradeBands]=useState<{grade:string;minimum:number|string}[]>(()=>load('grade-bands',[]));
@@ -132,7 +133,7 @@ export default function App(){
  const [notice,setNotice]=useState(''); const [search,setSearch]=useState(''); const [editingExam,setEditingExam]=useState(''); const [printResult,setPrintResult]=useState<Result|null>(null);
  const [candidatePortal,setCandidatePortal]=useState(false),[candidateReg,setCandidateReg]=useState(()=>load<{regNo:string}|null>('active-attempt',null)?.regNo||load<string>('last-candidate-reg','')),[candidateBackend,setCandidateBackend]=useState<'cloud'|'offline'>(()=>load<{backend?:'cloud'|'offline'}|null>('active-attempt',null)?.backend||'cloud'),[candidateSession,setCandidateSession]=useState(''),[candidateAcademicYear,setCandidateAcademicYear]=useState(''),[candidateLevel,setCandidateLevel]=useState(''),[candidateCourse,setCandidateCourse]=useState(''),[candidateExamChoice,setCandidateExamChoice]=useState(''),[activeCandidateExam,setActiveCandidateExam]=useState(''),[candidateSeconds,setCandidateSeconds]=useState(0),[candidateAnswers,setCandidateAnswers]=useState<Record<number,number>>({}),[attemptSubmitted,setAttemptSubmitted]=useState(false);
  const [candidateServerUrl,setCandidateServerUrl]=useState<string>(()=>isDesktop?'':load('lan-url',ONLINE_API_URL||(window.location.port==='47821'?window.location.origin:'http://127.0.0.1:47821')));
- useEffect(()=>{if(!isDesktop||BUILD_MODE==='online'||cloudAvailable||!candidateServerUrl)return;let active=true;void fetch(candidateServerUrl+'/api/health',{cache:'no-store'}).then(r=>r.json()).then(health=>{if(active)setLocalAdminSetupRequired(!health.adminConfigured);}).catch(()=>{});return()=>{active=false;};},[candidateServerUrl,cloudAvailable]);
+ useEffect(()=>{if(!isDesktop||BUILD_MODE==='online'||(cloudAvailable&&BUILD_MODE!=='offline')||!candidateServerUrl)return;let active=true;void fetch(candidateServerUrl+'/api/health',{cache:'no-store'}).then(r=>r.json()).then(health=>{if(active)setLocalAdminSetupRequired(!health.adminConfigured);}).catch(()=>{});return()=>{active=false;};},[candidateServerUrl,cloudAvailable]);
  const [remoteCandidate,setRemoteCandidate]=useState<Candidate|null>(null);
  const [remoteCandidateExams,setRemoteCandidateExams]=useState<any[]>([]);
  const [remoteAttemptId,setRemoteAttemptId]=useState(()=>load<{attemptId:string}|null>('active-attempt',null)?.attemptId||'');
