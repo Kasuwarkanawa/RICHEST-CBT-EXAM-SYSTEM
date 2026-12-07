@@ -4,7 +4,7 @@ export const CBT_API = SUPABASE_URL + '/functions/v1/richest-cbt';
 
 async function request(path: string, body?: unknown, token?: string) {
   const response = await fetch(SUPABASE_URL + path, {
-    method: body === undefined ? 'GET' : method,
+    method: body === undefined && method === 'POST' ? 'GET' : method,
     headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
