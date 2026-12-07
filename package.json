@@ -37,7 +37,8 @@
     },
     "files": [
       "dist/**/*",
-      "electron/**/*"
+      "electron/**/*",
+      "server/**/*"
     ],
     "win": {
       "target": [
@@ -49,7 +50,10 @@
       "oneClick": false,
       "perMachine": true,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "asarUnpack": [
+      "server/**/*"
+    ]
   },
   "overrides": {
     "tar": "^8.0.2"
