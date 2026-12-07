@@ -126,6 +126,7 @@ function completeAttempt(attempt, answers, forcedByTimer) {
 }
 function privateLanOrigin(origin) {
   if (!origin) return true;
+  if (origin === 'null' && process.env.RICHEST_ALLOW_FILE_ORIGIN === '1') return true;
   if (ALLOWED_ORIGINS.has(origin)) return true;
   try {
     const u = new URL(origin);
