@@ -104,6 +104,8 @@ export default function App(){
      const health=await healthResponse.json();
      if(!healthResponse.ok)throw new Error('Offline CBT storage is unavailable.');
      const localSetup=!health.adminConfigured;
+     setPreferLocalAdmin(true);setLocalAdminSetupRequired(localSetup);
+     if(localSetup&&password!==confirmPassword)throw new Error('Offline administrator setup is required. Confirm the password and sign in again.');
      if(localSetup){
       if(password!==confirmPassword)throw new Error('The password confirmation does not match.');
       if(password.length<12)throw new Error('Create an administrator password with at least 12 characters.');
