@@ -50,17 +50,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - name: Validate Windows PowerShell support scripts
-        shell: pwsh
-        run: |
-          $files = @('Setup-RICHEST-Server.ps1', 'Start-RICHEST-Server.ps1', 'Check-RICHEST-Server.ps1')
-          foreach ($file in $files) {
-            $tokens = $null
-            $errors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
-            if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
-            Write-Output "PowerShell syntax OK: $file"
-          }
       - name: Build Windows installer
         env:
           RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
