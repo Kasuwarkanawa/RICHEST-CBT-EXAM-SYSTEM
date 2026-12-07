@@ -52,7 +52,8 @@ async function startLocalService() {
     RICHEST_ADMIN_CONFIG_FILE: configFile,
     RICHEST_ADMIN_EMAIL: config.adminEmail || 'wizardmaster979@gmail.com',
     RICHEST_ADMIN_PASSWORD_HASH: config.passwordHash || '',
-    RICHEST_MODE: process.env.RICHEST_MODE || 'offline'
+    RICHEST_MODE: process.env.RICHEST_MODE || 'offline',
+    RICHEST_ALLOW_FILE_ORIGIN: '1'
   };
   serverProcess = spawn(process.execPath, [serverFile], { env, stdio: 'ignore', windowsHide: true });
   serverProcess.once('exit', () => { serverProcess = null; });
