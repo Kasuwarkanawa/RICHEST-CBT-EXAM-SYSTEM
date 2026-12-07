@@ -68,7 +68,7 @@ export default function App(){
    return cloudRequest('/data',lanToken,{candidates:nextCandidates,exams,gradeBands});
   }
   if(path.startsWith('/api/admin/exams/')&&method==='DELETE')return cloudRequest(path.replace('/api/admin','/admin'),lanToken,undefined,'DELETE');
-  if(path.startsWith('/api/admin/candidates/')&&method==='DELETE')return cloudRequest('/admin'+path.slice('/api'.length),lanToken,undefined,'DELETE');
+  if(path.startsWith('/api/admin/candidates/')&&method==='DELETE')return cloudRequest(path.replace('/api/admin','/admin'),lanToken,undefined,'DELETE');
   if(path==='/api/admin/results'&&method==='POST')return cloudRequest('/admin/results',lanToken,payload,'POST');
   if(path==='/api/admin/settings/grades'&&method==='PUT')return cloudRequest('/admin/settings/grades',lanToken,payload,'PUT');
   throw new Error('This administration feature is not available in the secure cloud API yet.');
