@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const HOST = process.env.RICHEST_HOST || '0.0.0.0';
+const HOST = process.env.RICHEST_HOST || '127.0.0.1';
 const PORT = Number(process.env.RICHEST_PORT || 47821);
 let ADMIN_EMAIL = (process.env.RICHEST_ADMIN_EMAIL || 'wizardmaster979@gmail.com').toLowerCase();
 let ADMIN_HASH = process.env.RICHEST_ADMIN_PASSWORD_HASH || '';
@@ -149,7 +149,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (req.method === 'GET' && url.pathname === '/api/health') {
-      return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: DEPLOYMENT_MODE, school: SCHOOL, adminConfigured: Boolean(ADMIN_HASH), time: new Date().toISOString() });
+      return json(res, 200, { ok: true, service: 'RICHEST CBT Local Storage', mode: DEPLOYMENT_MODE, school: SCHOOL, adminConfigured: Boolean(ADMIN_HASH), time: new Date().toISOString() });
     }
     if (req.method === 'GET' && url.pathname === '/api/desktop/export-results') {
       if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Offline result export is available only inside the RICHEST Windows application.' });
@@ -477,7 +477,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.listen(PORT, HOST, () => {
-  console.log('RICHEST Local CBT Server listening on ' + HOST + ':' + PORT);
-  console.log('School Wi-Fi clients should use http://<SERVER-LAN-IP>:' + PORT);
+  console.log('RICHEST CBT local storage listening on ' + HOST + ':' + PORT);
+  console.log('Local CBT storage is available only to this computer.');
   if (!ADMIN_HASH) console.warn('WARNING: RICHEST_ADMIN_PASSWORD_HASH is not set; admin login is disabled.');
 });
