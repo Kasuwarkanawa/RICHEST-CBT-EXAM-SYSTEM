@@ -36,7 +36,8 @@ test('desktop first-run setup creates a persistent admin credential without a LA
       RICHEST_DATA_DIR: dataDir,
       RICHEST_ADMIN_CONFIG_FILE: configFile,
       RICHEST_ADMIN_EMAIL: 'wizardmaster979@gmail.com',
-      RICHEST_ADMIN_PASSWORD_HASH: ''
+      RICHEST_ADMIN_PASSWORD_HASH: '',
+      RICHEST_ALLOW_FILE_ORIGIN: '1'
     },
     stdio: 'ignore'
   });
@@ -55,7 +56,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(health?.adminConfigured, false);
 
     const weak = await fetch(base + '/api/admin/setup', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' },
       body: JSON.stringify({ email: 'admin@example.edu', password: 'short' })
     });
     assert.equal(weak.status, 400);
