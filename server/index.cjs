@@ -151,6 +151,21 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/health') {
       return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: DEPLOYMENT_MODE, school: SCHOOL, adminConfigured: Boolean(ADMIN_HASH), time: new Date().toISOString() });
     }
+    if (req.method === 'POST' && url.pathname === '/api/desktop/import') {
+      if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Offline data import is available only inside the RICHEST Windows application.' });
+      const body = await readBody(req);
+      if (body.format !== 'RICHEST_CBT_OFFLINE_DATA' || body.version !== 1 || !Array.isArray(body.candidates) || !Array.isArray(body.exams)) return json(res, 400, { error: 'Invalid RICHEST offline data package.' });
+      const incomingCandidates = body.candidates.filter(c => c && typeof c.regNo === 'string' && c.regNo.trim() && typeof c.name === 'string' && c.name.trim()).map(c => ({ ...c, regNo: c.regNo.trim().toUpperCase(), department: String(c.department || c.courseOfStudy || ''), courseOfStudy: String(c.courseOfStudy || c.department || ''), level: String(c.level || ''), session: String(c.session || ''), academicYear: String(c.academicYear || ''), photo: String(c.photo || '') }));
+      const incomingExams = body.exams.filter(e => e && typeof e.id === 'string' && /^[0-9a-f-]{36}$/i.test(e.id) && e.status === 'Published' && Array.isArray(e.questions) && Array.isArray(e.assigned)).map(e => ({ ...e, questions: e.questions.map(cleanQuestion).filter(Boolean), assigned: e.assigned.map(x => String(x).trim().toUpperCase()) })).filter(e => e.questions.length > 0 && e.assigned.length > 0);
+      const candidateMap = new Map(db.candidates.map(c => [c.regNo, c]));
+      for (const c of incomingCandidates) candidateMap.set(c.regNo, c);
+      const examMap = new Map(db.exams.map(e => [e.id, e]));
+      for (const e of incomingExams) examMap.set(e.id, e);
+      db.candidates = [...candidateMap.values()]; db.exams = [...examMap.values()];
+      audit('offline_data_package_imported', { candidates: incomingCandidates.length, exams: incomingExams.length });
+      saveDb();
+      return json(res, 200, { ok: true, candidates: incomingCandidates.length, exams: incomingExams.length });
+    }
     if (req.method === 'POST' && url.pathname === '/api/admin/setup') {
       if (ADMIN_HASH) return json(res, 409, { error: 'Administrator account is already configured. Please sign in.' });
       if (!ADMIN_CONFIG_FILE || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1' || origin !== 'null') return json(res, 403, { error: 'First-run administrator setup is available only inside the installed desktop application.' });
