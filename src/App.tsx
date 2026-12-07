@@ -51,8 +51,25 @@ export default function App(){
  };
  const lanRequest=async(path:string,init:RequestInit={})=>{
   if(!lanToken)throw new Error('Please sign in to the secure CBT cloud.');
-  if(path==='/api/admin/data')return cloudRequest('/data',lanToken,init.method==='POST'?JSON.parse(String(init.body||'{}')):undefined);
-  throw new Error('This administration feature is being connected to the secure cloud API.');
+  const method=init.method||'GET';
+  const payload=init.body?JSON.parse(String(init.body)):{};
+  if(path==='/api/admin/data')return cloudRequest('/data',lanToken,method==='POST'?{...payload,gradeBands}:undefined);
+  if(path==='/api/admin/monitor')return cloudRequest('/admin/monitor',lanToken);
+  if(path.includes('/api/admin/attempts/'))return cloudRequest(path.replace('/api/admin/attempts/','/admin/attempts/'),lanToken,payload,'POST');
+  if(path.includes('/api/admin/alerts/'))return cloudRequest(path.replace('/api/admin/alerts/','/admin/alerts/'),lanToken,payload,'POST');
+  if(path==='/api/admin/exams'&&method==='POST'){
+   const nextExams=payload.id?[...exams.filter(x=>x.id!==payload.id),payload]:exams;
+   return cloudRequest('/data',lanToken,{candidates,exams:nextExams,gradeBands});
+  }
+  if(path==='/api/admin/candidates'&&method==='POST'){
+   const nextCandidates=[...candidates.filter(x=>x.regNo!==payload.regNo),payload];
+   return cloudRequest('/data',lanToken,{candidates:nextCandidates,exams,gradeBands});
+  }
+  if(path.startsWith('/api/admin/exams/')&&method==='DELETE')return cloudRequest('/admin'+path.slice('/api'.length),lanToken,undefined,'DELETE');
+  if(path.startsWith('/api/admin/candidates/')&&method==='DELETE')return cloudRequest('/admin'+path.slice('/api'.length),lanToken,undefined,'DELETE');
+  if(path==='/api/admin/results'&&method==='POST')return cloudRequest('/admin/results',lanToken,payload,'POST');
+  if(path==='/api/admin/settings/grades'&&method==='PUT')return cloudRequest('/admin/settings/grades',lanToken,payload,'PUT');
+  throw new Error('This administration feature is not available in the secure cloud API yet.');
  };
  const loginAdmin=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();setLanBusy(true);
@@ -99,7 +116,7 @@ export default function App(){
  useEffect(()=>{localStorage.setItem('richest-candidates',JSON.stringify(candidates));},[candidates]);
  useEffect(()=>{localStorage.setItem('richest-results',JSON.stringify(results));},[results]);
  useEffect(()=>{localStorage.setItem('richest-grade-bands',JSON.stringify(gradeBands));},[gradeBands]);
- useEffect(()=>{if(!signedIn||!lanToken)return;const timer=window.setTimeout(()=>{void cloudRequest('/data',lanToken,{candidates,exams}).catch(error=>show(error instanceof Error?error.message:'Could not sync records to cloud.'));},900);return()=>window.clearTimeout(timer);},[signedIn,lanToken,candidates,exams]);
+ useEffect(()=>{if(!signedIn||!lanToken)return;const timer=window.setTimeout(()=>{void cloudRequest('/data',lanToken,{candidates,exams,gradeBands}).catch(error=>show(error instanceof Error?error.message:'Could not sync records to cloud.'));},900);return()=>window.clearTimeout(timer);},[signedIn,lanToken,candidates,exams]);
  const recoverRemoteExam=async()=>{try{const saved=load<{attemptId:string;regNo:string}|null>('active-attempt',null);if(!saved?.attemptId||!saved.regNo)throw new Error('No saved active attempt was found on this computer.');const [lookupResponse,attemptResponse]=await Promise.all([candidateRequest('/api/candidate/lookup?registrationNumber='+encodeURIComponent(saved.regNo),{cache:'no-store'}),candidateRequest('/api/candidate/attempt/'+saved.attemptId+'?registrationNumber='+encodeURIComponent(saved.regNo),{cache:'no-store'})]);const lookup=await lookupResponse.json(),attempt=await attemptResponse.json();if(!lookupResponse.ok)throw new Error(lookup.error||'Candidate recovery failed.');if(!attemptResponse.ok)throw new Error(attempt.error||'Saved attempt is unavailable on the Local Server.');setCandidateReg(saved.regNo);setRemoteCandidate(lookup.candidate);setRemoteCandidateExams(lookup.exams||[]);if(attempt.submitted){localStorage.removeItem('richest-active-attempt');setRemoteAttemptId('');setAttemptSubmitted(true);show('This examination was already submitted. Contact the exam supervisor for your result.');return;}if(!attempt.exam?.questions)throw new Error('The server did not return the saved examination.');const remote=attempt.exam;const recovered:Exam={id:remote.id,title:remote.title,course:remote.course,kind:remote.kind,duration:remote.duration,passMark:0,questions:remote.questions.map((q:any)=>({text:q.text,options:q.options,answer:-1})),assigned:[saved.regNo],status:'Published'};setExams(p=>[...p.filter(x=>x.id!==recovered.id),recovered]);setRemoteAttemptId(saved.attemptId);setRemoteAttemptStatus(attempt.status||'active');setCandidateAlerts(attempt.activeAlerts||[]);setCandidateAnswers(Object.fromEntries((attempt.answers||[]).map((v:number,i:number)=>[i,v])));setCandidateSeconds(Math.max(0,Math.floor((new Date(attempt.endsAt).getTime()-Date.now())/1000)));setActiveCandidateExam(recovered.id);setCandidatePortal(true);setAttemptSubmitted(false);show('Saved examination restored from the school Local Server.');}catch(error){show(error instanceof Error?error.message:'Could not recover the saved examination.');}};
  const gradeFor=(percentage:number)=>{const bands=[...gradeBands].filter(x=>x.grade.trim()!==''&&x.minimum!==''&&Number.isFinite(Number(x.minimum))).sort((a,b)=>Number(b.minimum)-Number(a.minimum));return bands.find(x=>percentage>=Number(x.minimum))?.grade||'Not configured';};
  const active=nav.find(n=>n.id===tab)!;
