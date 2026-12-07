@@ -19,7 +19,7 @@ const loginFailures = new Map();
 const attemptTimers = new Map();
 const LOGIN_FAILURE_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const MAX_BODY = 2 * 1024 * 1024;
+const MAX_BODY = 25 * 1024 * 1024;
 const ALLOWED_ORIGINS = new Set(String(process.env.RICHEST_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean));
 const DEPLOYMENT_MODE = ['offline', 'online', 'both'].includes(process.env.RICHEST_MODE) ? process.env.RICHEST_MODE : 'both';
 
