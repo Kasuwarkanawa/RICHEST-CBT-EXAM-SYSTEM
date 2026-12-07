@@ -8,7 +8,7 @@
     "build": "node --check server/index.cjs && node --check server/create-admin-hash.cjs && node --check server/restore-backup.cjs && tsc -b && vite build",
     "preview": "vite preview",
     "desktop": "electron .",
-    "desktop:win": "npm run build && electron-builder --win nsis --publish never",
+    "desktop:win": "npm run build && node scripts/write-build-mode.cjs && electron-builder --win nsis --publish never",
     "server:start": "node server/index.cjs",
     "server:hash": "node server/create-admin-hash.cjs",
     "test": "node --test tests/*.test.cjs",
