@@ -361,8 +361,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/candidate/lookup') {
       const regNo = String(url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
-      const candidate = db.candidates.find(c => c.regNo === regNo);
-      if (!candidate) return json(res, 404, { error: 'Candidate registration number not found.' });
+      const candidate = db.candidates.find(c => c.regNo === regNo &&
+        String(c.session || '').trim().toLowerCase() === String(url.searchParams.get('session') || '').trim().toLowerCase() &&
+        String(c.academicYear || '').trim().toLowerCase() === String(url.searchParams.get('academicYear') || '').trim().toLowerCase() &&
+        String(c.level || '').trim().toLowerCase() === String(url.searchParams.get('level') || '').trim().toLowerCase() &&
+        String(c.courseOfStudy || c.department || '').trim().toLowerCase() === String(url.searchParams.get('courseOfStudy') || '').trim().toLowerCase());
+      if (!candidate) return json(res, 404, { error: 'Candidate details did not match the official registration record.' });
       const exams = db.exams.filter(e => e.status === 'Published' && e.assigned.includes(regNo)).map(sendCandidateExam);
       return json(res, 200, { candidate, exams });
     }
@@ -373,7 +377,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/candidate/attempt/start') {
       const body = await readBody(req); const regNo = String(body.registrationNumber || '').trim().toUpperCase();
-      if (!db.candidates.some(c => c.regNo === regNo)) return json(res, 404, { error: 'Candidate registration number not found.' });
+      const identityMatches = db.candidates.some(c => c.regNo === regNo &&
+        String(c.session || '').trim().toLowerCase() === String(body.session || '').trim().toLowerCase() &&
+        String(c.academicYear || '').trim().toLowerCase() === String(body.academicYear || '').trim().toLowerCase() &&
+        String(c.level || '').trim().toLowerCase() === String(body.level || '').trim().toLowerCase() &&
+        String(c.courseOfStudy || c.department || '').trim().toLowerCase() === String(body.courseOfStudy || '').trim().toLowerCase());
+      if (!identityMatches) return json(res, 404, { error: 'Candidate details did not match the official registration record.' });
       const exam = db.exams.find(e => e.id === body.examId && e.status === 'Published' && e.assigned.includes(regNo));
       if (!exam || !exam.questions.length) return json(res, 403, { error: 'This examination is not assigned or available.' });
       const existingAttempt = [...attempts.values()].find(a => a.regNo === regNo && a.examId === exam.id && !a.submitted && Date.now() < a.endsAt);
