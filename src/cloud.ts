@@ -47,3 +47,15 @@ export async function cloudRequest(path: string, token: string, body?: unknown) 
   if (!response.ok) throw new Error(data.error || 'RICHEST CBT cloud request failed.');
   return data;
 }
+
+export async function studentRequest(path: string, body?: unknown) {
+  const response = await fetch(CBT_API + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Student CBT cloud request failed.');
+  return data;
+}
