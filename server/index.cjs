@@ -7,8 +7,9 @@ const crypto = require('node:crypto');
 
 const HOST = process.env.RICHEST_HOST || '0.0.0.0';
 const PORT = Number(process.env.RICHEST_PORT || 47821);
-const ADMIN_EMAIL = (process.env.RICHEST_ADMIN_EMAIL || 'wizardmaster979@gmail.com').toLowerCase();
-const ADMIN_HASH = process.env.RICHEST_ADMIN_PASSWORD_HASH || '';
+let ADMIN_EMAIL = (process.env.RICHEST_ADMIN_EMAIL || 'wizardmaster979@gmail.com').toLowerCase();
+let ADMIN_HASH = process.env.RICHEST_ADMIN_PASSWORD_HASH || '';
+const ADMIN_CONFIG_FILE = process.env.RICHEST_ADMIN_CONFIG_FILE || '';
 const DATA_DIR = path.resolve(process.env.RICHEST_DATA_DIR || path.join(process.cwd(), 'richest-data'));
 const DB_FILE = path.join(DATA_DIR, 'database.json');
 const SCHOOL = 'HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
@@ -148,6 +149,26 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && url.pathname === '/api/health') {
       return json(res, 200, { ok: true, service: 'RICHEST Local CBT Server', mode: DEPLOYMENT_MODE, school: SCHOOL, adminConfigured: Boolean(ADMIN_HASH), time: new Date().toISOString() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/admin/setup') {
+      if (ADMIN_HASH) return json(res, 409, { error: 'Administrator account is already configured. Please sign in.' });
+      if (!ADMIN_CONFIG_FILE) return json(res, 403, { error: 'First-run administrator setup is available only in the installed desktop application.' });
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json(res, 400, { error: 'Enter a valid administrator email address.' });
+      if (password.length < 12) return json(res, 400, { error: 'Create a password with at least 12 characters.' });
+      const salt = crypto.randomBytes(16);
+      const hash = 'scrypt:' + salt.toString('hex') + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
+      fs.mkdirSync(path.dirname(ADMIN_CONFIG_FILE), { recursive: true });
+      const tempConfig = ADMIN_CONFIG_FILE + '.tmp';
+      fs.writeFileSync(tempConfig, JSON.stringify({ adminEmail: email, passwordHash: hash, configuredAt: new Date().toISOString() }), { mode: 0o600 });
+      fs.renameSync(tempConfig, ADMIN_CONFIG_FILE);
+      ADMIN_EMAIL = email;
+      ADMIN_HASH = hash;
+      audit('admin_account_created', { email: ADMIN_EMAIL });
+      saveDb();
+      return json(res, 201, { ok: true, email: ADMIN_EMAIL });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/login') {
       const body = await readBody(req);
