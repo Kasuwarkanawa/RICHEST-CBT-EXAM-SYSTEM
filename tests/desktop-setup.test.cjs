@@ -63,7 +63,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
 
     const password = 'RICHEST-Private-Admin-2026!';
     const setup = await fetch(base + '/api/admin/setup', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' },
       body: JSON.stringify({ email: 'admin@example.edu', password })
     });
     assert.equal(setup.status, 201);
@@ -73,7 +73,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.match(saved.passwordHash, /^scrypt:/);
 
     const duplicate = await fetch(base + '/api/admin/setup', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' },
       body: JSON.stringify({ email: 'other@example.edu', password })
     });
     assert.equal(duplicate.status, 409);
