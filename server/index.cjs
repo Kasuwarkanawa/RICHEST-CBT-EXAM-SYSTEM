@@ -153,7 +153,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/setup') {
       if (ADMIN_HASH) return json(res, 409, { error: 'Administrator account is already configured. Please sign in.' });
-      if (!ADMIN_CONFIG_FILE) return json(res, 403, { error: 'First-run administrator setup is available only in the installed desktop application.' });
+      if (!ADMIN_CONFIG_FILE || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1' || origin !== 'null') return json(res, 403, { error: 'First-run administrator setup is available only inside the installed desktop application.' });
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
