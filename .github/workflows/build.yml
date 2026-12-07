@@ -63,6 +63,7 @@ jobs:
           }
       - name: Build Windows installer
         env:
+          RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
           VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
           VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
         run: npm run desktop:win
