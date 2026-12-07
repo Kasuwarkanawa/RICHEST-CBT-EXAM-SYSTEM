@@ -72,9 +72,11 @@ function createWindow() {
 
 ipcMain.handle('richest:get-api-url', () => apiBaseUrl);
 
+const BUILD_MODE = process.env.RICHEST_MODE || 'both';
+
 app.whenReady().then(async () => {
   try {
-    await startLocalService();
+    if (BUILD_MODE !== 'online') await startLocalService();
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   } catch (error) {
