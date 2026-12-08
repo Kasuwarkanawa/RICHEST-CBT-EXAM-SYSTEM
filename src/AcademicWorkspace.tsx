@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap, LayoutDashboard, Plus, Printer, RefreshCw, Search, ShieldCheck, Users, X, CheckCircle2, PauseCircle, Ban, Building2, Award } from 'lucide-react';
+import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap, LayoutDashboard, Plus, Printer, RefreshCw, Search, ShieldCheck, Users, X, CheckCircle2, PauseCircle, Ban, Building2, Award, Download } from 'lucide-react';
 import { cloudRequest, subscribeAcademicChanges } from './cloud';
 import './academic.css';
 
@@ -106,6 +106,9 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const approvePackage=async(a:Assessment)=>{
   if(!window.confirm('Approve '+a.title+' for CBT package generation?'))return;
   setBusy(true);try{await request('/assessments/'+a.id+'/approve-package',{},'POST');await loadData();announce('CBT package approved. You can now generate Windows packages.');}catch(e){announce(e instanceof Error?e.message:'Package approval failed.');}finally{setBusy(false);}
+ };
+ const downloadExistingPackage=async(p:any)=>{
+  setBusy(true);try{const result=await cloudRequest('/admin/academic/packages/'+p.id,token);const blob=new Blob([JSON.stringify(result.payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='RICHEST-CBT-PACKAGE-'+p.id+'.json';link.click();URL.revokeObjectURL(url);announce('Saved CBT package downloaded.');}catch(e){announce(e instanceof Error?e.message:'Could not download this package.');}finally{setBusy(false);}
  };
  const generatePackage=async(a:Assessment)=>{
   if(!packageVersions.length){announce('Select at least one Windows version.');return;}
@@ -256,7 +259,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
     </article>)}</div>
     {!assessments.length&&<div className="academic-empty-card">No saved assessments are available for package approval.</div>}
     <div className="academic-section-title"><div><h2>Generated Package Records</h2><p>Package metadata and audit trail for previous generations.</p></div></div>
-    <div className="academic-assessment-grid">{(data.packages||[]).map((p:any)=><article className="academic-assessment-card" key={p.id}><div className="academic-assessment-top"><span className="academic-type">{p.mode.toUpperCase()}</span><span className="academic-status good">{p.status}</span></div><h3>{assessments.find(a=>a.id===p.assessment_id)?.title||'Assessment package'}</h3><p>{(p.windows_versions||[]).join(' • ')}</p><div className="academic-assessment-meta"><span>{moneyDate(p.created_at)}</span><span>Package ID: {p.id.slice(0,8)}</span></div></article>)}</div>
+    <div className="academic-assessment-grid">{(data.packages||[]).map((p:any)=><article className="academic-assessment-card" key={p.id}><div className="academic-assessment-top"><span className="academic-type">{p.mode.toUpperCase()}</span><span className="academic-status good">{p.status}</span></div><h3>{assessments.find(a=>a.id===p.assessment_id)?.title||'Assessment package'}</h3><p>{(p.windows_versions||[]).join(' • ')}</p><div className="academic-assessment-meta"><span>{moneyDate(p.created_at)}</span><span>Package ID: {p.id.slice(0,8)}</span></div><footer><button disabled={busy} onClick={()=>void downloadExistingPackage(p)}><Download size={14}/> Download data package</button></footer></article>)}</div>
    </div>}
    {section==='results'&&<div className="academic-content">
     <div className="academic-section-title"><div><h2>Official Results & Grading</h2><p>Enter assessment scores and calculate weighted totals and grades</p></div>{data.profile?.role==='super_admin'&&<button className="academic-primary" disabled={!selectedResults.length||busy} onClick={()=>void publishResults()}><Award size={16}/> Publish Selected ({selectedResults.length})</button>}</div>
