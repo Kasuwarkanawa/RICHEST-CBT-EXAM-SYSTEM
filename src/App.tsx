@@ -238,7 +238,7 @@ export default function App(){
   if(!localAdminMode||!lanToken)throw new Error('Sign in to this computer as the local administrator before importing an offline CBT package.');
   const packageCandidates=data.candidates.filter((c:any)=>c&&typeof c.regNo==='string'&&e.assigned.includes(c.regNo));
   if(packageCandidates.length!==e.assigned.length)throw new Error('The package is missing one or more assigned student records.');
-  for(const candidateRecord of packageCandidates)await lanRequest('/api/admin/candidates',{method:'POST',body:JSON.stringify(candidateRecord)});
+  const knownRegs=new Set(candidates.map(candidateRecord=>candidateRecord.regNo));for(const candidateRecord of packageCandidates){if(!knownRegs.has(candidateRecord.regNo))await lanRequest('/api/admin/candidates',{method:'POST',body:JSON.stringify(candidateRecord)});}
   const publishedExam={...e,status:'Published'};
   await lanRequest('/api/admin/exams',{method:'POST',body:JSON.stringify(publishedExam)});
   setExams(p=>[...p.filter(x=>x.id!==e.id),publishedExam]);
