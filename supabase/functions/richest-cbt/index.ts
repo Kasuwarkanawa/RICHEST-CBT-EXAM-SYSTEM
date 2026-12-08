@@ -849,7 +849,7 @@ Deno.serve(async (req: Request) => {
       assigned_department: String(b.assignedDepartment || "").slice(0,160), assigned_course_id: uuid(b.assignedCourseId) ? b.assignedCourseId : null,
       staff_id: String(b.staffId || "").trim().slice(0,80) || null, phone: String(b.phone || "").trim().slice(0,40),
       assigned_levels: Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : ["100L","200L","300L"],
-      status: "active", permissions,
+      status: b.role === "exam_officer" ? "pending" : "active", permissions,
     }).select("*").single();
     if (error) { await db.auth.admin.deleteUser(created.user.id); return out({ error: error.code === "23505" ? "This Staff/Officer ID is already registered." : "Administrator profile could not be created. The temporary Auth account was rolled back." }, 400); }
     const assignedPairs = Array.isArray(b.assignments) ? b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)) : [];
@@ -867,7 +867,7 @@ Deno.serve(async (req: Request) => {
     if (targetId === user.id && b.status === "suspended") return out({ error: "You cannot suspend your own active Super Admin account." }, 400);
     const patch: any = {};
     if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"].includes(b.role)) patch.role = b.role;
-    if (b.status !== undefined && ["active","suspended"].includes(b.status)) patch.status = b.status;
+    if (b.status !== undefined && ["active","pending","suspended"].includes(b.status)) patch.status = b.status;
     if (b.displayName !== undefined) patch.display_name = String(b.displayName).slice(0,160);
     if (b.assignedDepartment !== undefined) patch.assigned_department = String(b.assignedDepartment).slice(0,160);
     if (b.assignedCourseId !== undefined) patch.assigned_course_id = uuid(b.assignedCourseId) ? b.assignedCourseId : null;
