@@ -4,12 +4,12 @@ import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap,
 import { cloudRequest, subscribeAcademicChanges } from './cloud';
 import './academic.css';
 
-type Section = 'overview' | 'students' | 'courses' | 'assessments' | 'results' | 'admissions' | 'admins';
+type Section = 'overview' | 'students' | 'courses' | 'assessments' | 'results' | 'admissions' | 'admins' | 'settings';
 type Student = { id:string; regNo:string; name:string; department:string; courseOfStudy:string; level:string; session:string; academicYear:string; photo?:string; isActive:boolean };
 type Course = { id:string; code:string; name:string; department:string; description:string; levels:string[]; is_active:boolean };
 type Assessment = { id:string; title:string; assessment_type:string; course_id:string; level:string; academic_session:string; semester:string; duration_minutes:number|null; max_marks:number; status:string };
 type Score = { id:string; assessment_id:string; student_id:string; score:number; remarks:string };
-type Result = { id:string; student_id:string; course_id:string; level:string; academic_session:string; semester:string; classwork_score:number; classwork_max:number; ca_score:number; ca_max:number; exam_score:number; exam_max:number; total_score:number; grade:string; status:string; published_at?:string };
+type Result = { id:string; student_id:string; course_id:string; level:string; academic_session:string; semester:string; classwork_score:number; classwork_max:number; ca_score:number; ca_max:number; exam_score:number; exam_max:number; total_score:number; grade:string|null; status:string; published_at?:string };
 type Letter = { id:string; reference_no:string; student_id:string; course_id:string; entry_level:string; academic_session:string; letter_date:string; signatory_name:string; signatory_title:string; status:string };
 type AdminAccount = { user_id:string; email:string; role:string; display_name:string; assigned_department:string; assigned_course_id:string|null; status:string; permissions:Record<string,boolean> };
 type WorkspaceData = { profile:any; courses:Course[]; students:Student[]; assessments:Assessment[]; scores:Score[]; academicResults:Result[]; admissionLetters:Letter[]; adminAccounts:AdminAccount[]; adminCount:number; permissions:Record<string,boolean>; settings:{gradeBands:{grade:string;minimum:number|string}[];admissionTemplate:{title?:string;openingLine?:string;body?:string;signatoryName?:string;signatoryTitle?:string}} };
