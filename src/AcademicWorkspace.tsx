@@ -22,7 +22,8 @@ const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
 
 export default function AcademicWorkspace({token,localAdminMode=false}:{token:string;localAdminMode?:boolean}){
  const [section,setSection]=useState<Section>('overview');
- const [data,setData]=useState<WorkspaceData>(emptyData);\n const [departments,setDepartments]=useState<string[]>([]);
+ const [data,setData]=useState<WorkspaceData>(emptyData);
+ const [departments,setDepartments]=useState<string[]>([]);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
@@ -58,7 +59,8 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   setLoading(true);setError('');
   try{
    const [result,departmentResult]=await Promise.all([cloudRequest('/admin/academic/bootstrap',token),cloudRequest('/admin/academic/departments',token)]);
-   setData({...emptyData,...result});\n   setDepartments(Array.isArray(departmentResult.departments)?departmentResult.departments:[]);
+   setData({...emptyData,...result});
+   setDepartments(Array.isArray(departmentResult.departments)?departmentResult.departments:[]);
   }catch(e){setError(e instanceof Error?e.message:'Could not load the academic workspace.');}
   finally{setLoading(false);}
  },[token,localAdminMode]);
