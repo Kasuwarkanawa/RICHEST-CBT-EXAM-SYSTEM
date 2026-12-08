@@ -202,15 +202,16 @@ Deno.serve(async (req: Request) => {
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
     const profile = user.cbtProfile;
-    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, letterRes] = await Promise.all([
+    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, letterRes, settingsRes] = await Promise.all([
       db.from("cbt_courses").select("*").order("name"),
       db.from("cbt_candidates").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_assessments").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_assessment_scores").select("*").limit(5000),
       db.from("cbt_academic_results").select("*").order("updated_at", { ascending: false }).limit(5000),
       db.from("cbt_admission_letters").select("*").order("created_at", { ascending: false }).limit(2000),
+      db.from("cbt_settings").select("key,value").in("key", ["grade_bands","admission_template"]),
     ]);
-    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || letterRes.error) {
+    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || letterRes.error || settingsRes.error) {
       return out({ error: "Could not load academic workspace records." }, 500);
     }
     const course = (courseRes.data || []).find((x: any) => x.id === profile.assigned_course_id);
@@ -219,9 +220,10 @@ Deno.serve(async (req: Request) => {
       (!profile.assigned_department || x.department === profile.assigned_department)
     );
     const scopedIds = new Set(students.map((x: any) => x.id));
+    const allowedCourseIds = new Set((courseRes.data || []).filter((x: any) => !profile.assigned_department || x.department === profile.assigned_department).map((x: any) => x.id));
     const assessments = (assessmentRes.data || []).filter((x: any) =>
       (!profile.assigned_course_id || x.course_id === profile.assigned_course_id) &&
-      (!profile.assigned_department || (course && course.department === profile.assigned_department))
+      (!profile.assigned_department || allowedCourseIds.has(x.course_id))
     );
     const assessmentIds = new Set(assessments.map((x: any) => x.id));
     const scores = (scoreRes.data || []).filter((x: any) => scopedIds.has(x.student_id) && assessmentIds.has(x.assessment_id));
@@ -242,6 +244,10 @@ Deno.serve(async (req: Request) => {
       courses: courseRes.data || [], students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, admissionLetters, adminAccounts,
+      settings: {
+        gradeBands: settingsRes.data?.find((x: any) => x.key === "grade_bands")?.value || [],
+        admissionTemplate: settingsRes.data?.find((x: any) => x.key === "admission_template")?.value || {},
+      },
       permissions: Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt"].map((k) => [k, can(user,k)])),
     });
   }
@@ -276,6 +282,7 @@ Deno.serve(async (req: Request) => {
     const { data: course } = await db.from("cbt_courses").select("id,name,department").eq("id", b.courseId || "").maybeSingle();
     const courseName = course?.name || String(b.courseOfStudy).trim().slice(0,160);
     if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== course?.id) return out({ error: "This account is restricted to its assigned course." }, 403);
+    if (user.cbtProfile.assigned_department && course?.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const row = { reg_no: reg, full_name: name, department: course?.department || String(b.department || courseName).slice(0,160), course_of_study: courseName, level, session: String(b.session).slice(0,80), academic_year: String(b.academicYear || b.session).slice(0,80), photo_url: String(b.photo || "").slice(0,2000), is_active: b.isActive !== false, updated_at: new Date().toISOString() };
     const { data, error } = await db.from("cbt_candidates").upsert(row, { onConflict: "reg_no" }).select("*").single();
     if (error) return out({ error: "Could not save student record. Check that the registration number is unique." }, 400);
@@ -297,6 +304,9 @@ Deno.serve(async (req: Request) => {
     const b = await body(req);
     if (!String(b.title || "").trim() || !uuid(b.courseId) || !["Classwork","Test (CA)","Semester Exam"].includes(b.assessmentType) || !["100L","200L","300L"].includes(b.level) || !String(b.academicSession || "").trim() || !(Number(b.maxMarks) > 0)) return out({ error: "Enter a title, course, level, session, assessment type and valid maximum marks." }, 400);
     if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== b.courseId) return out({ error: "This account is restricted to its assigned course." }, 403);
+    const { data: assessmentCourse } = await db.from("cbt_courses").select("department").eq("id", b.courseId).maybeSingle();
+    if (!assessmentCourse) return out({ error: "Selected course was not found." }, 404);
+    if (user.cbtProfile.assigned_department && assessmentCourse.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), created_by: user.id, updated_at: new Date().toISOString() };
     const { data, error } = await db.from("cbt_assessments").insert(row).select("*").single();
     if (error) return out({ error: "Could not create assessment." }, 400);
@@ -326,7 +336,10 @@ Deno.serve(async (req: Request) => {
     ]);
     if (!assessment || !student) return out({ error: "Assessment or student record was not found." }, 404);
     if (score > Number(assessment.max_marks)) return out({ error: "Score cannot exceed the assessment maximum marks." }, 400);
-    if (assessment.level !== student.level || assessment.academic_session !== student.session || assessment.course_id !== user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id) return out({ error: "The student does not match this assessment's course, level and session scope." }, 400);
+    const { data: scoreCourse } = await db.from("cbt_courses").select("name,department").eq("id", assessment.course_id).maybeSingle();
+    if (assessment.level !== student.level || assessment.academic_session !== student.session || student.course_of_study !== scoreCourse?.name) return out({ error: "The student does not match this assessment's course, level and session." }, 400);
+    if (user.cbtProfile.assigned_course_id && assessment.course_id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
+    if (user.cbtProfile.assigned_department && scoreCourse?.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const { error: scoreError } = await db.from("cbt_assessment_scores").upsert({ assessment_id: assessment.id, student_id: student.id, score, remarks: String(b.remarks || "").slice(0,500), entered_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "assessment_id,student_id" });
     if (scoreError) return out({ error: "Could not save assessment score." }, 400);
     const { data: course } = await db.from("cbt_courses").select("name").eq("id", assessment.course_id).single();
@@ -370,16 +383,49 @@ Deno.serve(async (req: Request) => {
       db.from("cbt_courses").select("id,name").eq("id", b.courseId).maybeSingle(),
     ]);
     if (!student || !course) return out({ error: "Student or course was not found." }, 404);
+    if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== course.id) return out({ error: "This account is restricted to its assigned course." }, 403);
+    if (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== course.department) return out({ error: "This account is restricted to its assigned department." }, 403);
+    const { data: templateRow } = await db.from("cbt_settings").select("value").eq("key","admission_template").maybeSingle();
+    const template = templateRow?.value || {};
     const reference = "RICHEST/ADM/" + new Date().getFullYear() + "/" + crypto.randomUUID().slice(0,8).toUpperCase();
     const { data, error } = await db.from("cbt_admission_letters").insert({
       reference_no: reference, student_id: student.id, course_id: course.id, entry_level: b.entryLevel,
       academic_session: String(b.academicSession).slice(0,80), letter_date: b.letterDate || new Date().toISOString().slice(0,10),
-      signatory_name: String(b.signatoryName || "The Registrar").slice(0,160), signatory_title: String(b.signatoryTitle || "Registrar").slice(0,100),
-      status: "Issued", template_data: b.templateData || {}, created_by: user.id,
+      signatory_name: String(b.signatoryName || template.signatoryName || "The Registrar").slice(0,160), signatory_title: String(b.signatoryTitle || template.signatoryTitle || "Registrar").slice(0,100),
+      status: "Issued", template_data: template, created_by: user.id,
     }).select("*").single();
     if (error) return out({ error: "Could not issue admission letter." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "admission_letter_issued", entity_type: "admission_letter", entity_id: data.id, metadata: { referenceNo: reference, regNo: reg } });
     return out({ letter: data, student, course });
+  }
+
+  if (route === "admin/academic/settings" && req.method === "GET") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can manage academic settings." }, 403);
+    const { data, error } = await db.from("cbt_settings").select("key,value").in("key", ["grade_bands","admission_template"]);
+    if (error) return out({ error: "Could not load academic settings." }, 500);
+    return out({ gradeBands: data?.find((x: any) => x.key === "grade_bands")?.value || [], admissionTemplate: data?.find((x: any) => x.key === "admission_template")?.value || {} });
+  }
+  if (route === "admin/academic/settings" && req.method === "PUT") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can change academic settings." }, 403);
+    const b = await body(req), bands = Array.isArray(b.gradeBands) ? b.gradeBands : [];
+    const grades = ["A","B","C","D","E","F"];
+    if (bands.some((x: any) => !grades.includes(x.grade) || !Number.isFinite(Number(x.minimum)) || Number(x.minimum) < 0 || Number(x.minimum) > 100) || new Set(bands.map((x: any) => Number(x.minimum))).size !== bands.length || new Set(bands.map((x: any) => x.grade)).size !== bands.length) return out({ error: "Grade boundaries must use unique A–F grades and unique percentages from 0 to 100." }, 400);
+    const raw = b.admissionTemplate || {};
+    const template = {
+      title: String(raw.title || "OFFER OF ADMISSION").slice(0,120),
+      openingLine: String(raw.openingLine || "").slice(0,1000),
+      body: String(raw.body || "").slice(0,2000),
+      signatoryName: String(raw.signatoryName || "The Registrar").slice(0,160),
+      signatoryTitle: String(raw.signatoryTitle || "Registrar").slice(0,100),
+    };
+    const now = new Date().toISOString();
+    const [{ error: gradeError }, { error: templateError }] = await Promise.all([
+      db.from("cbt_settings").upsert({ key:"grade_bands", value:bands, updated_by:user.id, updated_at:now }, { onConflict:"key" }),
+      db.from("cbt_settings").upsert({ key:"admission_template", value:template, updated_by:user.id, updated_at:now }, { onConflict:"key" }),
+    ]);
+    if (gradeError || templateError) return out({ error: "Could not save academic settings." }, 500);
+    await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"academic_settings_updated", entity_type:"settings" });
+    return out({ gradeBands:bands, admissionTemplate:template });
   }
 
   if (req.method === "GET" && route === "admin/academic/admins") {
