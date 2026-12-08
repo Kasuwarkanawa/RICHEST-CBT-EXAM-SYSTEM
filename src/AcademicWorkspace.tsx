@@ -133,7 +133,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   const questions=deliveryMode==='cbt'?questionDrafts.filter(q=>q.text.trim()).map(q=>({text:q.text.trim(),options:q.options.map(option=>option.trim()),answer:q.answer})):[];
   if(deliveryMode==='cbt'&&!questions.length){announce('Add at least one CBT question before saving this computer-based assessment.');return;}
   if(deliveryMode==='cbt'&&questions.some(q=>!q.text||q.options.length<2||q.options.some(option=>!option)||!Number.isInteger(q.answer)||q.answer<0||q.answer>=q.options.length)){announce('Complete each question and all four options, then mark one correct answer.');return;}
-  const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||''),deliveryMode,questions};
+  const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),maxAttempts:Number(f.get('maxAttempts')||1),shuffleQuestions:f.get('shuffleQuestions')==='on',shuffleOptions:f.get('shuffleOptions')==='on',status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||''),deliveryMode,questions};
   setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);setQuestionDrafts([{text:'',options:['','','',''],answer:0}]);setAssessmentDelivery('paper');announce(deliveryMode==='paper'?'Paper assessment saved. Enter each student’s score manually in Results.':'Computer CBT assessment saved and submitted for Super Admin package approval.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
  };
  const approvePackage=async(a:Assessment)=>{
@@ -294,6 +294,9 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      <Field label="Duration (minutes)"><input name="durationMinutes" type="number" min="1" max="600" placeholder="Optional for classwork"/></Field>
      <Field label="Maximum Marks"><input name="maxMarks" type="number" min="1" max="1000" required defaultValue="100"/></Field>
      <Field label="Status"><select name="status"><option>Scheduled</option><option>Active</option><option>Closed</option></select></Field>
+     <Field label="Maximum Attempts"><input name="maxAttempts" type="number" min="1" max="10" defaultValue="1"/></Field>
+     <label className="academic-check"><input name="shuffleQuestions" type="checkbox"/> Shuffle question order</label>
+     <label className="academic-check"><input name="shuffleOptions" type="checkbox"/> Shuffle answer options</label>
      <Field label="Instructions"><input name="instructions" placeholder="Optional instructions"/></Field>
      {assessmentDelivery==='cbt'&&<>     <div className="academic-question-builder">
       <div className="academic-question-builder-head"><div><b>CBT Question Builder</b><small>Add questions and mark the correct option for automatic scoring.</small></div><button type="button" onClick={()=>setQuestionDrafts(old=>[...old,{text:'',options:['','','',''],answer:0}])}><Plus size={14}/> Add Question</button></div>
