@@ -86,3 +86,12 @@ export async function uploadOfficerAvatar(userId: string, file: File, token: str
   if (!response.ok) throw new Error(data.error || 'Officer photo upload failed.');
   return data as { photoPath: string; photoUrl: string | null };
 }
+
+export async function getExamOfficerPreview(identifier: string) {
+  const response = await fetch(CBT_API + '/public/exam-officer-preview?identifier=' + encodeURIComponent(identifier), {
+    headers: { apikey: SUPABASE_KEY }, cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Could not load officer identity.');
+  return data as { matched: boolean; fullName?: string; staffId?: string; photoUrl?: string | null; status?: string; loginEmail?: string };
+}
