@@ -572,6 +572,64 @@ Deno.serve(async (req: Request) => {
     return out({ course: data });
   }
 
+  if (req.method === "POST" && route === "admin/academic/students/import") {
+    if (forbidden(user, "students")) return out({ error: "You do not have permission to import student records." }, 403);
+    const b = await body(req), rows = Array.isArray(b.rows) ? b.rows : [];
+    if (!rows.length) return out({ error: "Upload a CSV file containing student rows." }, 400);
+    if (rows.length > 500) return out({ error: "Import is limited to 500 students per batch. Split the CSV into smaller files." }, 400);
+    const { data: courseRows, error: courseError } = await db.from("cbt_courses").select("id,name,code,department,is_active");
+    if (courseError) return out({ error: "Could not load the official course register." }, 500);
+    const courseMap = new Map<string, any>();
+    for (const c of courseRows || []) {
+      if (c.is_active !== false) {
+        courseMap.set(String(c.name || "").trim().toLowerCase(), c);
+        courseMap.set(String(c.code || "").trim().toLowerCase(), c);
+      }
+    }
+    const seen = new Set<string>(), validRows: any[] = [], rowErrors: any[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const item = rows[i] || {}, reg = cleanReg(item.regNo || item.registrationNumber || item.reg_no || item.matricNo);
+      const name = String(item.name || item.fullName || item.full_name || "").trim().slice(0, 200);
+      const level = String(item.level || "").trim();
+      const session = String(item.session || item.academicSession || item.academic_session || "").trim().slice(0, 80);
+      const courseText = String(item.course || item.courseOfStudy || item.course_of_study || item.courseCode || item.course_code || "").trim().toLowerCase();
+      const course = courseMap.get(courseText);
+      let issue = "";
+      if (!reg) issue = "Registration number is missing.";
+      else if (seen.has(reg)) issue = "Duplicate registration number in this CSV.";
+      else if (!name) issue = "Student full name is missing.";
+      else if (!course) issue = "Course name/code does not match an active course.";
+      else if (!["100L", "200L", "300L"].includes(level)) issue = "Level must be 100L, 200L or 300L.";
+      else if (!session) issue = "Academic session is missing.";
+      else if (!await inCourseLevelScope(user, course.id, level)) issue = "Student is outside this account's assigned course/level.";
+      if (reg) seen.add(reg);
+      if (issue) {
+        rowErrors.push({ row: i + 2, regNo: reg || "", error: issue });
+        continue;
+      }
+      const photo = String(item.photoUrl || item.photo_url || "").trim();
+      validRows.push({
+        reg_no: reg, full_name: name, department: course.department || course.name,
+        course_of_study: course.name, level, session,
+        academic_year: String(item.academicYear || item.academic_year || session).trim().slice(0, 80),
+        photo_url: /^https?:\/\//i.test(photo) ? photo.slice(0, 2000) : "",
+        is_active: item.isActive === false || String(item.isActive).toLowerCase() === "false" ? false : true,
+        updated_at: new Date().toISOString(),
+      });
+    }
+    let imported: any[] = [];
+    if (validRows.length) {
+      const { data, error } = await db.from("cbt_candidates").upsert(validRows, { onConflict: "reg_no" }).select("id,reg_no");
+      if (error) return out({ error: "Student import failed. No rows were confirmed as imported. Check duplicate registration numbers and database constraints." }, 400);
+      imported = data || [];
+      await db.from("cbt_audit_logs").insert({
+        actor_id: user.id, action: "academic_students_csv_imported", entity_type: "student_import",
+        metadata: { submitted: rows.length, imported: imported.length, rejected: rowErrors.length },
+      });
+    }
+    return out({ ok: true, submitted: rows.length, imported: imported.length, rejected: rowErrors.length, rowErrors });
+  }
+
   if (req.method === "POST" && route === "admin/academic/students") {
     if (forbidden(user, "students")) return out({ error: "You do not have permission to manage student records." }, 403);
     const b = await body(req), reg = cleanReg(b.regNo), name = String(b.name || "").trim().slice(0,200), level = String(b.level || "");

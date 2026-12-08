@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap, LayoutDashboard, Plus, Printer, RefreshCw, Search, ShieldCheck, Users, X, CheckCircle2, PauseCircle, Ban, Building2, Award, Download } from 'lucide-react';
 import { cloudRequest, subscribeAcademicChanges, uploadOfficerAvatar } from './cloud';
 import './academic.css';
@@ -21,6 +21,7 @@ const PERMISSIONS=['students','courses','assessments','results','admissions','ad
 const ROLE_DEFAULTS:Record<string,string[]>={admin:['students','courses','assessments','results','admissions','cbt'],exam_officer:['students','assessments','results','cbt'],cbt_coordinator:['students','assessments','results','cbt'],admissions_officer:['students','admissions'],lecturer:['students','assessments','results'],department_admin:['students','courses','assessments','results','admissions']};
 const emptyData:WorkspaceData={profile:{},courses:[],students:[],assessments:[],scores:[],academicResults:[],admissionLetters:[],packages:[],adminAccounts:[],adminCount:0,permissions:{},settings:{gradeBands:[],admissionTemplate:{}}};
 const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
+function parseStudentCsv(source:string):string[][]{const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&source[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;}
 
 export default function AcademicWorkspace({token,localAdminMode=false}:{token:string;localAdminMode?:boolean}){
  const [section,setSection]=useState<Section>('overview');
@@ -32,6 +33,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [studentListLevel,setStudentListLevel]=useState('100L');
  const [studentListCourse,setStudentListCourse]=useState('all');
  const [studentListSubject,setStudentListSubject]=useState('all');
+ const [studentImportReport,setStudentImportReport]=useState<{submitted:number;imported:number;rejected:number;rowErrors:{row:number;regNo:string;error:string}[]}|null>(null);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
@@ -111,6 +113,34 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const filteredResults=useMemo(()=>results.filter(r=>(resultLevelFilter==='all'||r.level===resultLevelFilter)&&(resultSessionFilter==='all'||r.academic_session===resultSessionFilter)&&(resultSemesterFilter==='all'||r.semester===resultSemesterFilter)&&(resultCourseFilter==='all'||r.course_id===resultCourseFilter)),[results,resultLevelFilter,resultSessionFilter,resultSemesterFilter,resultCourseFilter]);
  const printLevelResults=(level:string)=>setPrintRecord({kind:'level-results',value:{level,academic_session:resultSessionFilter,semester:resultSemesterFilter,course_id:resultCourseFilter}});
 
+ const importStudentsCsv=async(e:ChangeEvent<HTMLInputElement>)=>{
+  const file=e.target.files?.[0];if(!file)return;
+  e.target.value='';if(file.size>1024*1024){announce('CSV file must be smaller than 1 MB.');return;}setBusy(true);setStudentImportReport(null);
+  try{
+   const parsed=parseStudentCsv(await file.text());
+   if(parsed.length<2)throw new Error('CSV file is empty or contains only its header.');
+   const headers=parsed[0].map(h=>h.replace(/^\uFEFF/,'').trim().toLowerCase().replace(/[\s-]+/g,'_'));
+   const column=(names:string[])=>headers.findIndex(h=>names.includes(h));
+   const regCol=column(['registration_number','registration_no','reg_no','regno','matric_no','matric_number']);
+   const nameCol=column(['full_name','student_name','name']);
+   const courseCol=column(['course','course_of_study','course_code','course_name']);
+   const levelCol=column(['level','student_level']);
+   const sessionCol=column(['session','academic_session']);
+   if([regCol,nameCol,courseCol,levelCol,sessionCol].some(i=>i<0))throw new Error('Required CSV headers: registration_number, full_name, course, level, session.');
+   const get=(cells:string[],index:number)=>index<0?'':String(cells[index]||'').trim();
+   const rows=parsed.slice(1).filter(cells=>cells.some(v=>v.trim())).map(cells=>({regNo:get(cells,regCol),name:get(cells,nameCol),course:get(cells,courseCol),level:get(cells,levelCol),session:get(cells,sessionCol),academicYear:get(cells,column(['academic_year'])),photoUrl:get(cells,column(['photo_url','photo']))}));
+   if(!rows.length)throw new Error('No student data rows were found in the CSV.');
+   const result=await request('/students/import',{rows});
+   setStudentImportReport({submitted:Number(result.submitted)||rows.length,imported:Number(result.imported)||0,rejected:Number(result.rejected)||0,rowErrors:Array.isArray(result.rowErrors)?result.rowErrors:[]});
+   await loadData();announce((Number(result.imported)||0)+' student records imported; '+(Number(result.rejected)||0)+' rows need correction.');
+  }catch(err){announce(err instanceof Error?err.message:'CSV import failed.');}
+  finally{setBusy(false);}
+ };
+ const downloadStudentCsvTemplate=()=>{
+  const csv='registration_number,full_name,course,level,session,academic_year,photo_url';
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const anchor=document.createElement('a');anchor.href=url;anchor.download='RICHEST-student-register-template.csv';anchor.click();URL.revokeObjectURL(url);
+ };
  const saveStudent=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
   const payload={regNo:String(f.get('regNo')||'').trim().toUpperCase(),name:String(f.get('name')||'').trim(),courseId:String(f.get('courseId')||''),courseOfStudy:courseFor(String(f.get('courseId')||''))?.name||'',level:String(f.get('level')||''),session:String(f.get('session')||''),academicYear:String(f.get('academicYear')||''),isActive:f.get('isActive')==='on'};
@@ -259,7 +289,9 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
     <div className="academic-overview-summary"><h2>Academic Overview</h2><p>Student distribution across the three approved levels</p><div className="academic-level-summary">{LEVELS.map(level=><div key={level}><span>{level}</span><b>{students.filter(s=>s.level===level).length}</b><small>registered students</small></div>)}</div><div className="academic-overview-status"><span><i/> Supabase database connected</span><span><i/> Realtime refresh enabled</span><span><i/> Role-based access active</span><small>Signed in as {data.profile?.email||'RICHEST administrator'}</small></div></div>
    </div>}
    {section==='students'&&<div className="academic-content">
-    <div className="academic-section-title"><div><h2>Student Registry</h2><p>Search and maintain student records across all three levels</p></div>{can('students')&&<button className="academic-primary" onClick={()=>{setEditingStudent(null);setShowStudentForm(v=>!v)}}><Plus size={16}/> Add Student</button>}</div>
+    <div className="academic-section-title"><div><h2>Student Registry</h2><p>Search and maintain student records across all three levels</p></div><div className="academic-row-actions">{can('students')&&<><button type="button" className="academic-secondary" onClick={downloadStudentCsvTemplate}>CSV Template</button><label className="academic-secondary" style={{cursor:'pointer'}}>Import CSV<input type="file" accept=".csv,text/csv" onChange={importStudentsCsv} disabled={busy} style={{display:'none'}}/></label><button className="academic-primary" onClick={()=>{setEditingStudent(null);setShowStudentForm(v=>!v)}}><Plus size={16}/> Add Student</button></>}</div></div>
+    {can('students')&&<p className="academic-hint">Bulk import the official student register from CSV. Required columns: registration_number, full_name, course, level, session. Course must match an active course name or code.</p>}
+    {studentImportReport&&<div className="academic-import-report" role="status"><b>CSV import summary</b><span>Submitted: {studentImportReport.submitted} · Imported: {studentImportReport.imported} · Rejected: {studentImportReport.rejected}</span>{studentImportReport.rowErrors.length>0&&<div className="academic-import-errors">{studentImportReport.rowErrors.slice(0,30).map((item,i)=><p key={i}>Row {item.row} {item.regNo&&'('+item.regNo+')'}: {item.error}</p>)}{studentImportReport.rowErrors.length>30&&<small>Showing first 30 rejected rows.</small>}</div>}</div>}
     <div className="academic-filterbar"><div className="academic-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or matric number"/></div><select value={levelFilter} onChange={e=>setLevelFilter(e.target.value)}><option value="all">All levels</option>{LEVELS.map(l=><option key={l}>{l}</option>)}</select><select value={departmentFilter} onChange={e=>setDepartmentFilter(e.target.value)}><option value="all">All departments</option>{Array.from(new Set(courses.map(c=>c.department))).map(d=><option key={d}>{d}</option>)}</select><select value={courseFilter} onChange={e=>setCourseFilter(e.target.value)}><option value="all">All courses</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><span>{filteredStudents.length} records</span></div>
     <div className="academic-student-tabs"><button type="button" className={studentListView==='levels'?'active':''} onClick={()=>setStudentListView('levels')}><Users size={15}/> Students list</button><button type="button" className={studentListView==='courses'?'active':''} onClick={()=>setStudentListView('courses')}><BookOpen size={15}/> By course & subject</button></div>
     {studentListView==='levels'?<><div className="academic-level-tabs" role="tablist" aria-label="Student level lists">{LEVELS.map(level=><button type="button" role="tab" aria-selected={studentListLevel===level} className={studentListLevel===level?'active':''} key={level} onClick={()=>{setStudentListLevel(level);setLevelFilter(level);}}>{level}<small>{students.filter(s=>s.level===level).length} students</small></button>)}</div><div className="academic-student-list-heading"><h3>{studentListLevel} Students</h3><span>{students.filter(s=>s.level===studentListLevel).length} registered</span></div></>:<><div className="academic-course-subject-filters"><label>Course<select value={studentListCourse} onChange={e=>{setStudentListCourse(e.target.value);setStudentListSubject('all')}}><option value="all">All courses</option>{courses.map(course=><option key={course.id} value={course.id}>{course.name}</option>)}</select></label><label>Subject<select value={studentListSubject} onChange={e=>setStudentListSubject(e.target.value)}><option value="all">All subjects</option>{subjects.filter(subject=>studentListCourse==='all'||subject.course_id===studentListCourse).map(subject=><option key={subject.id} value={subject.id}>{subject.subject_code} — {subject.subject_name} ({subject.level})</option>)}</select></label></div><div className="academic-student-list-heading"><h3>{studentListSubject!=='all'?'Students registered under selected subject':studentListCourse!=='all'?'Students in selected course':'Students by course'}</h3></div></>}
