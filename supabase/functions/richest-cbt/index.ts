@@ -392,10 +392,22 @@ Deno.serve(async (req: Request) => {
     const { data: assessment, error } = await db.from("cbt_assessments").select("id,cbt_package_status").eq("id",packageApprovalRoute[1]).maybeSingle();
     if (error || !assessment) return out({ error: "Assessment was not found." }, 404);
     if (assessment.cbt_package_status !== "pending_approval") return out({ error: "Only assessments awaiting approval can be approved." }, 409);
+    const { data: approvalDetails } = await db.from("cbt_assessments").select("cbt_questions").eq("id",assessment.id).single();
+    if (!Array.isArray(approvalDetails?.cbt_questions) || !approvalDetails.cbt_questions.length) return out({ error: "Add at least one valid CBT question before requesting approval." }, 409);
     const { error: updateError } = await db.from("cbt_assessments").update({ cbt_package_status: "approved", cbt_approved_by: user.id, cbt_approved_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id",assessment.id);
     if (updateError) return out({ error: "Could not approve this CBT package request." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "cbt_package_approved", entity_type: "assessment", entity_id: assessment.id });
     return out({ ok: true, status: "approved" });
+  }
+
+  const packageDownloadRoute = route.match(/^admin\/academic\/packages\/([0-9a-f-]+)$/i);
+  if (req.method === "GET" && packageDownloadRoute && uuid(packageDownloadRoute[1])) {
+    if (forbidden(user, "cbt")) return out({ error: "You do not have permission to download CBT packages." }, 403);
+    const { data: saved } = await db.from("cbt_packages").select("id,assessment_id,package_payload").eq("id",packageDownloadRoute[1]).maybeSingle();
+    if (!saved) return out({ error: "CBT package was not found." }, 404);
+    const { data: assessment } = await db.from("cbt_assessments").select("course_id").eq("id",saved.assessment_id).maybeSingle();
+    if (!assessment || (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id)) return out({ error: "This package is outside your assigned course." }, 403);
+    return out({ payload: saved.package_payload });
   }
 
   const packageGenerateRoute = route.match(/^admin\/academic\/assessments\/([0-9a-f-]+)\/generate-package$/i);
