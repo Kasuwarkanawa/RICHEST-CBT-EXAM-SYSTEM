@@ -249,8 +249,6 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
       </article>)}
      </div>
      <p className="academic-help">The answer key is stored securely for administrators and offline scoring. Online student question screens receive the options without the correct-answer marker.</p>
-
-     <p className="academic-help">The answer key is stored securely for administrators and offline scoring. Online student question screens receive the options without the correct-answer marker.</p>
      </>}
      <button className="academic-primary" disabled={busy}>Save Assessment</button>
     </form></div>}
@@ -268,13 +266,13 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      <p className="academic-help">Windows 7/8/8.1 require the separate legacy Electron installer, which is no longer security-supported. Windows 10/11 use the modern installer. This action generates the assessment data package; download the matching Windows installer from <a href="https://github.com/Kasuwarkanawa/RICHEST-CBT-EXAM-SYSTEM/actions" target="_blank" rel="noreferrer">GitHub Actions</a>. Installers are built separately from the assessment data file.</p>
     </div>
     <div className="academic-section-title"><div><h2>Assessments awaiting package approval</h2><p>Only the Super Admin can approve an assessment for package generation.</p></div></div>
-    <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}>
+    <div className="academic-assessment-grid">{assessments.filter(a=>a.cbt_package_status!=='not_required').map(a=><article className="academic-assessment-card" key={a.id}>
      <div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.cbt_package_status==='approved'||a.cbt_package_status==='generated'?'good':a.cbt_package_status==='pending_approval'?'scheduled':'muted-status')}>{a.cbt_package_status||'not requested'}</span></div>
      <h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level} • {a.academic_session}</p>
      <div className="academic-assessment-meta"><span>{(a.cbt_questions||[]).length} questions</span><span>{students.filter(s=>s.isActive&&s.courseOfStudy===courseFor(a.course_id)?.name&&s.level===a.level&&s.session===a.academic_session).length} active students</span></div>
      <footer>{a.cbt_package_status==='pending_approval'&&data.profile?.role==='super_admin'&&<button disabled={busy} onClick={()=>void approvePackage(a)}>Approve Package</button>}{(a.cbt_package_status==='approved'||a.cbt_package_status==='generated')&&<button disabled={busy} onClick={()=>void generatePackage(a)}>Generate Windows Package</button>}</footer>
     </article>)}</div>
-    {!assessments.length&&<div className="academic-empty-card">No saved assessments are available for package approval.</div>}
+    {!assessments.some(a=>a.cbt_package_status!=='not_required')&&<div className="academic-empty-card">No computer-based assessments are awaiting package approval.</div>}
     <div className="academic-section-title"><div><h2>Generated Package Records</h2><p>Package metadata and audit trail for previous generations.</p></div></div>
     <div className="academic-assessment-grid">{(data.packages||[]).map((p:any)=><article className="academic-assessment-card" key={p.id}><div className="academic-assessment-top"><span className="academic-type">{p.mode.toUpperCase()}</span><span className="academic-status good">{p.status}</span></div><h3>{assessments.find(a=>a.id===p.assessment_id)?.title||'Assessment package'}</h3><p>{(p.windows_versions||[]).join(' • ')}</p><div className="academic-assessment-meta"><span>{moneyDate(p.created_at)}</span><span>Package ID: {p.id.slice(0,8)}</span></div><footer><button disabled={busy} onClick={()=>void downloadExistingPackage(p)}><Download size={14}/> Download data package</button></footer></article>)}</div>
    </div>}
