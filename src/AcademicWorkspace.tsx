@@ -156,7 +156,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
     <div className="academic-kpis">
      <Kpi icon={Users} label="Total Students" value={students.length} note="100L • 200L • 300L" tone="green"/>
      <Kpi icon={BookOpen} label="Health Science Courses" value={courses.length} note="Configured programmes" tone="blue"/>
-     <Kpi icon={ClipboardCheck} label="Active Classworks / Exams" value={assessments.filter(a=>a.status==='Active').length} note="Scheduled: "+assessments.filter(a=>a.status==='Scheduled').length tone="amber"/>
+     <Kpi icon={ClipboardCheck} label="Active Classworks / Exams" value={assessments.filter(a=>a.status==='Active').length} note={"Scheduled: "+assessments.filter(a=>a.status==='Scheduled').length} tone="amber"/>
      <Kpi icon={Award} label="Published Results" value={results.filter(r=>r.status==='Published').length} note="Official academic records" tone="violet"/>
      <Kpi icon={FileBadge} label="Admission Letters" value={data.admissionLetters.length} note="Issued and recorded" tone="gold"/>
      <Kpi icon={ShieldCheck} label="Active Admins" value={data.adminCount||1} note="Authorised system accounts" tone="slate"/>
