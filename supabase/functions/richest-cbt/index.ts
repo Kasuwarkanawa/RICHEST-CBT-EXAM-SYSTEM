@@ -222,16 +222,12 @@ Deno.serve(async (req: Request) => {
   }
 
   // Student routes use registration-number lookup; no answer keys are ever sent to clients.
-  if (req.method === "GET" && route === "student/lookup") {
-    const params = new URL(req.url).searchParams;
-    const reg = cleanReg(params.get("registrationNumber"));
-    const session = String(params.get("session") || "").trim();
-    const academicYear = String(params.get("academicYear") || "").trim();
-    const level = String(params.get("level") || "").trim();
-    const course = String(params.get("courseOfStudy") || "").trim();
-    if (!reg || !session || !academicYear || !level || !course) return out({ error: "Enter your registration number, session, academic year, level and course of study." }, 400);
-    const password=String(params.get("password")||"");
-    const { data: candidate, error } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("session", session).eq("academic_year", academicYear).eq("level", level).eq("course_of_study", course).eq("is_active", true).maybeSingle();
+  if (req.method === "POST" && route === "student/lookup") {
+    const params = await body(req);
+    const reg = cleanReg(params.registrationNumber);
+    if (!reg) return out({ error: "Enter your registration number." }, 400);
+    const password=String(params.password||"");
+    const { data: candidate, error } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("is_active", true).maybeSingle();
     if(error)return out({error:"Candidate lookup failed."},500);
     if(!candidate)return out({error:"Candidate record was not found or is inactive."},404);
     if(!password)return out({error:"Enter CBT password. Your initial password is your registration number."},401);
