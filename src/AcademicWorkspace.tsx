@@ -115,7 +115,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
 
  const importStudentsCsv=async(e:ChangeEvent<HTMLInputElement>)=>{
   const file=e.target.files?.[0];if(!file)return;
-  e.target.value='';setBusy(true);setStudentImportReport(null);
+  e.target.value='';if(file.size>1024*1024){announce('CSV file must be smaller than 1 MB.');return;}setBusy(true);setStudentImportReport(null);
   try{
    const parsed=parseStudentCsv(await file.text());
    if(parsed.length<2)throw new Error('CSV file is empty or contains only its header.');
@@ -137,7 +137,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   finally{setBusy(false);}
  };
  const downloadStudentCsvTemplate=()=>{
-  const csv='registration_number,full_name,course,level,session,academic_year,photo_url\nRICHEST/2026/001,STUDENT FULL NAME,Community Health Extension Worker,100L,2026/2027,2026/2027,';
+  const csv='registration_number,full_name,course,level,session,academic_year,photo_url\\n';
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   const anchor=document.createElement('a');anchor.href=url;anchor.download='RICHEST-student-register-template.csv';anchor.click();URL.revokeObjectURL(url);
  };
