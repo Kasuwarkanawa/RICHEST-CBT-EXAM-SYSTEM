@@ -354,3 +354,44 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
  .school-banner-login{width:100%;margin:0}
  .school-banner-login img{width:100%;height:auto;max-height:none;object-fit:contain}
 }
+
+
+.public-top-actions{display:flex;align-items:center;gap:10px}
+.public-register-link{border:1px solid #c9a85b;background:#f8f4e8;color:#173c27;padding:10px 16px;border-radius:9px;font-weight:750;cursor:pointer}
+.student-register-page{min-height:100vh;background:linear-gradient(135deg,#f2f6f1,#e8eee7);padding:24px 16px 60px;color:#183d2b}
+.student-register-header{max-width:1040px;margin:0 auto 20px;display:flex;align-items:center;gap:14px;background:#073b22;color:white;border-radius:16px;padding:16px 20px;box-shadow:0 12px 30px #173b241c}
+.student-register-header img{width:58px;height:58px;object-fit:contain;background:white;border-radius:50%;padding:4px}
+.student-register-header div{display:grid;gap:4px}.student-register-header small{opacity:.8}
+.student-register-header .back-home{margin-left:auto;color:white;border-color:#ffffff66}
+.student-register-card{max-width:1040px;margin:auto;background:white;border:1px solid #dfe8df;border-radius:18px;padding:clamp(20px,4vw,38px);box-shadow:0 18px 45px #153c2210}
+.student-register-card h1{font-size:clamp(26px,4vw,36px);margin:8px 0;color:#123c27}
+.student-register-card form{display:grid;gap:22px;margin-top:22px}
+.student-register-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.student-register-grid label{display:grid;gap:7px;font-weight:650;color:#284b38}
+.student-register-grid input,.student-register-grid select{width:100%;min-height:46px;border:1px solid #cdd9cf;border-radius:9px;padding:10px 12px;background:#fff;color:#1d3426;font:inherit}
+.student-photo-field{display:flex;align-items:center;justify-content:space-between;gap:18px;border:1px dashed #b9cbbd;border-radius:12px;padding:16px;background:#f8fbf8}
+.student-photo-field>div{display:grid;gap:8px}.student-photo-field small,.student-subject-picker small{display:block;color:#65766a;margin-top:4px}
+.student-photo-field img{width:94px;height:112px;object-fit:cover;border-radius:9px;border:1px solid #d2ded4}
+.student-subject-picker{display:grid;gap:10px;border:1px solid #dce6de;border-radius:12px;padding:16px}
+.student-subject-option{display:flex;align-items:center;gap:12px;padding:11px;border:1px solid #e0e8e1;border-radius:9px;cursor:pointer}
+.student-subject-option input{width:18px;height:18px;accent-color:#17613a}
+.student-subject-option span{display:block}.student-register-message{margin-top:16px;padding:12px;border-radius:9px;background:#edf5ed;color:#174a2c}
+@media(max-width:650px){.public-top-actions{gap:6px}.public-register-link,.public-admin-link{padding:8px 10px;font-size:12px}.student-register-grid{grid-template-columns:1fr}.student-register-header{flex-wrap:wrap}.student-register-header .back-home{margin-left:0}.student-register-card{padding:20px 16px}}
+
+
+.candidate-exam-shell{position:relative;isolation:isolate;overflow:hidden}
+.candidate-exam-shell:before{content:"";position:fixed;inset:15% 12%;z-index:-1;pointer-events:none;background:url("./richest-school-logo.png") center/contain no-repeat;opacity:.055}
+.candidate-exam-head{position:relative}
+.candidate-exam-head:before{content:"";display:block;width:34px;height:34px;flex:0 0 34px;background:url("./richest-school-logo.png") center/contain no-repeat}
+.candidate-identity{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:16px}
+.candidate-identity>img{margin-left:auto;width:88px;height:104px;object-fit:cover;border-radius:10px;border:2px solid #d5e1d7}
+
+
+.student-admin-tools{display:grid;gap:20px}
+.student-registration-list{display:grid;gap:12px}
+.student-registration-card{display:flex;align-items:center;gap:16px;padding:14px;border:1px solid #dfe8df;border-radius:12px;background:#fbfdfb}
+.student-registration-card>img{width:76px;height:88px;object-fit:cover;border-radius:8px}
+.student-registration-detail{display:grid;gap:5px;flex:1;min-width:0}
+.student-registration-detail span{font-size:13px;color:#66766a;overflow-wrap:anywhere}
+.registration-state{font-weight:800;letter-spacing:.06em}.registration-state.pending{color:#986800}.registration-state.approved{color:#18713c}.registration-state.rejected{color:#a32c2c}
+@media(max-width:700px){.student-registration-card{align-items:flex-start;flex-wrap:wrap}.student-registration-card .button-row{width:100%}}

@@ -19,6 +19,20 @@ const publicCandidate = (x: any) => ({
   regNo: x.reg_no, name: x.full_name, department: x.department, courseOfStudy: x.course_of_study,
   level: x.level, session: x.session, academicYear: x.academic_year, photo: x.photo_url,
 });
+async function passwordDigest(password: string, saltHex: string) {
+ const salt=Uint8Array.from(saltHex.match(/.{2}/g)||[],x=>parseInt(x,16));
+ const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:210000},material,256);
+ return Array.from(new Uint8Array(bits)).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function makeStudentPassword(password:string) {
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const saltHex=Array.from(salt).map(x=>x.toString(16).padStart(2,"0")).join("");
+ return {salt:saltHex,hash:await passwordDigest(password,saltHex)};
+}
+async function verifyStudentPassword(candidate:any,password:string) {
+ return Boolean(candidate.password_hash&&candidate.password_salt&&(await passwordDigest(password,candidate.password_salt))===candidate.password_hash);
+}
 async function syncOnlineCbtResult(result: any): Promise<boolean> {
   try {
     const [{ data: assessment }, { data: student }] = await Promise.all([
@@ -141,6 +155,36 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const parts = new URL(req.url).pathname.split("/").filter(Boolean);
   const route = parts.slice(parts.indexOf("richest-cbt") + 1).join("/");
+  if (req.method === "GET" && route === "public/courses") {
+    const {data,error}=await db.from("cbt_courses").select("id,code,name,levels").order("name");
+    if(error)return out({error:"Could not load available courses."},500);
+    return out({courses:data||[]});
+  }
+  if (req.method === "GET" && route === "public/subjects") {
+    const p=new URL(req.url).searchParams,courseId=p.get("courseId")||"",level=p.get("level")||"",session=p.get("session")||"",semester=p.get("semester")||"First Semester";
+    if(!uuid(courseId)||!["100L","200L","300L"].includes(level)||!session.trim())return out({error:"Choose a valid course, level and academic session."},400);
+    const {data,error}=await db.from("cbt_subjects").select("id,subject_code,subject_name,credit_units,semester").eq("course_id",courseId).eq("level",level).eq("academic_session",session).eq("semester",semester).eq("is_active",true).order("subject_code");
+    if(error)return out({error:"Could not load subjects."},500);
+    return out({subjects:data||[]});
+  }
+  if (req.method === "POST" && route === "public/student-registration") {
+    const b=await body(req),reg=cleanReg(b.registrationNumber),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),level=String(b.level||"").trim(),courseId=String(b.courseId||""),semester=String(b.semester||"First Semester").trim(),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),photo=String(b.photoUrl||"").trim(),ids=Array.isArray(b.subjectIds)?[...new Set(b.subjectIds.filter(uuid))]:[];
+    if(!reg||!session||!academicYear||!["100L","200L","300L"].includes(level)||!uuid(courseId)||!phone||!/^\S+@\S+\.\S+$/.test(email)||!photo.startsWith("http")||!ids.length)return out({error:"Complete all required fields and select at least one subject."},400);
+    const {data:official,error:officialError}=await db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,level,session,academic_year,is_active").eq("reg_no",reg).maybeSingle();
+    if(officialError)return out({error:"Could not verify your school registration record."},500);
+    if(!official||!official.is_active||official.session!==session||official.academic_year!==academicYear||official.level!==level)return out({error:"Registration number or academic details do not match an active school record. Contact the registry."},404);
+    const {data:course}=await db.from("cbt_courses").select("id,name,levels").eq("id",courseId).maybeSingle();
+    if(!course||course.name!==official.course_of_study||(Array.isArray(course.levels)&&course.levels.length&&!course.levels.includes(level)))return out({error:"Selected course does not match your official record."},400);
+    const {data:subjects,error:subjectError}=await db.from("cbt_subjects").select("id").eq("course_id",courseId).eq("level",level).eq("academic_session",session).eq("semester",semester).eq("is_active",true).in("id",ids);
+    if(subjectError||(subjects||[]).length!==ids.length)return out({error:"One or more selected subjects are not available for your course and level."},400);
+    const {data:existing}=await db.from("cbt_student_registrations").select("id,status").eq("reg_no",reg).eq("session",session).eq("academic_year",academicYear).maybeSingle();
+    if(existing)return out({error:existing.status==="pending"?"Registration is awaiting approval.":"A registration has already been submitted for this session."},409);
+    const {error}=await db.from("cbt_student_registrations").insert({reg_no:reg,full_name:official.full_name,course_id:courseId,level,session,academic_year:academicYear,semester,phone_number:phone,email,photo_url:photo,selected_subject_ids:ids,status:"pending"});
+    if(error)return out({error:"Registration could not be submitted."},400);
+    await db.from("cbt_audit_logs").insert({action:"student_self_registration_submitted",entity_type:"student_registration",metadata:{regNo:reg,courseId,level,session,subjectCount:ids.length}});
+    return out({ok:true,status:"pending",message:"Registration submitted. Wait for administrator approval."},201);
+  }
+
   if (req.method === "GET" && route === "health") return out({ ok: true, service: "RICHEST CBT Cloud API" });
   if (req.method === "GET" && route === "status") {
     const { count, error } = await db.from("cbt_admin_profiles").select("user_id", { count: "exact", head: true });
@@ -178,17 +222,21 @@ Deno.serve(async (req: Request) => {
   }
 
   // Student routes use registration-number lookup; no answer keys are ever sent to clients.
-  if (req.method === "GET" && route === "student/lookup") {
-    const params = new URL(req.url).searchParams;
-    const reg = cleanReg(params.get("registrationNumber"));
-    const session = String(params.get("session") || "").trim();
-    const academicYear = String(params.get("academicYear") || "").trim();
-    const level = String(params.get("level") || "").trim();
-    const course = String(params.get("courseOfStudy") || "").trim();
-    if (!reg || !session || !academicYear || !level || !course) return out({ error: "Enter your registration number, session, academic year, level and course of study." }, 400);
-    const { data: candidate, error } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("session", session).eq("academic_year", academicYear).eq("level", level).eq("course_of_study", course).eq("is_active", true).maybeSingle();
-    if (error) return out({ error: "Candidate lookup failed." }, 500);
-    if (!candidate) return out({ error: "Candidate record was not found or is inactive." }, 404);
+  if (req.method === "POST" && route === "student/lookup") {
+    const params = await body(req);
+    const reg = cleanReg(params.registrationNumber);
+    if (!reg) return out({ error: "Enter your registration number." }, 400);
+    const password=String(params.password||"");
+    const { data: candidate, error } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("is_active", true).maybeSingle();
+    if(error)return out({error:"Candidate lookup failed."},500);
+    if(!candidate)return out({error:"Candidate record was not found or is inactive."},404);
+    if(!password)return out({error:"Enter CBT password. Your initial password is your registration number."},401);
+    if(!candidate.password_hash){
+      if(password!==reg)return out({error:"Incorrect password. Initial password is your registration number."},401);
+      const initial=await makeStudentPassword(reg);
+      const {error:initError}=await db.from("cbt_candidates").update({password_hash:initial.hash,password_salt:initial.salt,updated_at:new Date().toISOString()}).eq("id",candidate.id);
+      if(initError)return out({error:"Could not initialise your CBT password."},500);
+    }else if(!(await verifyStudentPassword(candidate,password)))return out({error:"Incorrect CBT password."},401);
     const { data: exams, error: examError } = await db.from("cbt_exams").select("*").eq("status", "Published").contains("assigned_reg_nos", [reg]).order("created_at", { ascending: false });
     if (examError) return out({ error: "Could not load assigned examinations." }, 500);
     return out({ candidate: publicCandidate(candidate), exams: (exams || []).map(studentExam) });
@@ -198,6 +246,14 @@ Deno.serve(async (req: Request) => {
     if (!reg || !uuid(b.examId) || !b.session || !b.academicYear || !b.level || !b.courseOfStudy) return out({ error: "Candidate identity details and examination are required." }, 400);
     const { data: candidate } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("session", String(b.session).trim()).eq("academic_year", String(b.academicYear).trim()).eq("level", String(b.level).trim()).eq("course_of_study", String(b.courseOfStudy).trim()).eq("is_active", true).maybeSingle();
     if (!candidate) return out({ error: "Candidate record was not found or is inactive." }, 404);
+    const password=String(b.password||"");
+    if(!password)return out({error:"CBT password is required."},401);
+    if(!candidate.password_hash){
+      if(password!==reg)return out({error:"Incorrect password. Initial password is your registration number."},401);
+      const initial=await makeStudentPassword(reg);
+      const {error:initError}=await db.from("cbt_candidates").update({password_hash:initial.hash,password_salt:initial.salt,updated_at:new Date().toISOString()}).eq("id",candidate.id);
+      if(initError)return out({error:"Could not initialise your CBT password."},500);
+    }else if(!(await verifyStudentPassword(candidate,password)))return out({error:"Incorrect CBT password."},401);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
     if (!exam || !Array.isArray(exam.questions) || exam.questions.length < 1) return out({ error: "This examination is unavailable or has no questions." }, 404);
     const { data: existing } = await db.from("cbt_attempts").select("*").eq("exam_id", exam.id).eq("reg_no", reg).in("status", ["active", "paused", "suspended"]).maybeSingle();
@@ -282,6 +338,63 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if(req.method==="GET"&&route==="admin/academic/subjects"){
+    if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
+    const {data,error}=await db.from("cbt_subjects").select("*,cbt_courses(name,code)").order("academic_session",{ascending:false}).order("subject_code");
+    if(error)return out({error:"Could not load subject catalogue."},500);
+    return out({subjects:data||[]});
+  }
+  if(req.method==="POST"&&route==="admin/academic/subjects"){
+    if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
+    const b=await body(req),courseId=String(b.courseId||""),code=String(b.subjectCode||"").trim().toUpperCase(),name=String(b.subjectName||"").trim(),level=String(b.level||""),session=String(b.session||"").trim(),semester=String(b.semester||"First Semester"),credit=Number(b.creditUnits||3);
+    if(!uuid(courseId)||!code||!name||!["100L","200L","300L"].includes(level)||!session||!Number.isFinite(credit)||credit<=0||credit>20)return out({error:"Enter a valid course, subject code/name, level, session and credit units."},400);
+    const {data,error}=await db.from("cbt_subjects").insert({course_id:courseId,subject_code:code,subject_name:name,level,academic_session:session,semester,credit_units:credit,is_active:true}).select("*").single();
+    if(error)return out({error:"Subject could not be saved. Check for a duplicate subject code in this course and semester."},400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_subject_created",entity_type:"subject",entity_id:data.id,metadata:{code,name,level,session}});
+    return out({subject:data},201);
+  }
+  const subjectRoute=route.match(/^admin\/academic\/subjects\/([0-9a-f-]+)$/i);
+  if(req.method==="PUT"&&subjectRoute&&uuid(subjectRoute[1])){
+    if(forbidden(user,"courses"))return out({error:"You do not have permission to edit subjects."},403);
+    const b=await body(req),patch:any={};
+    if(b.subjectCode!==undefined)patch.subject_code=String(b.subjectCode).trim().toUpperCase();
+    if(b.subjectName!==undefined)patch.subject_name=String(b.subjectName).trim();
+    if(b.creditUnits!==undefined)patch.credit_units=Number(b.creditUnits);
+    if(b.isActive!==undefined)patch.is_active=Boolean(b.isActive);
+    const {data,error}=await db.from("cbt_subjects").update({...patch,updated_at:new Date().toISOString()}).eq("id",subjectRoute[1]).select("*").single();
+    if(error)return out({error:"Could not update this subject."},400);
+    return out({subject:data});
+  }
+
+  if(req.method==="GET"&&route==="admin/academic/student-registrations"){
+    if(forbidden(user,"students"))return out({error:"You do not have permission to review registrations."},403);
+    const {data,error}=await db.from("cbt_student_registrations").select("*,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);
+    if(error)return out({error:"Could not load student registrations."},500);
+    return out({registrations:data||[]});
+  }
+  const registrationRoute=route.match(/^admin\/academic\/student-registrations\/([0-9a-f-]+)$/i);
+  if(req.method==="PUT"&&registrationRoute&&uuid(registrationRoute[1])){
+    if(forbidden(user,"students"))return out({error:"You do not have permission to approve registrations."},403);
+    const b=await body(req),id=registrationRoute[1];
+    const {data:request,error:requestError}=await db.from("cbt_student_registrations").select("*").eq("id",id).maybeSingle();
+    if(requestError||!request)return out({error:"Registration request not found."},404);
+    if(!["approved","rejected"].includes(String(b.status)))return out({error:"Choose approve or reject."},400);
+    const now=new Date().toISOString();
+    if(b.status==="approved"){
+      const {data:course}=await db.from("cbt_courses").select("name,department").eq("id",request.course_id).maybeSingle();
+      const initial=await makeStudentPassword(request.reg_no);
+      const {error:candidateError}=await db.from("cbt_candidates").upsert({reg_no:request.reg_no,full_name:request.full_name,department:course?.department||"",course_of_study:course?.name||"",level:request.level,session:request.session,academic_year:request.academic_year,photo_url:request.photo_url,phone_number:request.phone_number,email:request.email,password_hash:initial.hash,password_salt:initial.salt,is_active:true,updated_at:now},{onConflict:"reg_no"});
+      if(candidateError)return out({error:"Could not activate the student CBT account."},400);
+      const {data:candidate}=await db.from("cbt_candidates").select("id").eq("reg_no",request.reg_no).single();
+      const rows=(request.selected_subject_ids||[]).map((subjectId:string)=>({candidate_id:candidate.id,subject_id:subjectId,academic_session:request.session,semester:request.semester||"First Semester"}));
+      if(rows.length){const {error:subjectError}=await db.from("cbt_candidate_subjects").upsert(rows,{onConflict:"candidate_id,subject_id,academic_session,semester"});if(subjectError)return out({error:"Account activated but subject enrolment needs administrator review."},500);}
+    }
+    const {data,error}=await db.from("cbt_student_registrations").update({status:b.status,review_note:String(b.note||"").slice(0,500),reviewed_by:user.id,reviewed_at:now,updated_at:now}).eq("id",id).select("*").single();
+    if(error)return out({error:"Could not update registration status."},400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_registration_"+b.status,entity_type:"student_registration",entity_id:id,metadata:{regNo:request.reg_no}});
+    return out({registration:data});
+  }
+
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
     const profile = user.cbtProfile;
     const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, letterRes, settingsRes, packageRes] = await Promise.all([
