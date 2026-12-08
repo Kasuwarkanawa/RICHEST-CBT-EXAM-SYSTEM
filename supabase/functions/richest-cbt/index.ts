@@ -338,6 +338,27 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if(req.method==="GET"&&route==="admin/academic/departments"){
+    if(forbidden(user,"courses"))return out({error:"You do not have permission to manage departments."},403);
+    const {data,error}=await db.from("cbt_settings").select("value").eq("key","departments").maybeSingle();
+    if(error)return out({error:"Could not load departments."},500);
+    return out({departments:Array.isArray(data?.value)?data.value:[]});
+  }
+  if(req.method==="POST"&&route==="admin/academic/departments"){
+    if(forbidden(user,"courses"))return out({error:"You do not have permission to add departments."},403);
+    const b=await body(req),name=String(b.name||"").trim().replace(/\\s+/g," ");
+    if(name.length<3||name.length>120)return out({error:"Enter a department name between 3 and 120 characters."},400);
+    const {data:current,error:readError}=await db.from("cbt_settings").select("value").eq("key","departments").maybeSingle();
+    if(readError)return out({error:"Could not check existing departments."},500);
+    const existing=Array.isArray(current?.value)?current.value.filter((x:any)=>typeof x==="string"):[];
+    if(existing.some((x:string)=>x.toLocaleLowerCase()===name.toLocaleLowerCase()))return out({error:"This department already exists."},409);
+    const departments=[...existing,name].sort((a,b)=>a.localeCompare(b));
+    const {error}=await db.from("cbt_settings").upsert({key:"departments",value:departments,updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"key"});
+    if(error)return out({error:"Could not save department."},500);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_department_created",entity_type:"department",metadata:{name}});
+    return out({departments},201);
+  }
+
   if(req.method==="GET"&&route==="admin/academic/subjects"){
     if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
     const {data,error}=await db.from("cbt_subjects").select("*,cbt_courses(name,code)").order("academic_session",{ascending:false}).order("subject_code");
