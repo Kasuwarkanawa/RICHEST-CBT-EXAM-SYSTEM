@@ -100,7 +100,8 @@ export default function App(){
    const setup=preferLocalAdmin?localAdminSetupRequired:adminSetupRequired;
    if(setup&&password!==confirmPassword)throw new Error('The password confirmation does not match.');
    if(setup&&password.length<12)throw new Error('Create an administrator password with at least 12 characters.');
-   const loginIdentity=officerPreview?.matched&&officerPreview.loginEmail?officerPreview.loginEmail:email.trim();
+   const identityPreview=await getExamOfficerPreview(email.trim());
+   const loginIdentity=identityPreview?.matched&&identityPreview.loginEmail?identityPreview.loginEmail:email.trim();
    const session=await signInAdmin(loginIdentity,password,setup);
    const records=await cloudRequest('/data',session.token);
    setCandidates(records.candidates||[]);setExams(records.exams||[]);setResults(records.results||[]);setGradeBands(Array.isArray(records.gradeBands)?records.gradeBands:[]);
