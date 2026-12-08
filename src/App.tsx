@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { getAdminStatus, signInAdmin, cloudRequest, studentRequest } from './cloud';
 import AcademicWorkspace from './AcademicWorkspace';
+import StudentRegistration from './StudentRegistration';
 import { GraduationCap, LayoutDashboard, ClipboardList, Users, FileText, Settings, LogOut, Plus, Search, Bell, ShieldCheck, Monitor, BookOpen, Printer, Trash2, Download, AlertTriangle, Activity, Pause, Play, Ban, XCircle } from 'lucide-react';
 
 type Tab='overview'|'academic'|'exams'|'candidates'|'monitor'|'results'|'admission'|'settings';
@@ -18,6 +19,7 @@ const load=<T,>(key:string,fallback:T):T=>{try{const v=localStorage.getItem('ric
 export default function App(){
  const [tab,setTab]=useState<Tab>('academic'),[signedIn,setSignedIn]=useState(false),[email,setEmail]=useState('wizardmaster979@gmail.com'),[password,setPassword]=useState('');
  const [publicView,setPublicView]=useState<'home'|'admin'>('home');
+ const [studentRegistration,setStudentRegistration]=useState(false);
  const [confirmPassword,setConfirmPassword]=useState('');
  const [adminSetupRequired,setAdminSetupRequired]=useState(false);
  const [lanServerUrl,setLanServerUrl]=useState<string>('');
@@ -181,9 +183,9 @@ export default function App(){
  }
  if(!signedIn){
   if(publicView==='home')return <main className="public-home">
-   <header className="public-top"><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><b>RICHEST</b><small>CBT & EXAMINATION RESULTS SYSTEM</small></div><button className="public-admin-link" onClick={()=>setPublicView('admin')}>Admin Login</button></header>
+   <header className="public-top"><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><b>RICHEST</b><small>CBT & EXAMINATION RESULTS SYSTEM</small></div><div className="public-top-actions"><button className="public-register-link" onClick={()=>setStudentRegistration(true)}>Student Registration</button><button className="public-admin-link" onClick={()=>setPublicView('admin')}>Admin Login</button></div></header>
    <div className="school-banner public-banner"><img src="./richest-header-banner.jpg" alt={SCHOOL+" official header banner"}/></div>
-   <section className="public-hero"><div className="public-hero-copy"><p className="eyebrow">WELCOME TO RICHEST</p><h1>Digital Examination & Academic Results Portal</h1><p>Official portal for computer-based examinations, candidate access and examination administration.</p><div className="public-actions">{isDesktop&&<button className="primary" onClick={()=>setCandidatePortal(true)}>Student CBT Exam Entry</button>}<button className="secondary" onClick={()=>setPublicView('admin')}>Admin Login</button></div></div><div className="public-hero-mark"><img src="./richest-school-logo.png" alt="RICHEST school crest"/></div></section>
+   <section className="public-hero"><div className="public-hero-copy"><p className="eyebrow">WELCOME TO RICHEST</p><h1>Digital Examination & Academic Results Portal</h1><p>Official portal for computer-based examinations, candidate access and examination administration.</p><div className="public-actions">{isDesktop&&<button className="primary" onClick={()=>setCandidatePortal(true)}>Student CBT Exam Entry</button>}<button className="secondary" onClick={()=>setStudentRegistration(true)}>Student Registration</button><button className="secondary" onClick={()=>setPublicView('admin')}>Admin Login</button></div></div><div className="public-hero-mark"><img src="./richest-school-logo.png" alt="RICHEST school crest"/></div></section>
    <section className="public-student-note"><div className="student-note-icon"><Monitor size={22}/></div><div><b>STUDENT EXAMINATION ACCESS</b><h2>Use the RICHEST Windows CBT application to sit your examination.</h2><p>Students do not take examinations on this website. Examinations are accessed through the official CBT application installed on an authorised computer. The installer supports online and offline examination modes.</p></div></section>
    <section className="public-info"><article><span>01</span><h2>Computer-Based Examinations</h2><p>Timed assessments, candidate verification and examination submissions through the dedicated Windows CBT application.</p></article><article><span>02</span><h2>Academic Administration</h2><p>Authorised administrators manage candidate records, examination schedules, question papers and live online exam activity.</p><button className="text-action" onClick={()=>setPublicView('admin')}>Administrator access →</button></article><article><span>03</span><h2>Results & Official Reports</h2><p>Manage examination results, individual result slips, academic reports and admission letters from one secure workspace.</p></article></section>
    <section className="public-security"><div><p className="eyebrow">OFFICIAL COLLEGE PORTAL</p><h2>Academic assessment, managed securely.</h2><p>Access to examination administration is restricted to authorised school administrators.</p></div><button className="secondary" onClick={()=>setPublicView('admin')}>Go to Admin Login <span aria-hidden="true">→</span></button></section>
