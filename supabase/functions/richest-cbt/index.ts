@@ -294,6 +294,9 @@ Deno.serve(async (req: Request) => {
     }else if(!(await verifyStudentPassword(candidate,password)))return out({error:"Incorrect CBT password."},401);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
     if (!exam || !Array.isArray(exam.questions) || exam.questions.length < 1) return out({ error: "This examination is unavailable or has no questions." }, 404);
+    const scheduleNow=Date.now();
+    if(exam.starts_at&&scheduleNow<new Date(exam.starts_at).getTime())return out({error:"This examination has not opened yet."},409);
+    if(exam.ends_at&&scheduleNow>new Date(exam.ends_at).getTime())return out({error:"The examination closing time has passed."},409);
     const { data: existing } = await db.from("cbt_attempts").select("*").eq("exam_id", exam.id).eq("reg_no", reg).in("status", ["active", "paused", "suspended"]).maybeSingle();
     const accessToken = newAccessToken();
     if (existing) {
