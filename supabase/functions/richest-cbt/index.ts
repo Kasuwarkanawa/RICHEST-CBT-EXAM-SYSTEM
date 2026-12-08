@@ -178,6 +178,21 @@ Deno.serve(async (req: Request) => {
     if(error)return out({error:"Could not load available courses."},500);
     return out({courses:data||[]});
   }
+  if (req.method === "POST" && route === "public/exam-officer-login") {
+    const b=await body(req),identifier=String(b.identifier||"").trim(),password=String(b.password||"");
+    if(!identifier||identifier.includes("@")||password.length<1)return out({error:"Enter your Staff/Officer ID and password."},400);
+    const {data:profile}=await db.from("cbt_admin_profiles").select("user_id,role,status").eq("staff_id",identifier.toUpperCase()).maybeSingle();
+    if(!profile||profile.role!=="exam_officer"||profile.status!=="active")return out({error:"Officer account was not found, is pending approval, or is suspended."},403);
+    const {data:authData,error:userError}=await db.auth.admin.getUserById(profile.user_id);
+    const email=authData?.user?.email||"";
+    if(userError||!email)return out({error:"Officer authentication record is unavailable."},401);
+    const anonKey=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
+    if(!anonKey)return out({error:"Secure Officer ID sign-in is not configured. Use your official email address."},503);
+    const authClient=createClient(SUPABASE_URL,anonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const {data:session,error:signInError}=await authClient.auth.signInWithPassword({email,password});
+    if(signInError||!session.session)return out({error:"Officer ID or password is incorrect."},401);
+    return out({access_token:session.session.access_token,refresh_token:session.session.refresh_token,expires_in:session.session.expires_in,token_type:session.session.token_type,user:session.user});
+  }
   if (req.method === "GET" && route === "public/exam-officer-preview") {
     const identifier=String(new URL(req.url).searchParams.get("identifier")||"").trim();
     if(!identifier || identifier.length>160)return out({matched:false});
@@ -196,7 +211,7 @@ Deno.serve(async (req: Request) => {
       profile.photo_path?db.storage.from("officer-avatars").createSignedUrl(profile.photo_path,300):Promise.resolve({data:null}),
       db.auth.admin.getUserById(targetUserId),
     ]);
-    return out({matched:true,fullName:profile.display_name,staffId:profile.staff_id,photoUrl:signed?.signedUrl||null,status:profile.status,loginEmail:authData?.user?.email||null});
+    return out({matched:true,fullName:profile.display_name,staffId:profile.staff_id,photoUrl:signed?.signedUrl||null,status:profile.status});
   }
   if (req.method === "GET" && route === "public/subjects") {
     const p=new URL(req.url).searchParams,courseId=p.get("courseId")||"",level=p.get("level")||"",session=p.get("session")||"",semester=p.get("semester")||"First Semester";
