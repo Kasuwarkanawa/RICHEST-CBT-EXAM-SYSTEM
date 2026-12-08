@@ -101,7 +101,7 @@ export default function App(){
    const setup=preferLocalAdmin?localAdminSetupRequired:adminSetupRequired;
    if(setup&&password!==confirmPassword)throw new Error('The password confirmation does not match.');
    if(setup&&password.length<12)throw new Error('Create an administrator password with at least 12 characters.');
-   const identityPreview=await getExamOfficerPreview(email.trim());
+   const identityPreview=await getExamOfficerPreview(email.trim());setOfficerPreview(identityPreview);
    const session=email.trim().includes('@')
     ? await signInAdmin(email.trim(),password,setup)
     : await signInExamOfficerById(email.trim(),password);
