@@ -110,6 +110,7 @@ async function inCourseScope(user: any, courseText: string) {
   const value = String(courseText || "").trim().toLowerCase();
   const { data: assignments } = await db.from("cbt_exam_officer_assignments").select("course_id").eq("user_id", user.id);
   const assignedIds = [...new Set((assignments || []).map((x: any) => x.course_id))];
+  if(p.role==="exam_officer"&&!assignedIds.length)return false;
   let query = db.from("cbt_courses").select("id,name,code,department");
   if (assignedIds.length) query = query.in("id", assignedIds);
   else if (p.assigned_course_id) query = query.eq("id", p.assigned_course_id);
@@ -126,6 +127,7 @@ async function inCourseLevelScope(user: any, courseId: string, level: string) {
   const levels=Array.isArray(p.assigned_levels)?p.assigned_levels:["100L","200L","300L"];
   if(levels.length&&!levels.includes(level))return false;
   const {data:assignments}=await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id);
+  if(p.role==="exam_officer"&&!assignments?.length)return false;
   if(assignments?.length)return assignments.some((x:any)=>x.course_id===courseId&&x.level===level);
   if(p.assigned_course_id&&p.assigned_course_id!==courseId)return false;
   if(p.assigned_department){
@@ -147,6 +149,7 @@ async function inStudentScope(user: any, student: any) {
     studentCourse = byCode;
   }
   const { data: assignments } = await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id);
+  if(p.role==="exam_officer"&&!assignments?.length)return false;
   if (assignments?.length) return assignments.some((x: any) => x.course_id === studentCourse?.id && x.level === student.level);
   if (p.assigned_department && student.department !== p.assigned_department && studentCourse?.department !== p.assigned_department) return false;
   if (p.assigned_course_id) return p.assigned_course_id === studentCourse?.id;
@@ -841,6 +844,9 @@ Deno.serve(async (req: Request) => {
     const b = await body(req), email = String(b.email || "").trim().toLowerCase(), password = String(b.password || "");
     const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"];
     if (!email.includes("@") || password.length < 12 || !roles.includes(b.role)) return out({ error: "Enter a valid email, a password of at least 12 characters and an allowed administrator role." }, 400);
+    const officerLevels = Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : [];
+    const assignedPairs = Array.isArray(b.assignments) ? b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)&&officerLevels.includes(x.level)) : [];
+    if(b.role==="exam_officer"&&(!String(b.staffId||"").trim()||!String(b.phone||"").trim()||!officerLevels.length||!assignedPairs.length))return out({error:"Exam Officers require a unique Staff ID, phone number and at least one assigned course/level."},400);
     const { data: created, error: createError } = await db.auth.admin.createUser({ email, password, email_confirm: true });
     if (createError || !created.user) return out({ error: createError?.message || "Could not create administrator account." }, 400);
     const allowed = ["students","courses","assessments","results","admissions","admins","settings","cbt"];
@@ -849,11 +855,10 @@ Deno.serve(async (req: Request) => {
       user_id: created.user.id, role: b.role, display_name: String(b.displayName || "").slice(0,160),
       assigned_department: String(b.assignedDepartment || "").slice(0,160), assigned_course_id: uuid(b.assignedCourseId) ? b.assignedCourseId : null,
       staff_id: String(b.staffId || "").trim().slice(0,80) || null, phone: String(b.phone || "").trim().slice(0,40),
-      assigned_levels: Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : ["100L","200L","300L"],
+      assigned_levels: b.role==="exam_officer" ? officerLevels : (Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : ["100L","200L","300L"]),
       status: b.role === "exam_officer" ? "pending" : "active", permissions,
     }).select("*").single();
     if (error) { await db.auth.admin.deleteUser(created.user.id); return out({ error: error.code === "23505" ? "This Staff/Officer ID is already registered." : "Administrator profile could not be created. The temporary Auth account was rolled back." }, 400); }
-    const assignedPairs = Array.isArray(b.assignments) ? b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)) : [];
     if (b.role === "exam_officer" && assignedPairs.length) {
       const { error: assignmentError } = await db.from("cbt_exam_officer_assignments").insert(assignedPairs.map((x:any)=>({user_id:created.user.id,course_id:x.courseId,level:x.level})));
       if (assignmentError) { await db.from("cbt_admin_profiles").delete().eq("user_id",created.user.id); await db.auth.admin.deleteUser(created.user.id); return out({ error: "Exam Officer course/level assignments could not be saved." }, 400); }
@@ -876,8 +881,16 @@ Deno.serve(async (req: Request) => {
     if (b.phone !== undefined) patch.phone = String(b.phone || "").trim().slice(0,40);
     if (b.assignedLevels !== undefined) patch.assigned_levels = Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : [];
     if (b.permissions !== undefined) patch.permissions = b.permissions;
-    const { data: targetProfile } = await db.from("cbt_admin_profiles").select("role").eq("user_id",targetId).maybeSingle();
+    const { data: targetProfile } = await db.from("cbt_admin_profiles").select("role,staff_id,phone,assigned_levels").eq("user_id",targetId).maybeSingle();
     if (!targetProfile) return out({ error: "Administrator account was not found." }, 404);
+    const proposedRole=patch.role||targetProfile.role;
+    const proposedAssignments=Array.isArray(b.assignments)?b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)):null;
+    const {data:existingAssignments}=proposedAssignments===null?await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",targetId):{data:[]};
+    const officerStaffId=patch.staff_id!==undefined?patch.staff_id:targetProfile.staff_id;
+    const officerPhone=patch.phone!==undefined?patch.phone:targetProfile.phone;
+    const officerLevels=patch.assigned_levels!==undefined?patch.assigned_levels:targetProfile.assigned_levels;
+    const officerAssignments=proposedAssignments===null?existingAssignments:proposedAssignments;
+    if(proposedRole==="exam_officer"&&(!officerStaffId||!officerPhone||!Array.isArray(officerLevels)||!officerLevels.length||!officerAssignments?.length))return out({error:"An Exam Officer must have Staff ID, phone, assigned levels and at least one course/level assignment."},400);
     const { data, error } = await db.from("cbt_admin_profiles").update(patch).eq("user_id", targetId).select("*").single();
     if (error) return out({ error: error.code === "23505" ? "This Staff/Officer ID is already registered." : "Could not update administrator account." }, 400);
     if (b.assignments !== undefined) {
