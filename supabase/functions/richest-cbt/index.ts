@@ -90,7 +90,10 @@ Deno.serve(async (req: Request) => {
       if (createError || !created.user) return out({ error: createError?.message || "Could not create the authorised administrator account." }, 400);
       authUser = created.user;
     }
-    const { error: insertError } = await db.from("cbt_admin_profiles").insert({ user_id: authUser.id, role: "admin" });
+    const { error: insertError } = await db.from("cbt_admin_profiles").insert({
+      user_id: authUser.id, role: "super_admin", status: "active", display_name: "RICHEST Super Administrator",
+      permissions: { students: true, courses: true, assessments: true, results: true, admissions: true, admins: true, settings: true, cbt: true },
+    });
     if (insertError) return out({ error: "The administrator account was created but its secure profile could not be registered. Contact the system maintainer." }, 409);
     await db.from("cbt_audit_logs").insert({ actor_id: authUser.id, action: "initial_admin_setup", entity_type: "administrator" });
     return out({ ok: true, admin: true });
@@ -442,6 +445,9 @@ Deno.serve(async (req: Request) => {
   }
   if (req.method === "POST" && route === "data") {
     const b = await body(req), candidates = Array.isArray(b.candidates) ? b.candidates : [], exams = Array.isArray(b.exams) ? b.exams : [];
+    if (candidates.length && forbidden(user, "students")) return out({ error: "You do not have permission to update student records." }, 403);
+    if (exams.length && forbidden(user, "assessments")) return out({ error: "You do not have permission to update examinations." }, 403);
+    if (Array.isArray(b.gradeBands) && forbidden(user, "settings")) return out({ error: "Only an authorised administrator can change grade settings." }, 403);
     const cs = candidates.map((x: any) => ({
       reg_no: cleanReg(x.regNo), full_name: String(x.name || "").slice(0, 200),
       department: String(x.department || "").slice(0, 160), course_of_study: String(x.courseOfStudy || x.department || "").slice(0, 160),
@@ -465,6 +471,7 @@ Deno.serve(async (req: Request) => {
     return out({ ok: true, savedCandidates: cs.length, savedExams: es.length });
   }
   if (req.method === "POST" && route === "admin/results") {
+    if (forbidden(user, "results")) return out({ error: "You do not have permission to record results." }, 403);
     const b = await body(req), reg = cleanReg(b.regNo), examId = b.examId;
     const score = Number(b.score), total = Number(b.total), resultId = uuid(b.id) ? b.id : crypto.randomUUID();
     if (!reg || !uuid(examId) || !Number.isFinite(score) || !Number.isFinite(total) || total <= 0 || score < 0 || score > total) return out({ error: "Invalid result record." }, 400);
@@ -492,10 +499,12 @@ Deno.serve(async (req: Request) => {
     return out({ id: resultId, regNo: reg, examId, score, total, date: submittedAt.slice(0, 10) });
   }
   if (req.method === "GET" && route === "admin/settings/grades") {
+    if (forbidden(user, "settings")) return out({ error: "You do not have permission to view grade settings." }, 403);
     const { data } = await db.from("cbt_settings").select("value").eq("key", "grade_bands").maybeSingle();
     return out({ gradeBands: data?.value || [] });
   }
   if (req.method === "PUT" && route === "admin/settings/grades") {
+    if (forbidden(user, "settings")) return out({ error: "Only an authorised administrator can change grade settings." }, 403);
     const b = await body(req), bands = Array.isArray(b.gradeBands) ? b.gradeBands : [];
     if (bands.some((x: any) => !["A","B","C","D","E","F"].includes(x.grade) || !Number.isFinite(Number(x.minimum)) || Number(x.minimum) < 0 || Number(x.minimum) > 100) || new Set(bands.map((x: any) => Number(x.minimum))).size !== bands.length) return out({ error: "Invalid grade scale." }, 400);
     const { error } = await db.from("cbt_settings").upsert({ key: "grade_bands", value: bands, updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "key" });
@@ -504,6 +513,7 @@ Deno.serve(async (req: Request) => {
   }
   const candidateDelete = route.match(/^admin\/candidates\/(.+)$/);
   if (req.method === "DELETE" && candidateDelete) {
+    if (forbidden(user, "students")) return out({ error: "You do not have permission to deactivate student records." }, 403);
     const reg = cleanReg(decodeURIComponent(candidateDelete[1]));
     const { error } = await db.from("cbt_candidates").update({ is_active: false, updated_at: new Date().toISOString() }).eq("reg_no", reg);
     if (error) return out({ error: "Could not deactivate candidate." }, 400);
@@ -511,17 +521,20 @@ Deno.serve(async (req: Request) => {
   }
   const examDelete = route.match(/^admin\/exams\/([0-9a-f-]+)$/i);
   if (req.method === "DELETE" && examDelete && uuid(examDelete[1])) {
+    if (forbidden(user, "assessments")) return out({ error: "You do not have permission to close examinations." }, 403);
     const { error } = await db.from("cbt_exams").update({ status: "Closed", updated_at: new Date().toISOString() }).eq("id", examDelete[1]);
     if (error) return out({ error: "Could not close examination." }, 400);
     return out({ ok: true });
   }
   if (req.method === "GET" && route === "admin/monitor") {
+    if (forbidden(user, "cbt")) return out({ error: "You do not have permission to monitor CBT sessions." }, 403);
     const { data, error } = await db.from("cbt_attempts").select("*").in("status", ["active", "paused", "suspended"]).order("started_at", { ascending: false });
     if (error) return out({ error: "Could not load live examination monitor." }, 500);
     return out({ students: (data || []).map((a: any) => ({ attemptId: a.id, regNo: a.reg_no, examId: a.exam_id, status: a.status, startedAt: a.started_at, endsAt: a.ends_at, answersSaved: (a.answers || []).filter((x: any) => x !== null).length })), alerts: (data || []).flatMap((a: any) => (a.activity || []).map((v: any, i: number) => ({ v, i })).filter((x: any) => x.v.type !== "heartbeat" && !String(x.v.type).startsWith("supervisor_")).map((x: any) => ({ id: a.id + ":" + x.i, attemptId: a.id, regNo: a.reg_no, type: x.v.type, at: x.v.at }))) });
   }
   const control = route.match(/^admin\/attempts\/([0-9a-f-]+)\/control$/i);
   if (req.method === "POST" && control && uuid(control[1])) {
+    if (forbidden(user, "cbt")) return out({ error: "You do not have permission to control CBT sessions." }, 403);
     const b = await body(req), action = b.action;
     if (!["pause", "resume", "suspend"].includes(action)) return out({ error: "Invalid examination control action." }, 400);
     const { data: current } = await db.from("cbt_attempts").select("status,ends_at,activity").eq("id", control[1]).maybeSingle();
@@ -542,6 +555,7 @@ Deno.serve(async (req: Request) => {
     return out({ ok: true, status, endsAt });
   }
   if (req.method === "POST" && route.startsWith("admin/alerts/") && route.endsWith("/dismiss")) {
+    if (forbidden(user, "cbt")) return out({ error: "You do not have permission to dismiss CBT alerts." }, 403);
     const id = route.split("/")[2], attemptId = id.split(":")[0];
     if (!uuid(attemptId)) return out({ error: "Invalid malpractice alert." }, 400);
     const { data: a } = await db.from("cbt_attempts").select("activity").eq("id", attemptId).maybeSingle();
