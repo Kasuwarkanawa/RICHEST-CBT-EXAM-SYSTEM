@@ -198,3 +198,13 @@
 .academic-overview-status i{width:7px;height:7px;border-radius:50%;background:#29965a;box-shadow:0 0 0 3px #e8f4eb}
 .academic-overview-status small{margin-left:auto;font-size:9px;color:#87958c}
 @media(max-width:760px){.academic-overview-metrics>div{flex-basis:50%;padding:8px 10px}.academic-overview-metrics>div:nth-child(2n){border-right:0}.academic-overview-status small{width:100%;margin-left:0}}
+
+
+.academic-certificate-heading{text-align:center;margin:38px 0 14px}
+.academic-certificate-heading h3{font-size:25px;letter-spacing:2px;color:#173f2a;margin:0 0 12px}
+.academic-certificate-heading p{font-size:16px}
+.academic-certificate-name{text-align:center;font-family:Georgia,serif;font-size:32px;font-weight:700;color:#153d29;border-bottom:1px solid #b99a50;padding:12px 8px;margin:12px auto 18px;max-width:82%}
+.academic-certificate-body{text-align:center;line-height:1.9;max-width:760px;margin:18px auto;font-size:15px}
+.academic-certificate-award{text-align:center;color:#173f2a;font-family:Georgia,serif;font-size:24px;margin:20px 0}
+.academic-certificate-heading~.academic-document-details{max-width:700px;margin:20px auto}
+@media print{.academic-certificate-heading h3{font-size:24px}.academic-certificate-name{font-size:30px}.academic-certificate-body{font-size:14px}}
