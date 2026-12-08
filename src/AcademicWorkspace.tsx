@@ -60,6 +60,8 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [editingAdmin,setEditingAdmin]=useState<AdminAccount|null>(null);
  const [adminEditRole,setAdminEditRole]=useState('admin');
  const [adminEditPermissions,setAdminEditPermissions]=useState<string[]>([]);
+ const [adminEditLevels,setAdminEditLevels]=useState<string[]>(['100L','200L','300L']);
+ const [adminEditCourseIds,setAdminEditCourseIds]=useState<string[]>([]);
  const [officerPhotoFile,setOfficerPhotoFile]=useState<File|null>(null);
  const [officerPhotoPreview,setOfficerPhotoPreview]=useState('');
  const [officerCourseIds,setOfficerCourseIds]=useState<string[]>([]);
@@ -210,11 +212,11 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  };
  const saveAdminEdit=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();if(!editingAdmin)return;const f=new FormData(e.currentTarget);
-  const payload={role:adminEditRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,status:String(f.get('status')||'active'),permissions:Object.fromEntries(PERMISSIONS.map(p=>[p,adminEditPermissions.includes(p)]))};
+  const payload={role:adminEditRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,staffId:String(f.get('staffId')||''),phone:String(f.get('phone')||''),assignedLevels:adminEditLevels,assignments:adminEditCourseIds.flatMap(courseId=>adminEditLevels.map(level=>({courseId,level}))),status:String(f.get('status')||'active'),permissions:Object.fromEntries(PERMISSIONS.map(p=>[p,adminEditPermissions.includes(p)]))};
   setBusy(true);try{await request('/admins/'+editingAdmin.user_id,payload,'PUT');await loadData();setEditingAdmin(null);announce('Administrator access and permissions updated.');}catch(e){announce(e instanceof Error?e.message:'Administrator could not be updated.');}finally{setBusy(false);}
  };
  const beginAdminEdit=(a:AdminAccount)=>{
-  setEditingAdmin(a);setAdminEditRole(a.role);setAdminEditPermissions(PERMISSIONS.filter(p=>a.permissions?.[p]));
+  setEditingAdmin(a);setAdminEditRole(a.role);setAdminEditPermissions(PERMISSIONS.filter(p=>a.permissions?.[p]));setAdminEditLevels(a.assigned_levels||['100L','200L','300L']);setAdminEditCourseIds([...new Set((a.assignments||[]).map(x=>x.course_id))]);
  };
  const toggleAdmin=async(a:AdminAccount)=>{
   const next=a.status==='active'?'suspended':'active';
@@ -253,7 +255,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   {loading?<div className="academic-loading"><RefreshCw className="spin" size={24}/> Loading secure academic records…</div>:<>
    {section==='overview'&&<div className="academic-content">
     <div className="academic-welcome"><div><span>ACADEMIC SESSION MANAGEMENT</span><h2>Institutional Academic Control Centre</h2><p>Manage student records, paper assessments, Windows CBT examinations, official results and admission documents from the tabs above.</p></div><div className="academic-welcome-mark"><GraduationCap size={48}/></div></div>
-    <div className="academic-overview-metrics"><div><span>Registered Students</span><b>{students.length}</b></div><div><span>Courses</span><b>{courses.length}</b></div><div><span>Assessments</span><b>{assessments.length}</b></div><div><span>Published Results</span><b>{results.filter(r=>r.status==='Published').length}</b></div><div><span>Admission Letters</span><b>{data.admissionLetters.length}</b></div><div><span>Active Admins</span><b>{data.adminCount||1}</b></div></div>
+    <div className="academic-overview-metrics"><div><span>Total Students (100L–300L)</span><b>{students.length}</b></div><div><span>Health Science Courses</span><b>{courses.length}</b></div><div><span>Registered Exam Officers</span><b>{data.adminAccounts.filter(a=>a.role==='exam_officer').length}</b></div><div><span>Active Classwork / Tests / Exams</span><b>{assessments.filter(a=>a.status==='Active').length}</b></div><div><span>Computed / Published Results</span><b>{results.length} / {results.filter(r=>r.status==='Published').length}</b></div><div><span>Issued Admission Letters</span><b>{data.admissionLetters.length}</b></div></div>
     <div className="academic-overview-summary"><h2>Academic Overview</h2><p>Student distribution across the three approved levels</p><div className="academic-level-summary">{LEVELS.map(level=><div key={level}><span>{level}</span><b>{students.filter(s=>s.level===level).length}</b><small>registered students</small></div>)}</div><div className="academic-overview-status"><span><i/> Supabase database connected</span><span><i/> Realtime refresh enabled</span><span><i/> Role-based access active</span><small>Signed in as {data.profile?.email||'RICHEST administrator'}</small></div></div>
    </div>}
    {section==='students'&&<div className="academic-content">
@@ -411,10 +413,12 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      </form></div>
      {editingAdmin&&<div className="academic-form-panel"><div className="academic-form-title"><h3>Edit administrator access — {editingAdmin.email}</h3><button onClick={()=>setEditingAdmin(null)} type="button"><X size={17}/></button></div><form className="academic-form-grid" onSubmit={saveAdminEdit}>
       <Field label="Administrator Name"><input name="displayName" defaultValue={editingAdmin.display_name}/></Field>
+      {editingAdmin.role==='exam_officer'&&<><Field label="Staff / Officer ID"><input name="staffId" defaultValue={editingAdmin.staff_id||''}/></Field><Field label="Phone Number"><input name="phone" defaultValue={editingAdmin.phone||''}/></Field></>}
       <Field label="Role"><select value={adminEditRole} onChange={e=>{setAdminEditRole(e.target.value);setAdminEditPermissions(ROLE_DEFAULTS[e.target.value]||[]);}}><option value="admin">Admin</option><option value="exam_officer">Exam Officer</option><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer / Department Admin</option></select></Field>
       <Field label="Assigned Department"><input name="assignedDepartment" defaultValue={editingAdmin.assigned_department}/></Field>
       <Field label="Assigned Course"><select name="assignedCourseId" defaultValue={editingAdmin.assigned_course_id||''}><option value="">All / no specific course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       <Field label="Account Status"><select name="status" defaultValue={editingAdmin.status}><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
+      {editingAdmin.role==='exam_officer'&&<><div className="officer-assignment-box"><b>Assigned courses</b><div className="officer-choice-grid">{courses.map(c=><label key={c.id}><input type="checkbox" checked={adminEditCourseIds.includes(c.id)} onChange={e=>setAdminEditCourseIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/><span>{c.name}</span></label>)}</div></div><div className="officer-assignment-box"><b>Assigned levels</b><div className="officer-level-choice">{LEVELS.map(level=><label key={level}><input type="checkbox" checked={adminEditLevels.includes(level)} onChange={e=>setAdminEditLevels(old=>e.target.checked?[...old,level]:old.filter(x=>x!==level))}/>{level}</label>)}</div></div></>}
       <div className="academic-permissions"><b>Permissions</b><div>{PERMISSIONS.map(p=><label key={p}><input type="checkbox" checked={adminEditPermissions.includes(p)} onChange={e=>setAdminEditPermissions(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p.replace(/_/g,' ')}</label>)}</div></div>
       <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Access</button><button type="button" className="academic-secondary-button" onClick={()=>setEditingAdmin(null)}>Cancel</button>
      </form></div>}
