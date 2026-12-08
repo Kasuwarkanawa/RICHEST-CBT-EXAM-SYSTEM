@@ -265,7 +265,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
     <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}>
      <div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.cbt_package_status==='approved'||a.cbt_package_status==='generated'?'good':a.cbt_package_status==='pending_approval'?'scheduled':'muted-status')}>{a.cbt_package_status||'not requested'}</span></div>
      <h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level} • {a.academic_session}</p>
-     <div className="academic-assessment-meta"><span>{(a.cbt_questions||[]).length} questions</span><span>{students.filter(s=>s.isActive&&s.courseOfStudy===courseFor(a.course_id)?.name&&s.level===a.level&&s.session===a.academic_session&&s.academicYear===a.academic_session).length} active students</span></div>
+     <div className="academic-assessment-meta"><span>{(a.cbt_questions||[]).length} questions</span><span>{students.filter(s=>s.isActive&&s.courseOfStudy===courseFor(a.course_id)?.name&&s.level===a.level&&s.session===a.academic_session).length} active students</span></div>
      <footer>{a.cbt_package_status==='pending_approval'&&data.profile?.role==='super_admin'&&<button disabled={busy} onClick={()=>void approvePackage(a)}>Approve Package</button>}{(a.cbt_package_status==='approved'||a.cbt_package_status==='generated')&&<button disabled={busy} onClick={()=>void generatePackage(a)}>Generate Windows Package</button>}</footer>
     </article>)}</div>
     {!assessments.length&&<div className="academic-empty-card">No saved assessments are available for package approval.</div>}
