@@ -74,3 +74,15 @@ export async function studentRequest(path: string, body?: unknown, accessToken?:
   if (!response.ok) { const error = new Error(data.error || 'Student CBT cloud request failed.'); (error as any).status = response.status; throw error; }
   return data;
 }
+
+export async function uploadOfficerAvatar(userId: string, file: File, token: string) {
+  const response = await fetch(CBT_API + '/admin/academic/admins/' + encodeURIComponent(userId) + '/avatar', {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': file.type },
+    body: file,
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Officer photo upload failed.');
+  return data as { photoPath: string; photoUrl: string | null };
+}
