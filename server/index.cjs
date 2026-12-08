@@ -158,6 +158,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/desktop/import') {
       if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Offline data import is available only inside the RICHEST Windows application.' });
+      if (!auth(req)) return json(res, 401, { error: 'Administrator sign-in required before importing offline CBT data.' });
       const body = await readBody(req);
       if (body.format !== 'RICHEST_CBT_OFFLINE_DATA' || body.version !== 1 || !Array.isArray(body.candidates) || !Array.isArray(body.exams)) return json(res, 400, { error: 'Invalid RICHEST offline data package.' });
       const incomingCandidates = body.candidates.filter(c => c && typeof c.regNo === 'string' && c.regNo.trim() && typeof c.name === 'string' && c.name.trim()).map(c => ({ ...c, regNo: c.regNo.trim().toUpperCase(), department: String(c.department || c.courseOfStudy || ''), courseOfStudy: String(c.courseOfStudy || c.department || ''), level: String(c.level || ''), session: String(c.session || ''), academicYear: String(c.academicYear || ''), photo: String(c.photo || '') }));
