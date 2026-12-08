@@ -427,9 +427,9 @@ Deno.serve(async (req: Request) => {
     if (!course) return out({ error: "Course details could not be loaded." }, 400);
     if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
     if (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== course.department) return out({ error: "This account is restricted to its assigned department." }, 403);
-    const { data: enrolled, error: studentError } = await db.from("cbt_candidates").select("*").eq("course_of_study",course.name).eq("level",assessment.level).eq("session",assessment.academic_session).eq("academic_year",assessment.academic_session).eq("is_active",true).order("reg_no");
+    const { data: enrolled, error: studentError } = await db.from("cbt_candidates").select("reg_no,full_name,department,course_of_study,level,session,academic_year").eq("course_of_study",course.name).eq("level",assessment.level).eq("session",assessment.academic_session).eq("academic_year",assessment.academic_session).eq("is_active",true).order("reg_no").limit(2000);
     if (studentError) return out({ error: "Could not load the enrolled students for this assessment." }, 500);
-    const candidates = (enrolled || []).map((s: any) => publicCandidate(s));
+    const candidates = (enrolled || []).map((s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year }));
     if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
     const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
     const runtimeTargets = { legacyElectron22: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)), modernElectron: versions.some((v: string) => ["Windows 10","Windows 11"].includes(v)) };
