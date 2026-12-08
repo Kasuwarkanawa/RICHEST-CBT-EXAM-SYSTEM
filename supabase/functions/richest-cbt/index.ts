@@ -405,8 +405,9 @@ Deno.serve(async (req: Request) => {
     if (forbidden(user, "cbt")) return out({ error: "You do not have permission to download CBT packages." }, 403);
     const { data: saved } = await db.from("cbt_packages").select("id,assessment_id,package_payload").eq("id",packageDownloadRoute[1]).maybeSingle();
     if (!saved) return out({ error: "CBT package was not found." }, 404);
-    const { data: assessment } = await db.from("cbt_assessments").select("course_id").eq("id",saved.assessment_id).maybeSingle();
-    if (!assessment || (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id)) return out({ error: "This package is outside your assigned course." }, 403);
+    const { data: assessment } = await db.from("cbt_assessments").select("course_id,cbt_courses(department)").eq("id",saved.assessment_id).maybeSingle();
+    const packageCourse = Array.isArray(assessment?.cbt_courses) ? assessment.cbt_courses[0] : assessment?.cbt_courses;
+    if (!assessment || (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id) || (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== packageCourse?.department)) return out({ error: "This package is outside your assigned course or department." }, 403);
     return out({ payload: saved.package_payload });
   }
 
@@ -431,7 +432,8 @@ Deno.serve(async (req: Request) => {
     const candidates = (enrolled || []).map((s: any) => publicCandidate(s));
     if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
     const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
-    const compatibility = versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)) ? "legacy-electron-22-required" : "modern-electron";
+    const runtimeTargets = { legacyElectron22: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)), modernElectron: versions.some((v: string) => ["Windows 10","Windows 11"].includes(v)) };
+    const compatibility = runtimeTargets.legacyElectron22 && runtimeTargets.modernElectron ? "legacy-and-modern-installers-required" : runtimeTargets.legacyElectron22 ? "legacy-electron-22-required" : "modern-electron";
     if (b.mode === "online" || b.mode === "both") {
       const { error: cloudExamError } = await db.from("cbt_exams").upsert({
         id: assessment.id, title: assessment.title, course: course.name, kind: exam.kind,
@@ -441,8 +443,8 @@ Deno.serve(async (req: Request) => {
       if (cloudExamError) return out({ error: "Could not publish this approved assessment to the secure online CBT service." }, 400);
     }
     const payload = b.mode === "online"
-      ? { format: "RICHEST_CBT_ONLINE_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, examId: exam.id, assignedStudentCount: candidates.length, delivery: "secure-cloud" }
-      : { format: "RICHEST_CBT_EXAM_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, exam, candidates };
+      ? { format: "RICHEST_CBT_ONLINE_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, examId: exam.id, assignedStudentCount: candidates.length, delivery: "secure-cloud" }
+      : { format: "RICHEST_CBT_EXAM_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, exam, candidates };
     const { data: saved, error: saveError } = await db.from("cbt_packages").insert({ assessment_id: assessment.id, windows_versions: versions, mode: b.mode, package_payload: payload, created_by: user.id, approved_by: assessment.cbt_approved_by }).select("id,assessment_id,windows_versions,mode,status,created_at").single();
     if (saveError) return out({ error: "Could not save the generated CBT package." }, 400);
     await db.from("cbt_assessments").update({ cbt_package_status: "generated", updated_at: new Date().toISOString() }).eq("id",assessment.id);
