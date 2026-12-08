@@ -28,9 +28,23 @@ async function identify(req: Request) {
 async function admin(req: Request) {
   const user = await identify(req);
   if (!user) return null;
-  const { data } = await db.from("cbt_admin_profiles").select("user_id").eq("user_id", user.id).maybeSingle();
-  return data ? user : null;
+  const { data } = await db.from("cbt_admin_profiles").select("*").eq("user_id", user.id).eq("status", "active").maybeSingle();
+  return data ? { ...user, cbtProfile: data } : null;
 }
+const ROLE_PERMISSIONS: Record<string, string[]> = {
+  admin: ["students", "courses", "assessments", "results", "admissions", "cbt"],
+  exam_officer: ["students", "assessments", "results", "cbt"],
+  cbt_coordinator: ["students", "assessments", "results", "cbt"],
+  admissions_officer: ["students", "admissions"],
+  lecturer: ["students", "assessments", "results"],
+};
+const can = (user: any, permission: string) => {
+  if (user?.cbtProfile?.role === "super_admin") return true;
+  const permissions = user?.cbtProfile?.permissions || {};
+  if (typeof permissions[permission] === "boolean") return permissions[permission];
+  return (ROLE_PERMISSIONS[user?.cbtProfile?.role] || []).includes(permission);
+};
+const forbidden = (user: any, permission: string) => !can(user, permission);
 async function hashAccessToken(value: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -183,6 +197,233 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if (req.method === "GET" && route === "admin/academic/bootstrap") {
+    const profile = user.cbtProfile;
+    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, letterRes] = await Promise.all([
+      db.from("cbt_courses").select("*").order("name"),
+      db.from("cbt_candidates").select("*").order("created_at", { ascending: false }).limit(2000),
+      db.from("cbt_assessments").select("*").order("created_at", { ascending: false }).limit(2000),
+      db.from("cbt_assessment_scores").select("*").limit(5000),
+      db.from("cbt_academic_results").select("*").order("updated_at", { ascending: false }).limit(5000),
+      db.from("cbt_admission_letters").select("*").order("created_at", { ascending: false }).limit(2000),
+    ]);
+    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || letterRes.error) {
+      return out({ error: "Could not load academic workspace records." }, 500);
+    }
+    const course = (courseRes.data || []).find((x: any) => x.id === profile.assigned_course_id);
+    const students = (studentRes.data || []).filter((x: any) =>
+      (!profile.assigned_course_id || x.course_of_study === course?.name) &&
+      (!profile.assigned_department || x.department === profile.assigned_department)
+    );
+    const scopedIds = new Set(students.map((x: any) => x.id));
+    const assessments = (assessmentRes.data || []).filter((x: any) =>
+      (!profile.assigned_course_id || x.course_id === profile.assigned_course_id) &&
+      (!profile.assigned_department || (course && course.department === profile.assigned_department))
+    );
+    const assessmentIds = new Set(assessments.map((x: any) => x.id));
+    const scores = (scoreRes.data || []).filter((x: any) => scopedIds.has(x.student_id) && assessmentIds.has(x.assessment_id));
+    const academicResults = (resultRes.data || []).filter((x: any) => scopedIds.has(x.student_id));
+    const admissionLetters = (letterRes.data || []).filter((x: any) => scopedIds.has(x.student_id));
+    let adminAccounts: any[] = [];
+    if (profile.role === "super_admin") {
+      const { data: profiles, error: profilesError } = await db.from("cbt_admin_profiles").select("*").order("created_at", { ascending: false });
+      if (profilesError) return out({ error: "Could not load administrator accounts." }, 500);
+      adminAccounts = await Promise.all((profiles || []).map(async (p: any) => {
+        const { data } = await db.auth.admin.getUserById(p.user_id);
+        return { ...p, email: data?.user?.email || "" };
+      }));
+    }
+    return out({
+      profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
+      courses: courseRes.data || [], students: students.map(publicCandidate),
+      studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })),
+      assessments, scores, academicResults, admissionLetters, adminAccounts,
+      permissions: Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt"].map((k) => [k, can(user,k)])),
+    });
+  }
+
+  if (req.method === "POST" && route === "admin/academic/courses") {
+    if (forbidden(user, "courses")) return out({ error: "You do not have permission to manage courses." }, 403);
+    const b = await body(req), code = String(b.code || "").trim().toUpperCase().slice(0, 16), name = String(b.name || "").trim().slice(0, 160);
+    if (!code || !name) return out({ error: "Course code and course name are required." }, 400);
+    const { data, error } = await db.from("cbt_courses").insert({ code, name, department: String(b.department || "Health Science and Technology").slice(0,160), description: String(b.description || "").slice(0,1000), levels: Array.isArray(b.levels) ? b.levels.filter((x: string) => ["100L","200L","300L"].includes(x)) : ["100L","200L","300L"] }).select("*").single();
+    if (error) return out({ error: error.code === "23505" ? "That course code or name already exists." : "Could not create course." }, 400);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_course_created", entity_type: "course", entity_id: data.id });
+    return out({ course: data });
+  }
+  const courseRoute = route.match(/^admin\/academic\/courses\/([0-9a-f-]+)$/i);
+  if (req.method === "PUT" && courseRoute && uuid(courseRoute[1])) {
+    if (forbidden(user, "courses")) return out({ error: "You do not have permission to manage courses." }, 403);
+    const b = await body(req), patch: any = { updated_at: new Date().toISOString() };
+    if (b.code !== undefined) patch.code = String(b.code).trim().toUpperCase().slice(0,16);
+    if (b.name !== undefined) patch.name = String(b.name).trim().slice(0,160);
+    if (b.department !== undefined) patch.department = String(b.department).slice(0,160);
+    if (b.description !== undefined) patch.description = String(b.description).slice(0,1000);
+    if (b.isActive !== undefined) patch.is_active = Boolean(b.isActive);
+    const { data, error } = await db.from("cbt_courses").update(patch).eq("id", courseRoute[1]).select("*").single();
+    if (error) return out({ error: "Could not update course." }, 400);
+    return out({ course: data });
+  }
+
+  if (req.method === "POST" && route === "admin/academic/students") {
+    if (forbidden(user, "students")) return out({ error: "You do not have permission to manage student records." }, 403);
+    const b = await body(req), reg = cleanReg(b.regNo), name = String(b.name || "").trim().slice(0,200), level = String(b.level || "");
+    if (!reg || !name || !["100L","200L","300L"].includes(level) || !String(b.courseOfStudy || "").trim() || !String(b.session || "").trim()) return out({ error: "Registration number, name, course, level and session are required." }, 400);
+    const { data: course } = await db.from("cbt_courses").select("id,name,department").eq("id", b.courseId || "").maybeSingle();
+    const courseName = course?.name || String(b.courseOfStudy).trim().slice(0,160);
+    if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== course?.id) return out({ error: "This account is restricted to its assigned course." }, 403);
+    const row = { reg_no: reg, full_name: name, department: course?.department || String(b.department || courseName).slice(0,160), course_of_study: courseName, level, session: String(b.session).slice(0,80), academic_year: String(b.academicYear || b.session).slice(0,80), photo_url: String(b.photo || "").slice(0,2000), is_active: b.isActive !== false, updated_at: new Date().toISOString() };
+    const { data, error } = await db.from("cbt_candidates").upsert(row, { onConflict: "reg_no" }).select("*").single();
+    if (error) return out({ error: "Could not save student record. Check that the registration number is unique." }, 400);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_student_saved", entity_type: "student", entity_id: data.id, metadata: { regNo: reg } });
+    return out({ student: publicCandidate(data), studentId: data.id });
+  }
+  const studentRoute = route.match(/^admin\/academic\/students\/([^/]+)$/);
+  if (studentRoute && req.method === "DELETE") {
+    if (forbidden(user, "students")) return out({ error: "You do not have permission to deactivate students." }, 403);
+    const reg = cleanReg(decodeURIComponent(studentRoute[1]));
+    const { error } = await db.from("cbt_candidates").update({ is_active: false, updated_at: new Date().toISOString() }).eq("reg_no", reg);
+    if (error) return out({ error: "Could not deactivate student record." }, 400);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_student_deactivated", entity_type: "student", entity_id: reg });
+    return out({ ok: true });
+  }
+
+  if (req.method === "POST" && route === "admin/academic/assessments") {
+    if (forbidden(user, "assessments")) return out({ error: "You do not have permission to manage assessments." }, 403);
+    const b = await body(req);
+    if (!String(b.title || "").trim() || !uuid(b.courseId) || !["Classwork","Test (CA)","Semester Exam"].includes(b.assessmentType) || !["100L","200L","300L"].includes(b.level) || !String(b.academicSession || "").trim() || !(Number(b.maxMarks) > 0)) return out({ error: "Enter a title, course, level, session, assessment type and valid maximum marks." }, 400);
+    if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== b.courseId) return out({ error: "This account is restricted to its assigned course." }, 403);
+    const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), created_by: user.id, updated_at: new Date().toISOString() };
+    const { data, error } = await db.from("cbt_assessments").insert(row).select("*").single();
+    if (error) return out({ error: "Could not create assessment." }, 400);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_assessment_created", entity_type: "assessment", entity_id: data.id });
+    return out({ assessment: data });
+  }
+  const assessmentRoute = route.match(/^admin\/academic\/assessments\/([0-9a-f-]+)$/i);
+  if (assessmentRoute && req.method === "PUT" && uuid(assessmentRoute[1])) {
+    if (forbidden(user, "assessments")) return out({ error: "You do not have permission to edit assessments." }, 403);
+    const b = await body(req), patch: any = { updated_at: new Date().toISOString() };
+    if (b.title !== undefined) patch.title = String(b.title).trim().slice(0,200);
+    if (b.status !== undefined && ["Active","Scheduled","Closed"].includes(b.status)) patch.status = b.status;
+    if (b.durationMinutes !== undefined) patch.duration_minutes = b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null;
+    if (b.maxMarks !== undefined) patch.max_marks = Number(b.maxMarks);
+    const { data, error } = await db.from("cbt_assessments").update(patch).eq("id", assessmentRoute[1]).select("*").single();
+    if (error) return out({ error: "Could not update assessment." }, 400);
+    return out({ assessment: data });
+  }
+
+  if (req.method === "POST" && route === "admin/academic/scores") {
+    if (forbidden(user, "results")) return out({ error: "You do not have permission to enter scores." }, 403);
+    const b = await body(req), score = Number(b.score);
+    if (!uuid(b.assessmentId) || !uuid(b.studentId) || !Number.isFinite(score) || score < 0) return out({ error: "Select an assessment and student, then enter a valid score." }, 400);
+    const [{ data: assessment }, { data: student }] = await Promise.all([
+      db.from("cbt_assessments").select("*").eq("id", b.assessmentId).maybeSingle(),
+      db.from("cbt_candidates").select("*").eq("id", b.studentId).maybeSingle(),
+    ]);
+    if (!assessment || !student) return out({ error: "Assessment or student record was not found." }, 404);
+    if (score > Number(assessment.max_marks)) return out({ error: "Score cannot exceed the assessment maximum marks." }, 400);
+    if (assessment.level !== student.level || assessment.academic_session !== student.session || assessment.course_id !== user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id) return out({ error: "The student does not match this assessment's course, level and session scope." }, 400);
+    const { error: scoreError } = await db.from("cbt_assessment_scores").upsert({ assessment_id: assessment.id, student_id: student.id, score, remarks: String(b.remarks || "").slice(0,500), entered_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "assessment_id,student_id" });
+    if (scoreError) return out({ error: "Could not save assessment score." }, 400);
+    const { data: course } = await db.from("cbt_courses").select("name").eq("id", assessment.course_id).single();
+    const [{ data: assessments }, { data: scores }] = await Promise.all([
+      db.from("cbt_assessments").select("id,assessment_type,max_marks").eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester),
+      db.from("cbt_assessment_scores").select("assessment_id,score").eq("student_id", student.id),
+    ]);
+    const relevant = (assessments || []).filter((x: any) => ["Classwork","Test (CA)","Semester Exam"].includes(x.assessment_type));
+    const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
+    const group = (kind: string, fallback: number) => {
+      const rows = relevant.filter((x: any) => x.assessment_type === kind);
+      return { score: rows.reduce((n: number,x: any) => n + (scoreMap.get(x.id) || 0),0), max: rows.reduce((n: number,x: any) => n + Number(x.max_marks),0) || fallback };
+    };
+    const cw = group("Classwork",10), ca = group("Test (CA)",20), ex = group("Semester Exam",70);
+    const { data: result, error: resultError } = await db.from("cbt_academic_results").upsert({
+      student_id: student.id, course_id: assessment.course_id, level: assessment.level, academic_session: assessment.academic_session, semester: assessment.semester,
+      classwork_score: cw.score, classwork_max: cw.max, ca_score: ca.score, ca_max: ca.max, exam_score: ex.score, exam_max: ex.max,
+      status: "Draft", updated_by: user.id,
+    }, { onConflict: "student_id,course_id,level,academic_session,semester" }).select("*").single();
+    if (resultError) return out({ error: "Score saved, but the aggregate result could not be recalculated." }, 500);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_score_saved", entity_type: "result", entity_id: result.id, metadata: { regNo: student.reg_no, assessmentId: assessment.id } });
+    return out({ scoreSaved: true, result });
+  }
+
+  if (req.method === "POST" && route === "admin/academic/results/publish") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can publish official academic results." }, 403);
+    const b = await body(req), ids = Array.isArray(b.resultIds) ? b.resultIds.filter(uuid) : [];
+    if (!ids.length) return out({ error: "Select at least one result to publish." }, 400);
+    const { data, error } = await db.from("cbt_academic_results").update({ status: "Published", published_at: new Date().toISOString(), updated_by: user.id, updated_at: new Date().toISOString() }).in("id", ids).select("id");
+    if (error) return out({ error: "Could not publish selected results." }, 400);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_results_published", entity_type: "results_batch", metadata: { resultIds: ids } });
+    return out({ published: data?.length || 0 });
+  }
+
+  if (req.method === "POST" && route === "admin/academic/admissions") {
+    if (forbidden(user, "admissions")) return out({ error: "You do not have permission to issue admission letters." }, 403);
+    const b = await body(req), reg = cleanReg(b.regNo);
+    if (!reg || !uuid(b.courseId) || !["100L","200L","300L"].includes(b.entryLevel) || !String(b.academicSession || "").trim()) return out({ error: "Select a student, course, entry level and academic session." }, 400);
+    const [{ data: student }, { data: course }] = await Promise.all([
+      db.from("cbt_candidates").select("id,reg_no,full_name").eq("reg_no", reg).maybeSingle(),
+      db.from("cbt_courses").select("id,name").eq("id", b.courseId).maybeSingle(),
+    ]);
+    if (!student || !course) return out({ error: "Student or course was not found." }, 404);
+    const reference = "RICHEST/ADM/" + new Date().getFullYear() + "/" + crypto.randomUUID().slice(0,8).toUpperCase();
+    const { data, error } = await db.from("cbt_admission_letters").insert({
+      reference_no: reference, student_id: student.id, course_id: course.id, entry_level: b.entryLevel,
+      academic_session: String(b.academicSession).slice(0,80), letter_date: b.letterDate || new Date().toISOString().slice(0,10),
+      signatory_name: String(b.signatoryName || "The Registrar").slice(0,160), signatory_title: String(b.signatoryTitle || "Registrar").slice(0,100),
+      status: "Issued", template_data: b.templateData || {}, created_by: user.id,
+    }).select("*").single();
+    if (error) return out({ error: "Could not issue admission letter." }, 400);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "admission_letter_issued", entity_type: "admission_letter", entity_id: data.id, metadata: { referenceNo: reference, regNo: reg } });
+    return out({ letter: data, student, course });
+  }
+
+  if (req.method === "GET" && route === "admin/academic/admins") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can manage administrator accounts." }, 403);
+    const { data, error } = await db.from("cbt_admin_profiles").select("*").order("created_at", { ascending: false });
+    if (error) return out({ error: "Could not load administrator accounts." }, 500);
+    const rows = await Promise.all((data || []).map(async (p: any) => {
+      const { data: authData } = await db.auth.admin.getUserById(p.user_id);
+      return { ...p, email: authData?.user?.email || "" };
+    }));
+    return out({ admins: rows });
+  }
+  if (req.method === "POST" && route === "admin/academic/admins") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can create administrator accounts." }, 403);
+    const b = await body(req), email = String(b.email || "").trim().toLowerCase(), password = String(b.password || "");
+    const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer"];
+    if (!email.includes("@") || password.length < 12 || !roles.includes(b.role)) return out({ error: "Enter a valid email, a password of at least 12 characters and an allowed administrator role." }, 400);
+    const { data: created, error: createError } = await db.auth.admin.createUser({ email, password, email_confirm: true });
+    if (createError || !created.user) return out({ error: createError?.message || "Could not create administrator account." }, 400);
+    const allowed = ["students","courses","assessments","results","admissions","admins","settings","cbt"];
+    const permissions = Object.fromEntries(allowed.map((k) => [k, Boolean(b.permissions?.[k])]));
+    const { data: profile, error } = await db.from("cbt_admin_profiles").insert({
+      user_id: created.user.id, role: b.role, display_name: String(b.displayName || "").slice(0,160),
+      assigned_department: String(b.assignedDepartment || "").slice(0,160), assigned_course_id: uuid(b.assignedCourseId) ? b.assignedCourseId : null,
+      status: "active", permissions,
+    }).select("*").single();
+    if (error) { await db.auth.admin.deleteUser(created.user.id); return out({ error: "Administrator profile could not be created. The temporary Auth account was rolled back." }, 400); }
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "admin_account_created", entity_type: "administrator", entity_id: created.user.id, metadata: { email, role: b.role } });
+    return out({ admin: { ...profile, email } });
+  }
+  const adminRoute = route.match(/^admin\/academic\/admins\/([0-9a-f-]+)$/i);
+  if (req.method === "PUT" && adminRoute && uuid(adminRoute[1])) {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can update administrator accounts." }, 403);
+    const b = await body(req), targetId = adminRoute[1];
+    if (targetId === user.id && b.status === "suspended") return out({ error: "You cannot suspend your own active Super Admin account." }, 400);
+    const patch: any = {};
+    if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer"].includes(b.role)) patch.role = b.role;
+    if (b.status !== undefined && ["active","suspended"].includes(b.status)) patch.status = b.status;
+    if (b.displayName !== undefined) patch.display_name = String(b.displayName).slice(0,160);
+    if (b.assignedDepartment !== undefined) patch.assigned_department = String(b.assignedDepartment).slice(0,160);
+    if (b.assignedCourseId !== undefined) patch.assigned_course_id = uuid(b.assignedCourseId) ? b.assignedCourseId : null;
+    if (b.permissions !== undefined) patch.permissions = b.permissions;
+    const { data, error } = await db.from("cbt_admin_profiles").update(patch).eq("user_id", targetId).select("*").single();
+    if (error) return out({ error: "Could not update administrator account." }, 400);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "admin_account_updated", entity_type: "administrator", entity_id: targetId, metadata: patch });
+    return out({ admin: data });
+  }
+
   if (req.method === "GET" && route === "data") {
     const [c, e, r] = await Promise.all([
       db.from("cbt_candidates").select("*").order("created_at", { ascending: false }),
