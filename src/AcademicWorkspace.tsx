@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap, LayoutDashboard, Plus, Printer, RefreshCw, Search, ShieldCheck, Users, X, CheckCircle2, PauseCircle, Ban, Building2, Award, Download } from 'lucide-react';
-import { cloudRequest, subscribeAcademicChanges } from './cloud';
+import { cloudRequest, subscribeAcademicChanges, uploadOfficerAvatar } from './cloud';
 import './academic.css';
 
-type Section = 'overview' | 'students' | 'courses' | 'assessments' | 'packages' | 'results' | 'admissions' | 'admins' | 'settings';
+type Section = 'overview' | 'students' | 'courses' | 'assessments' | 'packages' | 'results' | 'admissions' | 'officers' | 'admins' | 'settings';
 type Student = { id:string; regNo:string; name:string; department:string; courseOfStudy:string; level:string; session:string; academicYear:string; photo?:string; isActive:boolean };
 type Course = { id:string; code:string; name:string; department:string; description:string; levels:string[]; is_active:boolean };
 type Assessment = { id:string; title:string; assessment_type:string; course_id:string; level:string; academic_session:string; semester:string; duration_minutes:number|null; max_marks:number; status:string; cbt_questions?:{text:string;options:string[];answer:number}[]; cbt_package_status?:string };
@@ -13,7 +13,7 @@ type Result = { id:string; student_id:string; course_id:string; level:string; ac
 type SubjectRecord = { id:string; course_id:string; subject_code:string; subject_name:string; level:string; academic_session:string; semester:string; credit_units:number; is_active:boolean };
 type RegistrationRecord = { id:string; reg_no:string; full_name:string; level:string; session:string; academic_year:string; semester:string; selected_subject_ids:string[]; status:string; cbt_courses?:{name:string;code:string} };
 type Letter = { id:string; reference_no:string; student_id:string; course_id:string; entry_level:string; academic_session:string; letter_date:string; signatory_name:string; signatory_title:string; status:string };
-type AdminAccount = { user_id:string; email:string; role:string; display_name:string; assigned_department:string; assigned_course_id:string|null; status:string; permissions:Record<string,boolean> };
+type AdminAccount = { user_id:string; email:string; role:string; display_name:string; assigned_department:string; assigned_course_id:string|null; staff_id?:string|null; phone?:string; photo_url?:string|null; assigned_levels?:string[]; assignments?:{course_id:string;level:string}[]; status:string; permissions:Record<string,boolean> };
 type WorkspaceData = { profile:any; courses:Course[]; students:Student[]; assessments:Assessment[]; scores:Score[]; academicResults:Result[]; admissionLetters:Letter[]; packages:any[]; adminAccounts:AdminAccount[]; adminCount:number; permissions:Record<string,boolean>; settings:{gradeBands:{grade:string;minimum:number|string}[];admissionTemplate:{title?:string;openingLine?:string;body?:string;signatoryName?:string;signatoryTitle?:string}} };
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
 const LEVELS=['100L','200L','300L'];
@@ -60,6 +60,15 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [editingAdmin,setEditingAdmin]=useState<AdminAccount|null>(null);
  const [adminEditRole,setAdminEditRole]=useState('admin');
  const [adminEditPermissions,setAdminEditPermissions]=useState<string[]>([]);
+ const [adminEditLevels,setAdminEditLevels]=useState<string[]>(['100L','200L','300L']);
+ const [adminEditCourseIds,setAdminEditCourseIds]=useState<string[]>([]);
+ const [officerPhotoFile,setOfficerPhotoFile]=useState<File|null>(null);
+ const [officerPhotoPreview,setOfficerPhotoPreview]=useState('');
+ const [officerCourseIds,setOfficerCourseIds]=useState<string[]>([]);
+ const [officerLevels,setOfficerLevels]=useState<string[]>(['100L','200L','300L']);
+ const [officerAuditTarget,setOfficerAuditTarget]=useState<AdminAccount|null>(null);
+ const [officerAuditLogs,setOfficerAuditLogs]=useState<any[]>([]);
+ const [officerAuditLoading,setOfficerAuditLoading]=useState(false);
 
 
  const loadData=useCallback(async()=>{
@@ -124,7 +133,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   const questions=deliveryMode==='cbt'?questionDrafts.filter(q=>q.text.trim()).map(q=>({text:q.text.trim(),options:q.options.map(option=>option.trim()),answer:q.answer})):[];
   if(deliveryMode==='cbt'&&!questions.length){announce('Add at least one CBT question before saving this computer-based assessment.');return;}
   if(deliveryMode==='cbt'&&questions.some(q=>!q.text||q.options.length<2||q.options.some(option=>!option)||!Number.isInteger(q.answer)||q.answer<0||q.answer>=q.options.length)){announce('Complete each question and all four options, then mark one correct answer.');return;}
-  const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||''),deliveryMode,questions};
+  const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),maxAttempts:Number(f.get('maxAttempts')||1),shuffleQuestions:f.get('shuffleQuestions')==='on',shuffleOptions:f.get('shuffleOptions')==='on',startsAt:String(f.get('startsAt')||'')||null,endsAt:String(f.get('endsAt')||'')||null,status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||''),deliveryMode,questions};
   setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);setQuestionDrafts([{text:'',options:['','','',''],answer:0}]);setAssessmentDelivery('paper');announce(deliveryMode==='paper'?'Paper assessment saved. Enter each student’s score manually in Results.':'Computer CBT assessment saved and submitted for Super Admin package approval.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
  };
  const approvePackage=async(a:Assessment)=>{
@@ -168,6 +177,32 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   const payload={email:String(f.get('email')||''),password:String(f.get('password')||''),role:adminRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,permissions};
   setBusy(true);try{await request('/admins',payload);await loadData();form.reset();announce('Administrator account created.');}catch(e){announce(e instanceof Error?e.message:'Administrator account could not be created.');}finally{setBusy(false);}
  };
+ const createExamOfficer=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
+  if(!officerCourseIds.length||!officerLevels.length){announce('Assign at least one Health Science course and one level to this Exam Officer.');return;}
+  const assignments=officerCourseIds.flatMap(courseId=>officerLevels.map(level=>({courseId,level})));
+  const permissions={students:true,assessments:true,results:true,cbt:true,courses:false,admissions:false,admins:false,settings:false};
+  const payload={email:String(f.get('email')||''),password:String(f.get('password')||''),role:'exam_officer',displayName:String(f.get('displayName')||''),staffId:String(f.get('staffId')||''),phone:String(f.get('phone')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedLevels:officerLevels,assignments,permissions};
+  setBusy(true);
+  try{
+   const created=await request('/admins',payload);
+   if(officerPhotoFile)await uploadOfficerAvatar(created.admin.user_id,officerPhotoFile,token);
+   await loadData();form.reset();setOfficerPhotoFile(null);setOfficerPhotoPreview('');setOfficerCourseIds([]);setOfficerLevels(['100L','200L','300L']);
+   announce('Exam Officer registered and awaiting Super Admin activation; course/level assignments saved'+(officerPhotoFile?' and photo uploaded.':'.'));
+  }catch(e){announce(e instanceof Error?e.message:'Exam Officer account could not be created.');}
+  finally{setBusy(false);}
+ };
+ const viewOfficerAudit=async(a:AdminAccount)=>{
+  setOfficerAuditTarget(a);setOfficerAuditLoading(true);setOfficerAuditLogs([]);
+  try{const r=await cloudRequest('/admin/academic/admins/'+a.user_id+'/audit',token);setOfficerAuditLogs(r.logs||[]);}
+  catch(e){announce(e instanceof Error?e.message:'Could not load Exam Officer audit logs.');}
+  finally{setOfficerAuditLoading(false);}
+ };
+ const setOfficerPhoto=(file?:File)=>{
+  if(!file){setOfficerPhotoFile(null);setOfficerPhotoPreview('');return;}
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024){announce('Choose a JPG, PNG or WebP photo up to 5 MB.');return;}
+  setOfficerPhotoFile(file);setOfficerPhotoPreview(URL.createObjectURL(file));
+ };
  const saveAcademicSettings=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const f=new FormData(e.currentTarget);
   const gradeBands=['A','B','C','D','E','F'].map(grade=>({grade,minimum:String(f.get('grade_'+grade)||'').trim()})).filter(x=>x.minimum!=='').map(x=>({grade:x.grade,minimum:Number(x.minimum)}));
@@ -177,11 +212,11 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  };
  const saveAdminEdit=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();if(!editingAdmin)return;const f=new FormData(e.currentTarget);
-  const payload={role:adminEditRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,status:String(f.get('status')||'active'),permissions:Object.fromEntries(PERMISSIONS.map(p=>[p,adminEditPermissions.includes(p)]))};
+  const payload={role:adminEditRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,staffId:String(f.get('staffId')||''),phone:String(f.get('phone')||''),assignedLevels:adminEditLevels,assignments:adminEditCourseIds.flatMap(courseId=>adminEditLevels.map(level=>({courseId,level}))),status:String(f.get('status')||'active'),permissions:Object.fromEntries(PERMISSIONS.map(p=>[p,adminEditPermissions.includes(p)]))};
   setBusy(true);try{await request('/admins/'+editingAdmin.user_id,payload,'PUT');await loadData();setEditingAdmin(null);announce('Administrator access and permissions updated.');}catch(e){announce(e instanceof Error?e.message:'Administrator could not be updated.');}finally{setBusy(false);}
  };
  const beginAdminEdit=(a:AdminAccount)=>{
-  setEditingAdmin(a);setAdminEditRole(a.role);setAdminEditPermissions(PERMISSIONS.filter(p=>a.permissions?.[p]));
+  setEditingAdmin(a);setAdminEditRole(a.role);setAdminEditPermissions(PERMISSIONS.filter(p=>a.permissions?.[p]));setAdminEditLevels(a.assigned_levels||['100L','200L','300L']);setAdminEditCourseIds([...new Set((a.assignments||[]).map(x=>x.course_id))]);
  };
  const toggleAdmin=async(a:AdminAccount)=>{
   const next=a.status==='active'?'suspended':'active';
@@ -192,7 +227,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   {id:'overview',label:'Overview',icon:LayoutDashboard},{id:'students',label:'Students',icon:Users,permission:'students'},
   {id:'courses',label:'Courses',icon:BookOpen,permission:'courses'},{id:'assessments',label:'Classwork & Exams',icon:ClipboardCheck,permission:'assessments'},{id:'packages',label:'CBT Packages',icon:Download,permission:'cbt'},
   {id:'results',label:'Results',icon:Award,permission:'results'},{id:'admissions',label:'Admissions',icon:FileBadge,permission:'admissions'},
-  {id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'},{id:'settings',label:'System Settings',icon:Building2,permission:'settings'}
+  {id:'officers',label:'Exam Officers',icon:ShieldCheck,permission:'admins'},{id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'},{id:'settings',label:'System Settings',icon:Building2,permission:'settings'}
  ];
  const availableSections=sectionItems.filter(x=>!x.permission||can(x.permission));
  const menuGroups=[
@@ -200,7 +235,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   {id:'students',label:'Students',icon:Users,items:['students','courses']},
   {id:'academics',label:'Academics',icon:ClipboardCheck,items:['assessments','packages']},
   {id:'results',label:'Results',icon:Award,items:['results']},
-  {id:'administration',label:'Administration',icon:ShieldCheck,items:['admissions','admins','settings']}
+  {id:'administration',label:'Administration',icon:ShieldCheck,items:['admissions','officers','admins','settings']}
  ].map(group=>({...group,items:availableSections.filter(item=>group.items.includes(item.id))})).filter(group=>group.items.length);
  const activeMenu=menuGroups.find(group=>group.id===openMenu);
  const pageTitle=sectionItems.find(x=>x.id===section)?.label||'Overview';
@@ -220,7 +255,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   {loading?<div className="academic-loading"><RefreshCw className="spin" size={24}/> Loading secure academic records…</div>:<>
    {section==='overview'&&<div className="academic-content">
     <div className="academic-welcome"><div><span>ACADEMIC SESSION MANAGEMENT</span><h2>Institutional Academic Control Centre</h2><p>Manage student records, paper assessments, Windows CBT examinations, official results and admission documents from the tabs above.</p></div><div className="academic-welcome-mark"><GraduationCap size={48}/></div></div>
-    <div className="academic-overview-metrics"><div><span>Registered Students</span><b>{students.length}</b></div><div><span>Courses</span><b>{courses.length}</b></div><div><span>Assessments</span><b>{assessments.length}</b></div><div><span>Published Results</span><b>{results.filter(r=>r.status==='Published').length}</b></div><div><span>Admission Letters</span><b>{data.admissionLetters.length}</b></div><div><span>Active Admins</span><b>{data.adminCount||1}</b></div></div>
+    <div className="academic-overview-metrics"><div><span>Total Students (100L–300L)</span><b>{students.length}</b></div><div><span>Health Science Courses</span><b>{courses.length}</b></div><div><span>Registered Exam Officers</span><b>{data.adminAccounts.filter(a=>a.role==='exam_officer').length}</b></div><div><span>Active Classwork / Tests / Exams</span><b>{assessments.filter(a=>a.status==='Active').length}</b></div><div><span>Computed / Published Results</span><b>{results.length} / {results.filter(r=>r.status==='Published').length}</b></div><div><span>Issued Admission Letters</span><b>{data.admissionLetters.length}</b></div></div>
     <div className="academic-overview-summary"><h2>Academic Overview</h2><p>Student distribution across the three approved levels</p><div className="academic-level-summary">{LEVELS.map(level=><div key={level}><span>{level}</span><b>{students.filter(s=>s.level===level).length}</b><small>registered students</small></div>)}</div><div className="academic-overview-status"><span><i/> Supabase database connected</span><span><i/> Realtime refresh enabled</span><span><i/> Role-based access active</span><small>Signed in as {data.profile?.email||'RICHEST administrator'}</small></div></div>
    </div>}
    {section==='students'&&<div className="academic-content">
@@ -257,8 +292,13 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      <Field label="Academic Session"><input name="academicSession" required defaultValue="2026/2027"/></Field>
      <Field label="Semester"><select name="semester"><option>First Semester</option><option>Second Semester</option></select></Field>
      <Field label="Duration (minutes)"><input name="durationMinutes" type="number" min="1" max="600" placeholder="Optional for classwork"/></Field>
+     <Field label="Scheduled Start"><input name="startsAt" type="datetime-local"/></Field>
+     <Field label="Scheduled End / Closing"><input name="endsAt" type="datetime-local"/></Field>
      <Field label="Maximum Marks"><input name="maxMarks" type="number" min="1" max="1000" required defaultValue="100"/></Field>
      <Field label="Status"><select name="status"><option>Scheduled</option><option>Active</option><option>Closed</option></select></Field>
+     <Field label="Maximum Attempts"><input name="maxAttempts" type="number" min="1" max="10" defaultValue="1"/></Field>
+     <label className="academic-check"><input name="shuffleQuestions" type="checkbox"/> Shuffle question order</label>
+     <label className="academic-check"><input name="shuffleOptions" type="checkbox"/> Shuffle answer options</label>
      <Field label="Instructions"><input name="instructions" placeholder="Optional instructions"/></Field>
      {assessmentDelivery==='cbt'&&<>     <div className="academic-question-builder">
       <div className="academic-question-builder-head"><div><b>CBT Question Builder</b><small>Add questions and mark the correct option for automatic scoring.</small></div><button type="button" onClick={()=>setQuestionDrafts(old=>[...old,{text:'',options:['','','',''],answer:0}])}><Plus size={14}/> Add Question</button></div>
@@ -335,6 +375,37 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      </form></div>
     </>}
    </div>}
+   {section==='officers'&&<div className="academic-content">
+    {data.profile?.role!=='super_admin'?<div className="academic-empty-card">Only the Super Admin can register and manage Exam Officers.</div>:<>
+     <div className="academic-section-title"><div><h2>Exam Officer Command & Access</h2><p>Register officers, upload profile photos, assign course/level scope and review activity logs.</p></div><span className="academic-role"><ShieldCheck size={14}/> SUPER ADMIN</span></div>
+     <div className="academic-form-panel officer-registration-panel"><h3>Register Exam Officer</h3>
+      <form className="academic-form-grid" onSubmit={createExamOfficer}>
+       <Field label="Officer Full Name"><input name="displayName" required placeholder="Full legal name"/></Field>
+       <Field label="Staff / Officer ID"><input name="staffId" required placeholder="e.g. RICHEST/EO/001"/></Field>
+       <Field label="Official Email"><input name="email" type="email" required placeholder="officer@school.edu.ng"/></Field>
+       <Field label="Phone Number"><input name="phone" type="tel" required placeholder="+234..."/></Field>
+       <Field label="Temporary Password (12+ characters)"><input name="password" type="password" minLength={12} required autoComplete="new-password"/></Field>
+       <Field label="Department"><input name="assignedDepartment" placeholder="Department name"/></Field>
+       <div className="officer-photo-field"><span>Officer Photo (Gallery / Camera)</span><label className="officer-photo-picker"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setOfficerPhoto(e.target.files?.[0])}/>{officerPhotoPreview?<img src={officerPhotoPreview} alt="Officer photo preview"/>:<span className="officer-photo-placeholder"><Users size={25}/>Choose photo</span>}</label><small>JPG, PNG or WebP • Maximum 5 MB</small></div>
+       <div className="officer-assignment-box"><b>Assigned Health Science Course(s)</b><div className="officer-choice-grid">{courses.map(c=><label key={c.id}><input type="checkbox" checked={officerCourseIds.includes(c.id)} onChange={e=>setOfficerCourseIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/><span>{c.name}</span></label>)}</div></div>
+       <div className="officer-assignment-box"><b>Assigned Level(s)</b><div className="officer-level-choice">{LEVELS.map(level=><label key={level}><input type="checkbox" checked={officerLevels.includes(level)} onChange={e=>setOfficerLevels(old=>e.target.checked?[...old,level]:old.filter(x=>x!==level))}/>{level}</label>)}</div></div>
+       <div className="academic-permissions"><b>Default Exam Officer Permissions</b><div><label><input type="checkbox" checked readOnly/> Students in assigned scope</label><label><input type="checkbox" checked readOnly/> Classwork / Tests / Exams</label><label><input type="checkbox" checked readOnly/> Results & result slips</label><label><input type="checkbox" checked readOnly/> Live CBT monitoring</label></div></div>
+       <button className="academic-primary" disabled={busy||!officerCourseIds.length||!officerLevels.length}><Plus size={15}/> Register Exam Officer</button>
+      </form>
+     </div>
+     <div className="academic-section-title officer-list-title"><div><h2>Registered Exam Officers</h2><p>Officer identity, account status, assigned scope and audit access.</p></div><span>{data.adminAccounts.filter(a=>a.role==='exam_officer').length} officers</span></div>
+     <div className="academic-admin-grid officer-admin-grid">{data.adminAccounts.filter(a=>a.role==='exam_officer').map(a=><article className="academic-admin-card officer-admin-card" key={a.user_id}>
+      <div className="officer-avatar">{a.photo_url?<img src={a.photo_url} alt={a.display_name}/>:<Users size={21}/>}</div>
+      <div className="academic-admin-main"><h3>{a.display_name||'Exam Officer'}</h3><p>{a.email}</p><span>{a.staff_id||'NO STAFF ID'}</span></div>
+      <span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status==='active'?'ACTIVE':a.status==='pending'?'PENDING APPROVAL':'SUSPENDED'}</span>
+      <div className="academic-admin-scope"><b>{a.phone||'Phone not set'}</b><br/>{(a.assignments||[]).map(x=>(courseFor(x.course_id)?.code||'Course')+' '+x.level).join(' · ')||a.assigned_department||'No course assignment'}<br/>Levels: {(a.assigned_levels||[]).join(', ')||'100L–300L'}</div>
+      <div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>
+      <button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button>
+      <button className="academic-secondary-button" onClick={()=>void viewOfficerAudit(a)}>View activity audit</button>
+      <button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend Officer':a.status==='pending'?'Approve / Activate':'Reinstate Officer'}</button>
+     </article>)}</div>
+    </>}
+   </div>}
    {section==='admins'&&<div className="academic-content">
     {data.profile?.role!=='super_admin'?<div className="academic-empty-card">Only the Super Admin can manage administrator accounts.</div>:<>
      <div className="academic-section-title"><div><h2>Administrator & Role Management</h2><p>Create accounts, assign departments and control permissions</p></div><span className="academic-role"><ShieldCheck size={14}/> SUPER ADMIN CONTROL</span></div>
@@ -347,10 +418,12 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      </form></div>
      {editingAdmin&&<div className="academic-form-panel"><div className="academic-form-title"><h3>Edit administrator access — {editingAdmin.email}</h3><button onClick={()=>setEditingAdmin(null)} type="button"><X size={17}/></button></div><form className="academic-form-grid" onSubmit={saveAdminEdit}>
       <Field label="Administrator Name"><input name="displayName" defaultValue={editingAdmin.display_name}/></Field>
+      {editingAdmin.role==='exam_officer'&&<><Field label="Staff / Officer ID"><input name="staffId" defaultValue={editingAdmin.staff_id||''}/></Field><Field label="Phone Number"><input name="phone" defaultValue={editingAdmin.phone||''}/></Field></>}
       <Field label="Role"><select value={adminEditRole} onChange={e=>{setAdminEditRole(e.target.value);setAdminEditPermissions(ROLE_DEFAULTS[e.target.value]||[]);}}><option value="admin">Admin</option><option value="exam_officer">Exam Officer</option><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer / Department Admin</option></select></Field>
       <Field label="Assigned Department"><input name="assignedDepartment" defaultValue={editingAdmin.assigned_department}/></Field>
       <Field label="Assigned Course"><select name="assignedCourseId" defaultValue={editingAdmin.assigned_course_id||''}><option value="">All / no specific course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-      <Field label="Account Status"><select name="status" defaultValue={editingAdmin.status}><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
+      <Field label="Account Status"><select name="status" defaultValue={editingAdmin.status}><option value="pending">Pending approval</option><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
+      {editingAdmin.role==='exam_officer'&&<><div className="officer-assignment-box"><b>Assigned courses</b><div className="officer-choice-grid">{courses.map(c=><label key={c.id}><input type="checkbox" checked={adminEditCourseIds.includes(c.id)} onChange={e=>setAdminEditCourseIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/><span>{c.name}</span></label>)}</div></div><div className="officer-assignment-box"><b>Assigned levels</b><div className="officer-level-choice">{LEVELS.map(level=><label key={level}><input type="checkbox" checked={adminEditLevels.includes(level)} onChange={e=>setAdminEditLevels(old=>e.target.checked?[...old,level]:old.filter(x=>x!==level))}/>{level}</label>)}</div></div></>}
       <div className="academic-permissions"><b>Permissions</b><div>{PERMISSIONS.map(p=><label key={p}><input type="checkbox" checked={adminEditPermissions.includes(p)} onChange={e=>setAdminEditPermissions(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p.replace(/_/g,' ')}</label>)}</div></div>
       <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Access</button><button type="button" className="academic-secondary-button" onClick={()=>setEditingAdmin(null)}>Cancel</button>
      </form></div>}
@@ -358,6 +431,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
     </>}
    </div>}
   </>}
+  {officerAuditTarget&&<div className="officer-audit-overlay"><section className="officer-audit-modal"><header><div><h2>Exam Officer Activity Audit</h2><p>{officerAuditTarget.display_name} · {officerAuditTarget.staff_id||officerAuditTarget.email}</p></div><button onClick={()=>setOfficerAuditTarget(null)}><X size={18}/></button></header>{officerAuditLoading?<p>Loading audit records…</p>:officerAuditLogs.length?<div className="officer-audit-grid">{officerAuditLogs.map(log=><article key={log.id}><b>{String(log.action).replace(/_/g,' ')}</b><span>{log.entity_type} · {log.entity_id||'—'}</span><time>{new Date(log.created_at).toLocaleString('en-GB')}</time><small>{JSON.stringify(log.metadata||{})}</small></article>)}</div>:<p>No activity logs have been recorded for this officer yet.</p>}</section></div>}
   {printRecord&&<div className="academic-print-overlay"><div className="academic-print-actions"><button className="academic-secondary-button" onClick={()=>setPrintRecord(null)}>Close</button><button className="academic-primary" onClick={()=>window.print()}><Printer size={15}/> Print / Save PDF</button></div><article className="academic-document">
    <div className="academic-document-top"><span>OFFICIAL COLLEGE DOCUMENT</span><span>{printRecord.kind==='result'||printRecord.kind==='level-results'?'ACADEMIC RECORD':printRecord.kind==='certificate'?'CERTIFICATION OFFICE':'ADMISSIONS OFFICE'}</span></div>
    <div className="academic-document-brand"><div className="academic-document-crest"><img src={'./richest-school-logo.png'} alt="RICHEST school crest"/></div><div><h2>{SCHOOL}</h2><p>KANO STATE, NIGERIA</p><b>OFFICIAL ACADEMIC RECORDS</b></div></div><div className="academic-document-rule"/>

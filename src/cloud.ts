@@ -74,3 +74,36 @@ export async function studentRequest(path: string, body?: unknown, accessToken?:
   if (!response.ok) { const error = new Error(data.error || 'Student CBT cloud request failed.'); (error as any).status = response.status; throw error; }
   return data;
 }
+
+export async function uploadOfficerAvatar(userId: string, file: File, token: string) {
+  const response = await fetch(CBT_API + '/admin/academic/admins/' + encodeURIComponent(userId) + '/avatar', {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': file.type },
+    body: file,
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Officer photo upload failed.');
+  return data as { photoPath: string; photoUrl: string | null };
+}
+
+export async function getExamOfficerPreview(identifier: string) {
+  const response = await fetch(CBT_API + '/public/exam-officer-preview?identifier=' + encodeURIComponent(identifier), {
+    headers: { apikey: SUPABASE_KEY }, cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Could not load officer identity.');
+  return data as { matched: boolean; fullName?: string; staffId?: string; photoUrl?: string | null; status?: string; loginEmail?: string };
+}
+
+export async function signInExamOfficerById(identifier: string, password: string) {
+  const response = await fetch(CBT_API + '/public/exam-officer-login', {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, password }),
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) throw new Error(data.error || 'Exam Officer sign-in failed.');
+  return { token: data.access_token, user: data.user };
+}

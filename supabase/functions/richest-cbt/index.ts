@@ -106,35 +106,53 @@ const can = (user: any, permission: string) => {
 const forbidden = (user: any, permission: string) => !can(user, permission);
 async function inCourseScope(user: any, courseText: string) {
   const p = user.cbtProfile || {};
-  if (!p.assigned_course_id && !p.assigned_department) return true;
-  let query = db.from("cbt_courses").select("name,code,department");
-  if (p.assigned_course_id) query = query.eq("id", p.assigned_course_id);
-  else query = query.eq("department", p.assigned_department);
-  const { data } = await query;
+  if (p.role === "super_admin") return true;
   const value = String(courseText || "").trim().toLowerCase();
+  const { data: assignments } = await db.from("cbt_exam_officer_assignments").select("course_id").eq("user_id", user.id);
+  const assignedIds = [...new Set((assignments || []).map((x: any) => x.course_id))];
+  if(p.role==="exam_officer"&&!assignedIds.length)return false;
+  let query = db.from("cbt_courses").select("id,name,code,department");
+  if (assignedIds.length) query = query.in("id", assignedIds);
+  else if (p.assigned_course_id) query = query.eq("id", p.assigned_course_id);
+  else if (p.assigned_department) query = query.eq("department", p.assigned_department);
+  const { data } = await query;
   return (data || []).some((c: any) =>
-    (!p.assigned_department || c.department === p.assigned_department) &&
+    (!p.assigned_department || c.department === p.assigned_department || assignedIds.includes(c.id)) &&
     [c.name,c.code].some((x: string) => String(x).trim().toLowerCase() === value)
   );
 }
+async function inCourseLevelScope(user: any, courseId: string, level: string) {
+  const p=user.cbtProfile||{};
+  if(p.role==="super_admin")return true;
+  const levels=Array.isArray(p.assigned_levels)?p.assigned_levels:["100L","200L","300L"];
+  if(levels.length&&!levels.includes(level))return false;
+  const {data:assignments}=await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id);
+  if(p.role==="exam_officer"&&!assignments?.length)return false;
+  if(assignments?.length)return assignments.some((x:any)=>x.course_id===courseId&&x.level===level);
+  if(p.assigned_course_id&&p.assigned_course_id!==courseId)return false;
+  if(p.assigned_department){
+    const {data:course}=await db.from("cbt_courses").select("department").eq("id",courseId).maybeSingle();
+    if(course?.department!==p.assigned_department)return false;
+  }
+  return true;
+}
 async function inStudentScope(user: any, student: any) {
   const p = user.cbtProfile || {};
-  if (!p.assigned_course_id && !p.assigned_department) return true;
+  if (p.role === "super_admin") return true;
+  const levels = Array.isArray(p.assigned_levels) ? p.assigned_levels : ["100L","200L","300L"];
+  if (levels.length && !levels.includes(student.level)) return false;
   let studentCourse: any = null;
-  if (p.assigned_course_id || (p.assigned_department && student.department !== p.assigned_department)) {
-    const { data: byName } = await db.from("cbt_courses").select("id,name,code,department").eq("name",student.course_of_study).maybeSingle();
-    if (byName) studentCourse = byName;
-    else {
-      const { data: byCode } = await db.from("cbt_courses").select("id,name,code,department").eq("code",String(student.course_of_study||"").toUpperCase()).maybeSingle();
-      studentCourse = byCode;
-    }
+  const { data: byName } = await db.from("cbt_courses").select("id,name,code,department").eq("name",student.course_of_study).maybeSingle();
+  if (byName) studentCourse = byName;
+  else {
+    const { data: byCode } = await db.from("cbt_courses").select("id,name,code,department").eq("code",String(student.course_of_study||"").toUpperCase()).maybeSingle();
+    studentCourse = byCode;
   }
+  const { data: assignments } = await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id);
+  if(p.role==="exam_officer"&&!assignments?.length)return false;
+  if (assignments?.length) return assignments.some((x: any) => x.course_id === studentCourse?.id && x.level === student.level);
   if (p.assigned_department && student.department !== p.assigned_department && studentCourse?.department !== p.assigned_department) return false;
-  if (p.assigned_course_id) {
-    const { data: assigned } = await db.from("cbt_courses").select("id,name,code,department").eq("id",p.assigned_course_id).maybeSingle();
-    if (!assigned || (p.assigned_department && assigned.department !== p.assigned_department)) return false;
-    return assigned.id === studentCourse?.id || [assigned.name,assigned.code].includes(student.course_of_study);
-  }
+  if (p.assigned_course_id) return p.assigned_course_id === studentCourse?.id;
   return true;
 }
 async function hashAccessToken(value: string) {
@@ -159,6 +177,38 @@ Deno.serve(async (req: Request) => {
     const {data,error}=await db.from("cbt_courses").select("id,code,name,levels").order("name");
     if(error)return out({error:"Could not load available courses."},500);
     return out({courses:data||[]});
+  }
+  if (req.method === "POST" && route === "public/exam-officer-login") {
+    const b=await body(req),identifier=String(b.identifier||"").trim(),password=String(b.password||"");
+    if(!identifier||identifier.includes("@")||password.length<1)return out({error:"Enter your Staff/Officer ID and password."},400);
+    const {data:profile}=await db.from("cbt_admin_profiles").select("user_id,role,status").eq("staff_id",identifier.toUpperCase()).maybeSingle();
+    if(!profile||profile.role!=="exam_officer"||profile.status!=="active")return out({error:"Officer account was not found, is pending approval, or is suspended."},403);
+    const {data:authData,error:userError}=await db.auth.admin.getUserById(profile.user_id);
+    const email=authData?.user?.email||"";
+    if(userError||!email)return out({error:"Officer authentication record is unavailable."},401);
+    const anonKey=Deno.env.get("SUPABASE_ANON_KEY")||Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||"";
+    if(!anonKey)return out({error:"Secure Officer ID sign-in is not configured. Use your official email address."},503);
+    const authClient=createClient(SUPABASE_URL,anonKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const {data:session,error:signInError}=await authClient.auth.signInWithPassword({email,password});
+    if(signInError||!session.session)return out({error:"Officer ID or password is incorrect."},401);
+    return out({access_token:session.session.access_token,refresh_token:session.session.refresh_token,expires_in:session.session.expires_in,token_type:session.session.token_type,user:session.user});
+  }
+  if (req.method === "GET" && route === "public/exam-officer-preview") {
+    const identifier=String(new URL(req.url).searchParams.get("identifier")||"").trim();
+    if(!identifier || identifier.length>160)return out({matched:false});
+    let targetUserId="";
+    if(identifier.includes("@")){
+      const {data:listed,error}=await db.auth.admin.listUsers({page:1,perPage:1000});
+      if(!error){const found=(listed.users||[]).find((x:any)=>String(x.email||"").toLowerCase()===identifier.toLowerCase());targetUserId=found?.id||"";}
+    }else{
+      const {data:profile}=await db.from("cbt_admin_profiles").select("user_id").eq("staff_id",identifier.toUpperCase()).maybeSingle();
+      targetUserId=profile?.user_id||"";
+    }
+    if(!targetUserId)return out({matched:false});
+    const {data:profile}=await db.from("cbt_admin_profiles").select("user_id,role,display_name,staff_id,photo_path,status").eq("user_id",targetUserId).maybeSingle();
+    if(!profile||profile.role!=="exam_officer")return out({matched:false});
+    const {data:signed}=profile.photo_path?await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path,300):{data:null};
+    return out({matched:true,fullName:profile.display_name,staffId:profile.staff_id,photoUrl:signed?.signedUrl||null,status:profile.status});
   }
   if (req.method === "GET" && route === "public/subjects") {
     const p=new URL(req.url).searchParams,courseId=p.get("courseId")||"",level=p.get("level")||"",session=p.get("session")||"",semester=p.get("semester")||"First Semester";
@@ -256,6 +306,9 @@ Deno.serve(async (req: Request) => {
     }else if(!(await verifyStudentPassword(candidate,password)))return out({error:"Incorrect CBT password."},401);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
     if (!exam || !Array.isArray(exam.questions) || exam.questions.length < 1) return out({ error: "This examination is unavailable or has no questions." }, 404);
+    const scheduleNow=Date.now();
+    if(exam.starts_at&&scheduleNow<new Date(exam.starts_at).getTime())return out({error:"This examination has not opened yet."},409);
+    if(exam.ends_at&&scheduleNow>new Date(exam.ends_at).getTime())return out({error:"The examination closing time has passed."},409);
     const { data: existing } = await db.from("cbt_attempts").select("*").eq("exam_id", exam.id).eq("reg_no", reg).in("status", ["active", "paused", "suspended"]).maybeSingle();
     const accessToken = newAccessToken();
     if (existing) {
@@ -264,9 +317,17 @@ Deno.serve(async (req: Request) => {
       if (tokenError) return out({ error: "Could not securely restore the active examination." }, 500);
       return out({ attemptId: existing.id, accessToken, endsAt: existing.ends_at, status: existing.status, exam: { ...studentExam(snap), questions: (snap.questions || []).map((q: any) => ({ text: q.text, options: q.options })) }, answers: existing.answers || [] });
     }
+    const { count: completedAttempts, error: attemptCountError } = await db.from("cbt_attempts").select("id",{count:"exact",head:true}).eq("exam_id",exam.id).eq("reg_no",reg);
+    if(attemptCountError)return out({error:"Could not verify the permitted attempt count."},500);
+    const maxAttempts=Math.max(1,Math.min(10,Number(exam.max_attempts)||1));
+    if((completedAttempts||0)>=maxAttempts)return out({error:"You have used all permitted attempts for this examination."},409);
     const now = Date.now(), duration = Math.max(1, Math.min(600, Number(exam.duration_minutes) || 1));
     const endsAt = new Date(now + duration * 60000).toISOString();
-    const snapshot = { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration_minutes: duration, pass_mark: Number(exam.pass_mark), questions: exam.questions };
+    let questionSet=(Array.isArray(exam.questions)?exam.questions:[]).map((q:any)=>({...q,options:[...(q.options||[])]}));
+    const shuffle=(items:any[])=>{for(let i=items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]];}return items;};
+    if(exam.shuffle_options)questionSet=questionSet.map((q:any)=>{const options=q.options.map((value:string,index:number)=>({value,index}));shuffle(options);return {...q,options:options.map((x:any)=>x.value),answer:options.findIndex((x:any)=>x.index===q.answer)};});
+    if(exam.shuffle_questions)shuffle(questionSet);
+    const snapshot = { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration_minutes: duration, pass_mark: Number(exam.pass_mark), max_attempts:maxAttempts, questions: questionSet };
     const { data: attempt, error } = await db.from("cbt_attempts").insert({
       candidate_id: candidate.id, exam_id: exam.id, reg_no: reg, exam_snapshot: snapshot,
       answers: [], ends_at: endsAt, status: "active", activity: [], access_token_hash: await hashAccessToken(accessToken),
@@ -432,15 +493,22 @@ Deno.serve(async (req: Request) => {
       return out({ error: "Could not load academic workspace records." }, 500);
     }
     const course = (courseRes.data || []).find((x: any) => x.id === profile.assigned_course_id);
+    const { data: officerAssignments } = await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id);
+    const assignedCourseIds = [...new Set((officerAssignments || []).map((x:any)=>x.course_id))];
+    const assignedLevels = Array.isArray(profile.assigned_levels) ? profile.assigned_levels : ["100L","200L","300L"];
     const students = (studentRes.data || []).filter((x: any) =>
       (!profile.assigned_course_id || x.course_of_study === course?.name) &&
-      (!profile.assigned_department || x.department === profile.assigned_department)
+      (!profile.assigned_department || x.department === profile.assigned_department || assignedCourseIds.length>0) &&
+      (!assignedLevels.length || assignedLevels.includes(x.level)) &&
+      (!assignedCourseIds.length || officerAssignments.some((a:any)=>a.course_id===courseRes.data?.find((c:any)=>c.name===x.course_of_study)?.id && a.level===x.level))
     );
     const scopedIds = new Set(students.map((x: any) => x.id));
     const allowedCourseIds = new Set((courseRes.data || []).filter((x: any) => !profile.assigned_department || x.department === profile.assigned_department).map((x: any) => x.id));
     const assessments = (assessmentRes.data || []).filter((x: any) =>
       (!profile.assigned_course_id || x.course_id === profile.assigned_course_id) &&
-      (!profile.assigned_department || allowedCourseIds.has(x.course_id))
+      (!profile.assigned_department || allowedCourseIds.has(x.course_id) || assignedCourseIds.includes(x.course_id)) &&
+      (!assignedLevels.length || assignedLevels.includes(x.level)) &&
+      (!assignedCourseIds.length || officerAssignments.some((a:any)=>a.course_id===x.course_id && a.level===x.level))
     );
     const assessmentIds = new Set(assessments.map((x: any) => x.id));
     const packages = (packageRes.data || []).filter((x: any) => assessmentIds.has(x.assessment_id));
@@ -453,13 +521,17 @@ Deno.serve(async (req: Request) => {
       const { data: profiles, error: profilesError } = await db.from("cbt_admin_profiles").select("*").order("created_at", { ascending: false });
       if (profilesError) return out({ error: "Could not load administrator accounts." }, 500);
       adminAccounts = await Promise.all((profiles || []).map(async (p: any) => {
-        const { data } = await db.auth.admin.getUserById(p.user_id);
-        return { ...p, email: data?.user?.email || "" };
+        const [{ data: authData }, { data: assignments }] = await Promise.all([
+          db.auth.admin.getUserById(p.user_id),
+          db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",p.user_id),
+        ]);
+        const { data: signed } = p.photo_path ? await db.storage.from("officer-avatars").createSignedUrl(p.photo_path,3600) : {data:null};
+        return { ...p, email: authData?.user?.email || "", photo_url: signed?.signedUrl || null, assignments: assignments || [] };
       }));
     }
     return out({
       profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
-      courses: courseRes.data || [], students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
+      courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, admissionLetters, packages, adminAccounts,
       settings: {
@@ -540,11 +612,12 @@ Deno.serve(async (req: Request) => {
     const { data: assessmentCourse } = await db.from("cbt_courses").select("department").eq("id", b.courseId).maybeSingle();
     if (!assessmentCourse) return out({ error: "Selected course was not found." }, 404);
     if (user.cbtProfile.assigned_department && assessmentCourse.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
+    if (!await inCourseLevelScope(user,b.courseId,b.level)) return out({ error: "This assessment level is outside your assigned course/level scope." }, 403);
     const questions = Array.isArray(b.questions) ? b.questions : [];
     const deliveryMode = b.deliveryMode === "cbt" ? "cbt" : "paper";
     if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) return out({ error: "CBT questions must have a question, 2–6 options and a valid answer index." }, 400);
     if (deliveryMode === "cbt" && !questions.length) return out({ error: "Add at least one question for a computer-based assessment." }, 400);
-    const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: deliveryMode === "cbt" ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
+    const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), shuffle_questions: Boolean(b.shuffleQuestions), shuffle_options: Boolean(b.shuffleOptions), max_attempts: Math.max(1,Math.min(10,Number(b.maxAttempts)||1)), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: deliveryMode === "cbt" ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
     const { data, error } = await db.from("cbt_assessments").insert(row).select("*").single();
     if (error) return out({ error: "Could not create assessment." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_assessment_created", entity_type: "assessment", entity_id: data.id });
@@ -554,8 +627,9 @@ Deno.serve(async (req: Request) => {
   if (assessmentRoute && req.method === "PUT" && uuid(assessmentRoute[1])) {
     if (forbidden(user, "assessments")) return out({ error: "You do not have permission to edit assessments." }, 403);
     const b = await body(req), patch: any = { updated_at: new Date().toISOString() };
-    const { data: currentAssessment } = await db.from("cbt_assessments").select("course_id").eq("id",assessmentRoute[1]).maybeSingle();
+    const { data: currentAssessment } = await db.from("cbt_assessments").select("course_id,level").eq("id",assessmentRoute[1]).maybeSingle();
     if (!currentAssessment) return out({ error: "Assessment was not found." }, 404);
+    if (!await inCourseLevelScope(user,currentAssessment.course_id,currentAssessment.level)) return out({ error: "This assessment is outside your assigned course/level scope." }, 403);
     if (user.cbtProfile.assigned_course_id && currentAssessment.course_id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
     if (user.cbtProfile.assigned_department) {
       const { data: scopeCourse } = await db.from("cbt_courses").select("department").eq("id",currentAssessment.course_id).maybeSingle();
@@ -589,9 +663,9 @@ Deno.serve(async (req: Request) => {
     if (forbidden(user, "cbt")) return out({ error: "You do not have permission to download CBT packages." }, 403);
     const { data: saved } = await db.from("cbt_packages").select("id,assessment_id,package_payload").eq("id",packageDownloadRoute[1]).maybeSingle();
     if (!saved) return out({ error: "CBT package was not found." }, 404);
-    const { data: assessment } = await db.from("cbt_assessments").select("course_id,cbt_courses(department)").eq("id",saved.assessment_id).maybeSingle();
+    const { data: assessment } = await db.from("cbt_assessments").select("course_id,level,cbt_courses(department)").eq("id",saved.assessment_id).maybeSingle();
     const packageCourse = Array.isArray(assessment?.cbt_courses) ? assessment.cbt_courses[0] : assessment?.cbt_courses;
-    if (!assessment || (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id) || (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== packageCourse?.department)) return out({ error: "This package is outside your assigned course or department." }, 403);
+    if (!assessment || !await inCourseLevelScope(user,assessment.course_id,assessment.level) || (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id) || (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== packageCourse?.department)) return out({ error: "This package is outside your assigned course or department." }, 403);
     return out({ payload: saved.package_payload });
   }
 
@@ -604,6 +678,7 @@ Deno.serve(async (req: Request) => {
     if (!versions.length || versions.some((v: string) => !allowedVersions.includes(v)) || !["online","offline","both"].includes(b.mode)) return out({ error: "Choose supported Windows versions and Online, Offline or Both mode." }, 400);
     const { data: assessment } = await db.from("cbt_assessments").select("*,cbt_courses(name,code,department)").eq("id",packageGenerateRoute[1]).maybeSingle();
     if (!assessment) return out({ error: "Assessment was not found." }, 404);
+    if (!await inCourseLevelScope(user,assessment.course_id,assessment.level)) return out({error:"This package is outside your assigned course/level scope."},403);
     if (assessment.cbt_package_status !== "approved" && assessment.cbt_package_status !== "generated") return out({ error: "The Super Admin must approve this assessment before a Windows package can be generated." }, 409);
     if (!Array.isArray(assessment.cbt_questions) || !assessment.cbt_questions.length) return out({ error: "Add CBT questions and correct answer keys before generating the package." }, 400);
     if (assessment.cbt_questions.some((q: any) => !q || typeof q.text !== "string" || !Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) return out({ error: "The saved CBT question set is invalid." }, 400);
@@ -615,13 +690,15 @@ Deno.serve(async (req: Request) => {
     if (studentError) return out({ error: "Could not load the enrolled students for this assessment." }, 500);
     const candidates = (enrolled || []).map((s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year, photoUrl: s.photo_url || null }));
     if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
-    const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
+    const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, maxAttempts:assessment.max_attempts||1, shuffleQuestions:Boolean(assessment.shuffle_questions), shuffleOptions:Boolean(assessment.shuffle_options), startsAt:assessment.starts_at||null, endsAt:assessment.ends_at||null, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
     const runtimeTargets = { legacyElectron22: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)), modernElectron: versions.some((v: string) => ["Windows 10","Windows 11"].includes(v)) };
     const compatibility = runtimeTargets.legacyElectron22 && runtimeTargets.modernElectron ? "legacy-and-modern-installers-required" : runtimeTargets.legacyElectron22 ? "legacy-electron-22-required" : "modern-electron";
     if (b.mode === "online" || b.mode === "both") {
       const { error: cloudExamError } = await db.from("cbt_exams").upsert({
         id: assessment.id, title: assessment.title, course: course.name, kind: exam.kind,
         duration_minutes: exam.duration, pass_mark: exam.passMark, questions: exam.questions,
+        shuffle_questions:exam.shuffleQuestions, shuffle_options:exam.shuffleOptions, max_attempts:exam.maxAttempts,
+        starts_at:exam.startsAt, ends_at:exam.endsAt,
         assigned_reg_nos: exam.assigned, status: "Published", created_by: user.id, updated_at: new Date().toISOString()
       }, { onConflict: "id" });
       if (cloudExamError) return out({ error: "Could not publish this approved assessment to the secure online CBT service." }, 400);
@@ -743,13 +820,47 @@ Deno.serve(async (req: Request) => {
     return out({ gradeBands:bands, admissionTemplate:template });
   }
 
+  const officerAvatarRoute = route.match(/^admin\/academic\/admins\/([0-9a-f-]+)\/avatar$/i);
+  if (req.method === "POST" && officerAvatarRoute && uuid(officerAvatarRoute[1])) {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can upload Exam Officer photos." }, 403);
+    const targetId = officerAvatarRoute[1];
+    const { data: target } = await db.from("cbt_admin_profiles").select("role").eq("user_id",targetId).maybeSingle();
+    if (!target || target.role !== "exam_officer") return out({ error: "Exam Officer account was not found." }, 404);
+    const contentType = (req.headers.get("content-type") || "").toLowerCase().split(";")[0].trim();
+    const extensions:Record<string,string> = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+    if (!extensions[contentType]) return out({ error: "Upload a JPG, PNG or WebP image." }, 415);
+    const bytes = await req.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 5 * 1024 * 1024) return out({ error: "Officer photo must be between 1 byte and 5 MB." }, 413);
+    const path = targetId + "/profile." + extensions[contentType];
+    const { error: uploadError } = await db.storage.from("officer-avatars").upload(path,bytes,{contentType,upsert:true,cacheControl:"3600"});
+    if (uploadError) return out({ error: "Could not upload officer photo to private storage." }, 400);
+    const { error: updateError } = await db.from("cbt_admin_profiles").update({photo_path:path}).eq("user_id",targetId);
+    if (updateError) return out({ error: "Photo uploaded but profile could not be updated." }, 500);
+    const { data: signed } = await db.storage.from("officer-avatars").createSignedUrl(path,3600);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"exam_officer_photo_uploaded",entity_type:"exam_officer",entity_id:targetId});
+    return out({ photoPath:path, photoUrl:signed?.signedUrl || null });
+  }
+  const officerAuditRoute = route.match(/^admin\/academic\/admins\/([0-9a-f-]+)\/audit$/i);
+  if (req.method === "GET" && officerAuditRoute && uuid(officerAuditRoute[1])) {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can view officer audit logs." }, 403);
+    const targetId=officerAuditRoute[1];
+    const { data: target }=await db.from("cbt_admin_profiles").select("role").eq("user_id",targetId).maybeSingle();
+    if(!target || target.role!=="exam_officer")return out({error:"Exam Officer account was not found."},404);
+    const {data,error}=await db.from("cbt_audit_logs").select("id,action,entity_type,entity_id,metadata,created_at").eq("actor_id",targetId).order("created_at",{ascending:false}).limit(100);
+    if(error)return out({error:"Could not load Exam Officer audit logs."},500);
+    return out({logs:data||[]});
+  }
   if (req.method === "GET" && route === "admin/academic/admins") {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can manage administrator accounts." }, 403);
     const { data, error } = await db.from("cbt_admin_profiles").select("*").order("created_at", { ascending: false });
     if (error) return out({ error: "Could not load administrator accounts." }, 500);
     const rows = await Promise.all((data || []).map(async (p: any) => {
-      const { data: authData } = await db.auth.admin.getUserById(p.user_id);
-      return { ...p, email: authData?.user?.email || "" };
+      const [{ data: authData }, { data: assignments }] = await Promise.all([
+        db.auth.admin.getUserById(p.user_id),
+        db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",p.user_id),
+      ]);
+      const { data: signed } = p.photo_path ? await db.storage.from("officer-avatars").createSignedUrl(p.photo_path,3600) : {data:null};
+      return { ...p, email: authData?.user?.email || "", photo_url:signed?.signedUrl||null, assignments:assignments||[] };
     }));
     return out({ admins: rows });
   }
@@ -758,6 +869,9 @@ Deno.serve(async (req: Request) => {
     const b = await body(req), email = String(b.email || "").trim().toLowerCase(), password = String(b.password || "");
     const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"];
     if (!email.includes("@") || password.length < 12 || !roles.includes(b.role)) return out({ error: "Enter a valid email, a password of at least 12 characters and an allowed administrator role." }, 400);
+    const officerLevels = Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : [];
+    const assignedPairs = Array.isArray(b.assignments) ? b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)&&officerLevels.includes(x.level)) : [];
+    if(b.role==="exam_officer"&&(!String(b.staffId||"").trim()||!String(b.phone||"").trim()||!officerLevels.length||!assignedPairs.length))return out({error:"Exam Officers require a unique Staff ID, phone number and at least one assigned course/level."},400);
     const { data: created, error: createError } = await db.auth.admin.createUser({ email, password, email_confirm: true });
     if (createError || !created.user) return out({ error: createError?.message || "Could not create administrator account." }, 400);
     const allowed = ["students","courses","assessments","results","admissions","admins","settings","cbt"];
@@ -765,9 +879,15 @@ Deno.serve(async (req: Request) => {
     const { data: profile, error } = await db.from("cbt_admin_profiles").insert({
       user_id: created.user.id, role: b.role, display_name: String(b.displayName || "").slice(0,160),
       assigned_department: String(b.assignedDepartment || "").slice(0,160), assigned_course_id: uuid(b.assignedCourseId) ? b.assignedCourseId : null,
-      status: "active", permissions,
+      staff_id: String(b.staffId || "").trim().toUpperCase().slice(0,80) || null, phone: String(b.phone || "").trim().slice(0,40),
+      assigned_levels: b.role==="exam_officer" ? officerLevels : (Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : ["100L","200L","300L"]),
+      status: b.role === "exam_officer" ? "pending" : "active", permissions,
     }).select("*").single();
-    if (error) { await db.auth.admin.deleteUser(created.user.id); return out({ error: "Administrator profile could not be created. The temporary Auth account was rolled back." }, 400); }
+    if (error) { await db.auth.admin.deleteUser(created.user.id); return out({ error: error.code === "23505" ? "This Staff/Officer ID is already registered." : "Administrator profile could not be created. The temporary Auth account was rolled back." }, 400); }
+    if (b.role === "exam_officer" && assignedPairs.length) {
+      const { error: assignmentError } = await db.from("cbt_exam_officer_assignments").insert(assignedPairs.map((x:any)=>({user_id:created.user.id,course_id:x.courseId,level:x.level})));
+      if (assignmentError) { await db.from("cbt_admin_profiles").delete().eq("user_id",created.user.id); await db.auth.admin.deleteUser(created.user.id); return out({ error: "Exam Officer course/level assignments could not be saved." }, 400); }
+    }
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "admin_account_created", entity_type: "administrator", entity_id: created.user.id, metadata: { email, role: b.role } });
     return out({ admin: { ...profile, email } });
   }
@@ -778,13 +898,32 @@ Deno.serve(async (req: Request) => {
     if (targetId === user.id && b.status === "suspended") return out({ error: "You cannot suspend your own active Super Admin account." }, 400);
     const patch: any = {};
     if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"].includes(b.role)) patch.role = b.role;
-    if (b.status !== undefined && ["active","suspended"].includes(b.status)) patch.status = b.status;
+    if (b.status !== undefined && ["active","pending","suspended"].includes(b.status)) patch.status = b.status;
     if (b.displayName !== undefined) patch.display_name = String(b.displayName).slice(0,160);
     if (b.assignedDepartment !== undefined) patch.assigned_department = String(b.assignedDepartment).slice(0,160);
     if (b.assignedCourseId !== undefined) patch.assigned_course_id = uuid(b.assignedCourseId) ? b.assignedCourseId : null;
+    if (b.staffId !== undefined) patch.staff_id = String(b.staffId || "").trim().toUpperCase().slice(0,80) || null;
+    if (b.phone !== undefined) patch.phone = String(b.phone || "").trim().slice(0,40);
+    if (b.assignedLevels !== undefined) patch.assigned_levels = Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : [];
     if (b.permissions !== undefined) patch.permissions = b.permissions;
+    const { data: targetProfile } = await db.from("cbt_admin_profiles").select("role,staff_id,phone,assigned_levels").eq("user_id",targetId).maybeSingle();
+    if (!targetProfile) return out({ error: "Administrator account was not found." }, 404);
+    const proposedRole=patch.role||targetProfile.role;
+    const proposedAssignments=Array.isArray(b.assignments)?b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)):null;
+    const {data:existingAssignments}=proposedAssignments===null?await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",targetId):{data:[]};
+    const officerStaffId=patch.staff_id!==undefined?patch.staff_id:targetProfile.staff_id;
+    const officerPhone=patch.phone!==undefined?patch.phone:targetProfile.phone;
+    const officerLevels=patch.assigned_levels!==undefined?patch.assigned_levels:targetProfile.assigned_levels;
+    const officerAssignments=proposedAssignments===null?existingAssignments:proposedAssignments;
+    if(proposedRole==="exam_officer"&&(!officerStaffId||!officerPhone||!Array.isArray(officerLevels)||!officerLevels.length||!officerAssignments?.length))return out({error:"An Exam Officer must have Staff ID, phone, assigned levels and at least one course/level assignment."},400);
     const { data, error } = await db.from("cbt_admin_profiles").update(patch).eq("user_id", targetId).select("*").single();
-    if (error) return out({ error: "Could not update administrator account." }, 400);
+    if (error) return out({ error: error.code === "23505" ? "This Staff/Officer ID is already registered." : "Could not update administrator account." }, 400);
+    if (b.assignments !== undefined) {
+      const rows = Array.isArray(b.assignments) ? b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)) : [];
+      const { error: clearError } = await db.from("cbt_exam_officer_assignments").delete().eq("user_id",targetId);
+      if (clearError) return out({ error: "Could not update Exam Officer assignments." }, 500);
+      if (rows.length) { const { error: addError } = await db.from("cbt_exam_officer_assignments").insert(rows.map((x:any)=>({user_id:targetId,course_id:x.courseId,level:x.level}))); if(addError)return out({error:"Could not save Exam Officer course/level assignments."},400); }
+    }
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "admin_account_updated", entity_type: "administrator", entity_id: targetId, metadata: patch });
     return out({ admin: data });
   }
