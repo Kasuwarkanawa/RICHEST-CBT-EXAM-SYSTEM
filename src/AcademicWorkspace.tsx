@@ -39,7 +39,12 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [packageMode,setPackageMode]=useState<'online'|'offline'|'both'>('both');
  const [questionDrafts,setQuestionDrafts]=useState<{text:string;options:string[];answer:number}[]>([{text:'',options:['','','',''],answer:0}]);
  const [selectedResults,setSelectedResults]=useState<string[]>([]);
- const [printRecord,setPrintRecord]=useState<{kind:'result'|'admission';value:any}|null>(null);
+ const [openMenu,setOpenMenu]=useState<string|null>('dashboard');
+ const [resultLevelFilter,setResultLevelFilter]=useState('all');
+ const [resultSessionFilter,setResultSessionFilter]=useState('all');
+ const [resultSemesterFilter,setResultSemesterFilter]=useState('all');
+ const [resultCourseFilter,setResultCourseFilter]=useState('all');
+ const [printRecord,setPrintRecord]=useState<{kind:'result'|'admission'|'level-results';value:any}|null>(null);
  const [adminRole,setAdminRole]=useState('admin');
  const [selectedPermissions,setSelectedPermissions]=useState<string[]>(ROLE_DEFAULTS.admin);
  const [editingAdmin,setEditingAdmin]=useState<AdminAccount|null>(null);
@@ -81,6 +86,8 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const studentFor=(id:string)=>students.find(s=>s.id===id);
  const courseFor=(id:string)=>courses.find(c=>c.id===id);
  const selectedPrintStudent=printRecord?.kind==='result'?studentFor(printRecord.value.student_id):printRecord?.kind==='admission'?studentFor(printRecord.value.student_id):undefined;
+ const filteredResults=useMemo(()=>results.filter(r=>(resultLevelFilter==='all'||r.level===resultLevelFilter)&&(resultSessionFilter==='all'||r.academic_session===resultSessionFilter)&&(resultSemesterFilter==='all'||r.semester===resultSemesterFilter)&&(resultCourseFilter==='all'||r.course_id===resultCourseFilter)),[results,resultLevelFilter,resultSessionFilter,resultSemesterFilter,resultCourseFilter]);
+ const printLevelResults=(level:string)=>setPrintRecord({kind:'level-results',value:{level,academic_session:resultSessionFilter,semester:resultSemesterFilter,course_id:resultCourseFilter}});
 
  const saveStudent=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
@@ -169,6 +176,14 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   {id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'},{id:'settings',label:'System Settings',icon:Building2,permission:'settings'}
  ];
  const availableSections=sectionItems.filter(x=>!x.permission||can(x.permission));
+ const menuGroups=[
+  {id:'dashboard',label:'Dashboard',icon:LayoutDashboard,items:['overview']},
+  {id:'students',label:'Students',icon:Users,items:['students','courses']},
+  {id:'academics',label:'Academics',icon:ClipboardCheck,items:['assessments','packages']},
+  {id:'results',label:'Results',icon:Award,items:['results']},
+  {id:'administration',label:'Administration',icon:ShieldCheck,items:['admissions','admins','settings']}
+ ].map(group=>({...group,items:availableSections.filter(item=>group.items.includes(item.id))})).filter(group=>group.items.length);
+ const activeMenu=menuGroups.find(group=>group.id===openMenu);
  const pageTitle=sectionItems.find(x=>x.id===section)?.label||'Overview';
 
  if(localAdminMode)return <section className="academic-shell"><div className="academic-offline"><ShieldCheck size={34}/><h2>Academic cloud workspace requires online admin access</h2><p>The Windows CBT offline workspace remains available on this computer. Connect to the internet and sign in to the secure cloud administrator account to manage college-wide students, courses, academic results and admission letters.</p></div></section>;
@@ -179,7 +194,8 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
    <div><p className="academic-kicker">RICHEST • ACADEMIC MANAGEMENT</p><h1>{pageTitle}</h1><p>{SCHOOL}</p></div>
    <div className="academic-heading-actions"><span className="academic-role"><ShieldCheck size={14}/>{String(data.profile?.role||'ADMIN') .replace(/_/g,' ').toUpperCase()}</span><button className="academic-icon-button" onClick={()=>void loadData()} title="Refresh records"><RefreshCw size={17}/></button></div>
   </header>
-  <nav className="academic-nav">{availableSections.map(item=><button key={item.id} className={section===item.id?'active':''} onClick={()=>setSection(item.id)}><item.icon size={16}/><span>{item.label}</span></button>)}</nav>
+  <nav className="academic-nav" aria-label="Administrator sections">{menuGroups.map(group=><button type="button" key={group.id} className={group.items.some(item=>item.id===section)?'active':''} aria-expanded={openMenu===group.id} onClick={()=>setOpenMenu(openMenu===group.id?null:group.id)}><group.icon size={16}/><span>{group.label}</span><span className="academic-tab-caret">⌄</span></button>)}</nav>
+  {activeMenu&&<div className="academic-subnav" role="group" aria-label={activeMenu.label+' menu'}>{activeMenu.items.map(item=><button type="button" key={item.id} className={section===item.id?'active':''} onClick={()=>{setSection(item.id);setOpenMenu(activeMenu.id);}}><item.icon size={15}/>{item.label}</button>)}</div>}
   {notice&&<div className="academic-toast"><CheckCircle2 size={16}/>{notice}<button onClick={()=>setNotice('')}><X size={14}/></button></div>}
   {error&&<div className="academic-error"><Ban size={16}/>{error}<button onClick={()=>void loadData()}>Retry</button></div>}
   {loading?<div className="academic-loading"><RefreshCw className="spin" size={24}/> Loading secure academic records…</div>:<>
