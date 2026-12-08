@@ -222,3 +222,37 @@
 .academic-course-subject-filters label{display:grid;gap:6px;font-size:12px;font-weight:650}
 .academic-course-subject-filters select{width:100%;min-width:0;padding:10px;border:1px solid var(--academic-border,#dce5df);border-radius:8px;background:var(--academic-surface,#fff);color:inherit}
 @media(max-width:620px){.academic-level-tabs{gap:6px}.academic-level-tabs button{padding:10px 5px}.academic-course-subject-filters{grid-template-columns:1fr}.academic-student-tabs button{flex:1;justify-content:center}}
+
+/* Exam Officer command workspace */
+.officer-registration-panel{border-color:#d6e5d9;background:linear-gradient(145deg,#fff,#f8fbf8)}
+.officer-photo-field{display:grid;gap:7px;align-content:start}
+.officer-photo-field>span,.officer-assignment-box>b{font-size:10px;font-weight:900;color:#53675a}
+.officer-photo-picker{width:118px;height:118px;border:1px dashed #a9c3b0;border-radius:12px;background:#f3f8f4;display:grid;place-items:center;overflow:hidden;cursor:pointer}
+.officer-photo-picker input{position:absolute;width:1px;height:1px;opacity:0}
+.officer-photo-picker img{width:100%;height:100%;object-fit:cover}
+.officer-photo-placeholder{display:grid;place-items:center;gap:7px;color:#52755e;font-size:10px;font-weight:800}
+.officer-photo-field small{font-size:9px;color:#819087}
+.officer-assignment-box{grid-column:1/-1;border:1px solid #e3ebe4;border-radius:10px;padding:12px;background:#fbfdfb}
+.officer-choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:10px}
+.officer-choice-grid label,.officer-level-choice label{display:flex;align-items:center;gap:7px;min-width:0;padding:8px;border:1px solid #e5ece6;border-radius:8px;background:#fff;color:#4e6456;font-size:9px}
+.officer-choice-grid input,.officer-level-choice input{accent-color:#1e6744;flex:none}
+.officer-level-choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.officer-list-title{margin-top:24px}
+.officer-avatar{width:58px;height:58px;display:grid;place-items:center;overflow:hidden;border-radius:12px;background:#e8f1e9;color:#205b3b}
+.officer-avatar img{width:100%;height:100%;object-fit:cover}
+.officer-admin-card{grid-template-columns:58px minmax(0,1fr) auto;align-items:start}
+.officer-admin-card .academic-admin-main h3{font-size:12px}
+.officer-admin-card .academic-admin-scope{line-height:1.8}
+.officer-admin-card>button{grid-column:1/-1}
+.officer-audit-overlay{position:fixed;inset:0;z-index:1200;background:#102b1dcc;display:grid;place-items:center;padding:18px}
+.officer-audit-modal{width:min(820px,100%);max-height:85vh;overflow:auto;background:#fff;border-radius:15px;padding:20px;box-shadow:0 20px 70px #071c1190}
+.officer-audit-modal>header{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;border-bottom:1px solid #e8eee9;padding-bottom:13px;margin-bottom:12px}
+.officer-audit-modal h2{font:800 17px Manrope;color:#174b36;margin:0 0 5px}
+.officer-audit-modal header p{font-size:10px;color:#829087;margin:0}
+.officer-audit-modal header button{border:0;border-radius:8px;background:#f0f5f1;color:#315c43;padding:8px}
+.officer-audit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.officer-audit-grid article{display:grid;gap:5px;padding:11px;border:1px solid #e4ebe5;border-radius:9px;background:#fbfdfb;min-width:0}
+.officer-audit-grid b{font-size:10px;color:#315c43;text-transform:capitalize}
+.officer-audit-grid span,.officer-audit-grid time,.officer-audit-grid small{font-size:9px;color:#77867c;overflow-wrap:anywhere}
+@media(max-width:900px){.officer-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.officer-admin-card{grid-template-columns:50px minmax(0,1fr)}.officer-avatar{width:50px;height:50px}}
+@media(max-width:600px){.officer-choice-grid,.officer-audit-grid{grid-template-columns:1fr}.officer-admin-card{grid-template-columns:44px minmax(0,1fr)}.officer-avatar{width:44px;height:44px}}
