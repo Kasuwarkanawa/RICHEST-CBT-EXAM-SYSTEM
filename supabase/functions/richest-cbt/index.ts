@@ -755,7 +755,7 @@ Deno.serve(async (req: Request) => {
     return out({ gradeBands:bands, admissionTemplate:template });
   }
 
-  const officerAvatarRoute = route.match(/^admin\\/academic\\/admins\\/([0-9a-f-]+)\\/avatar$/i);
+  const officerAvatarRoute = route.match(/^admin\/academic\/admins\/([0-9a-f-]+)\/avatar$/i);
   if (req.method === "POST" && officerAvatarRoute && uuid(officerAvatarRoute[1])) {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can upload Exam Officer photos." }, 403);
     const targetId = officerAvatarRoute[1];
@@ -775,7 +775,7 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"exam_officer_photo_uploaded",entity_type:"exam_officer",entity_id:targetId});
     return out({ photoPath:path, photoUrl:signed?.signedUrl || null });
   }
-  const officerAuditRoute = route.match(/^admin\\/academic\\/admins\\/([0-9a-f-]+)\\/audit$/i);
+  const officerAuditRoute = route.match(/^admin\/academic\/admins\/([0-9a-f-]+)\/audit$/i);
   if (req.method === "GET" && officerAuditRoute && uuid(officerAuditRoute[1])) {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can view officer audit logs." }, 403);
     const targetId=officerAuditRoute[1];
