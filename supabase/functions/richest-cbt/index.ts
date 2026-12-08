@@ -224,6 +224,7 @@ Deno.serve(async (req: Request) => {
     const scores = (scoreRes.data || []).filter((x: any) => scopedIds.has(x.student_id) && assessmentIds.has(x.assessment_id));
     const academicResults = (resultRes.data || []).filter((x: any) => scopedIds.has(x.student_id));
     const admissionLetters = (letterRes.data || []).filter((x: any) => scopedIds.has(x.student_id));
+    const { count: adminCount } = await db.from("cbt_admin_profiles").select("user_id", { count: "exact", head: true }).eq("status", "active");
     let adminAccounts: any[] = [];
     if (profile.role === "super_admin") {
       const { data: profiles, error: profilesError } = await db.from("cbt_admin_profiles").select("*").order("created_at", { ascending: false });
@@ -235,8 +236,8 @@ Deno.serve(async (req: Request) => {
     }
     return out({
       profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
-      courses: courseRes.data || [], students: students.map(publicCandidate),
-      studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })),
+      courses: courseRes.data || [], students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
+      studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, admissionLetters, adminAccounts,
       permissions: Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt"].map((k) => [k, can(user,k)])),
     });
@@ -276,7 +277,7 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await db.from("cbt_candidates").upsert(row, { onConflict: "reg_no" }).select("*").single();
     if (error) return out({ error: "Could not save student record. Check that the registration number is unique." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_student_saved", entity_type: "student", entity_id: data.id, metadata: { regNo: reg } });
-    return out({ student: publicCandidate(data), studentId: data.id });
+    return out({ student: { ...publicCandidate(data), id: data.id, isActive: data.is_active }, studentId: data.id });
   }
   const studentRoute = route.match(/^admin\/academic\/students\/([^/]+)$/);
   if (studentRoute && req.method === "DELETE") {
