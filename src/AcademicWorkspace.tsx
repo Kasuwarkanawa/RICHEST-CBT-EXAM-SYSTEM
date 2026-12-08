@@ -1,0 +1,240 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap, LayoutDashboard, Plus, Printer, RefreshCw, Search, ShieldCheck, Users, X, CheckCircle2, PauseCircle, Ban, Building2, Award } from 'lucide-react';
+import { cloudRequest, subscribeAcademicChanges } from './cloud';
+import './academic.css';
+
+type Section = 'overview' | 'students' | 'courses' | 'assessments' | 'results' | 'admissions' | 'admins';
+type Student = { id:string; regNo:string; name:string; department:string; courseOfStudy:string; level:string; session:string; academicYear:string; photo?:string; isActive:boolean };
+type Course = { id:string; code:string; name:string; department:string; description:string; levels:string[]; is_active:boolean };
+type Assessment = { id:string; title:string; assessment_type:string; course_id:string; level:string; academic_session:string; semester:string; duration_minutes:number|null; max_marks:number; status:string };
+type Score = { id:string; assessment_id:string; student_id:string; score:number; remarks:string };
+type Result = { id:string; student_id:string; course_id:string; level:string; academic_session:string; semester:string; classwork_score:number; classwork_max:number; ca_score:number; ca_max:number; exam_score:number; exam_max:number; total_score:number; grade:string; status:string; published_at?:string };
+type Letter = { id:string; reference_no:string; student_id:string; course_id:string; entry_level:string; academic_session:string; letter_date:string; signatory_name:string; signatory_title:string; status:string };
+type AdminAccount = { user_id:string; email:string; role:string; display_name:string; assigned_department:string; assigned_course_id:string|null; status:string; permissions:Record<string,boolean> };
+type WorkspaceData = { profile:any; courses:Course[]; students:Student[]; assessments:Assessment[]; scores:Score[]; academicResults:Result[]; admissionLetters:Letter[]; adminAccounts:AdminAccount[]; adminCount:number; permissions:Record<string,boolean> };
+const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
+const LEVELS=['100L','200L','300L'];
+const PERMISSIONS=['students','courses','assessments','results','admissions','admins','settings','cbt'];
+const ROLE_DEFAULTS:Record<string,string[]>={admin:['students','courses','assessments','results','admissions','cbt'],exam_officer:['students','assessments','results','cbt'],cbt_coordinator:['students','assessments','results','cbt'],admissions_officer:['students','admissions'],lecturer:['students','assessments','results']};
+const emptyData:WorkspaceData={profile:{},courses:[],students:[],assessments:[],scores:[],academicResults:[],admissionLetters:[],adminAccounts:[],adminCount:0,permissions:{}};
+const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
+
+export default function AcademicWorkspace({token,localAdminMode=false}:{token:string;localAdminMode?:boolean}){
+ const [section,setSection]=useState<Section>('overview');
+ const [data,setData]=useState<WorkspaceData>(emptyData);
+ const [loading,setLoading]=useState(true);
+ const [busy,setBusy]=useState(false);
+ const [notice,setNotice]=useState('');
+ const [error,setError]=useState('');
+ const [search,setSearch]=useState('');
+ const [levelFilter,setLevelFilter]=useState('all');
+ const [courseFilter,setCourseFilter]=useState('all');
+ const [editingStudent,setEditingStudent]=useState<Student|null>(null);
+ const [showStudentForm,setShowStudentForm]=useState(false);
+ const [showCourseForm,setShowCourseForm]=useState(false);
+ const [showAssessmentForm,setShowAssessmentForm]=useState(false);
+ const [selectedResults,setSelectedResults]=useState<string[]>([]);
+ const [printRecord,setPrintRecord]=useState<{kind:'result'|'admission';value:any}|null>(null);
+ const [adminRole,setAdminRole]=useState('admin');
+
+ const loadData=useCallback(async()=>{
+  if(!token||localAdminMode)return;
+  setLoading(true);setError('');
+  try{
+   const result=await cloudRequest('/admin/academic/bootstrap',token);
+   setData({...emptyData,...result});
+  }catch(e){setError(e instanceof Error?e.message:'Could not load the academic workspace.');}
+  finally{setLoading(false);}
+ },[token,localAdminMode]);
+
+ useEffect(()=>{
+  if(!token||localAdminMode){setLoading(false);return;}
+  void loadData();
+  const stop=subscribeAcademicChanges(token,()=>void loadData());
+  return stop;
+ },[token,localAdminMode,loadData]);
+
+ const request=async(path:string,body?:unknown,method:'POST'|'PUT'|'DELETE'='POST')=>cloudRequest('/admin/academic'+path,token,body,method);
+ const announce=(message:string)=>{setNotice(message);window.setTimeout(()=>setNotice(''),4200);};
+ const can=(key:string)=>Boolean(data.permissions[key]);
+ const students=data.students||[];
+ const courses=data.courses||[];
+ const assessments=data.assessments||[];
+ const results=data.academicResults||[];
+ const activeStudents=students.filter(s=>s.isActive);
+ const filteredStudents=useMemo(()=>students.filter(s=>
+  (levelFilter==='all'||s.level===levelFilter)&&
+  (courseFilter==='all'||courses.find(c=>c.id===courseFilter)?.name===s.courseOfStudy)&&
+  (s.regNo+' '+s.name+' '+s.courseOfStudy).toLowerCase().includes(search.toLowerCase())
+ ),[students,courses,levelFilter,courseFilter,search]);
+ const studentFor=(id:string)=>students.find(s=>s.id===id);
+ const courseFor=(id:string)=>courses.find(c=>c.id===id);
+ const selectedPrintStudent=printRecord?.kind==='result'?studentFor(printRecord.value.student_id):printRecord?.kind==='admission'?studentFor(printRecord.value.student_id):undefined;
+
+ const saveStudent=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
+  const payload={regNo:String(f.get('regNo')||'').trim().toUpperCase(),name:String(f.get('name')||'').trim(),courseId:String(f.get('courseId')||''),courseOfStudy:courseFor(String(f.get('courseId')||''))?.name||'',level:String(f.get('level')||''),session:String(f.get('session')||''),academicYear:String(f.get('academicYear')||''),isActive:f.get('isActive')==='on'};
+  setBusy(true);try{await request('/students',payload);await loadData();setShowStudentForm(false);setEditingStudent(null);announce('Student record saved to Supabase.');}catch(e){announce(e instanceof Error?e.message:'Student could not be saved.');}finally{setBusy(false);}
+ };
+ const deactivateStudent=async(student:Student)=>{
+  if(!window.confirm('Deactivate '+student.name+' ('+student.regNo+')?'))return;
+  setBusy(true);try{await request('/students/'+encodeURIComponent(student.regNo),undefined,'DELETE');await loadData();announce('Student record deactivated.');}catch(e){announce(e instanceof Error?e.message:'Could not deactivate student.');}finally{setBusy(false);}
+ };
+ const saveCourse=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);const payload={code:String(f.get('code')||''),name:String(f.get('name')||''),department:String(f.get('department')||''),description:String(f.get('description')||'')};
+  setBusy(true);try{await request('/courses',payload);await loadData();setShowCourseForm(false);announce('Course created.');}catch(e){announce(e instanceof Error?e.message:'Course could not be created.');}finally{setBusy(false);}
+ };
+ const toggleCourse=async(course:Course)=>{
+  setBusy(true);try{await request('/courses/'+course.id,{isActive:!course.is_active},'PUT');await loadData();announce('Course status updated.');}catch(e){announce(e instanceof Error?e.message:'Course status could not be updated.');}finally{setBusy(false);}
+ };
+ const saveAssessment=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);
+  const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||'')};
+  setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);announce('Assessment created.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
+ };
+ const updateAssessment=async(a:Assessment,status:string)=>{
+  setBusy(true);try{await request('/assessments/'+a.id,{status},'PUT');await loadData();announce('Assessment status updated.');}catch(e){announce(e instanceof Error?e.message:'Assessment update failed.');}finally{setBusy(false);}
+ };
+ const saveScore=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);
+  const payload={assessmentId:String(f.get('assessmentId')||''),studentId:String(f.get('studentId')||''),score:Number(f.get('score')||0),remarks:String(f.get('remarks')||'')};
+  setBusy(true);try{await request('/scores',payload);await loadData();(e.currentTarget as HTMLFormElement).reset();announce('Score saved; academic total and grade recalculated.');}catch(e){announce(e instanceof Error?e.message:'Score could not be saved.');}finally{setBusy(false);}
+ };
+ const publishResults=async()=>{
+  if(!selectedResults.length)return;
+  if(!window.confirm('Publish '+selectedResults.length+' official result(s)? Published results will appear in the official result register.'))return;
+  setBusy(true);try{const r=await request('/results/publish',{resultIds:selectedResults});await loadData();setSelectedResults([]);announce((r.published||0)+' result(s) published.');}catch(e){announce(e instanceof Error?e.message:'Results could not be published.');}finally{setBusy(false);}
+ };
+ const issueAdmission=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);
+  const payload={regNo:String(f.get('regNo')||''),courseId:String(f.get('courseId')||''),entryLevel:String(f.get('entryLevel')||''),academicSession:String(f.get('academicSession')||''),signatoryName:String(f.get('signatoryName')||'The Registrar'),signatoryTitle:String(f.get('signatoryTitle')||'Registrar')};
+  setBusy(true);try{const r=await request('/admissions',payload);await loadData();setPrintRecord({kind:'admission',value:r.letter});announce('Admission letter issued: '+r.letter.reference_no);}catch(e){announce(e instanceof Error?e.message:'Admission letter could not be issued.');}finally{setBusy(false);}
+ };
+ const createAdmin=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);
+  const permissions=Object.fromEntries(PERMISSIONS.map(k=>[k,f.get('perm_'+k)==='on']));
+  const payload={email:String(f.get('email')||''),password:String(f.get('password')||''),role:adminRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,permissions};
+  setBusy(true);try{await request('/admins',payload);await loadData();(e.currentTarget as HTMLFormElement).reset();announce('Administrator account created.');}catch(e){announce(e instanceof Error?e.message:'Administrator account could not be created.');}finally{setBusy(false);}
+ };
+ const toggleAdmin=async(a:AdminAccount)=>{
+  const next=a.status==='active'?'suspended':'active';
+  if(!window.confirm((next==='suspended'?'Suspend ':'Reactivate ')+a.email+'?'))return;
+  setBusy(true);try{await request('/admins/'+a.user_id,{status:next},'PUT');await loadData();announce('Administrator status updated.');}catch(e){announce(e instanceof Error?e.message:'Administrator status update failed.');}finally{setBusy(false);}
+ };
+ const sectionItems:{id:Section;label:string;icon:any;permission?:string}[]=[
+  {id:'overview',label:'Overview',icon:LayoutDashboard},{id:'students',label:'Students',icon:Users,permission:'students'},
+  {id:'courses',label:'Courses',icon:BookOpen,permission:'courses'},{id:'assessments',label:'Classwork & Exams',icon:ClipboardCheck,permission:'assessments'},
+  {id:'results',label:'Results',icon:Award,permission:'results'},{id:'admissions',label:'Admissions',icon:FileBadge,permission:'admissions'},
+  {id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'}
+ ];
+ const availableSections=sectionItems.filter(x=>!x.permission||can(x.permission));
+ const pageTitle=sectionItems.find(x=>x.id===section)?.label||'Overview';
+
+ if(localAdminMode)return <section className="academic-shell"><div className="academic-offline"><ShieldCheck size={34}/><h2>Academic cloud workspace requires online admin access</h2><p>The Windows CBT offline workspace remains available on this computer. Connect to the internet and sign in to the secure cloud administrator account to manage college-wide students, courses, academic results and admission letters.</p></div></section>;
+ if(!token)return <section className="academic-shell"><div className="academic-offline"><ShieldCheck size={34}/><h2>Secure administrator session required</h2><p>Sign in again to access the academic workspace.</p></div></section>;
+
+ return <section className="academic-shell">
+  <header className="academic-heading">
+   <div><p className="academic-kicker">RICHEST • ACADEMIC MANAGEMENT</p><h1>{pageTitle}</h1><p>{SCHOOL}</p></div>
+   <div className="academic-heading-actions"><span className="academic-role"><ShieldCheck size={14}/>{String(data.profile?.role||'ADMIN').replaceAll('_',' ').toUpperCase()}</span><button className="academic-icon-button" onClick={()=>void loadData()} title="Refresh records"><RefreshCw size={17}/></button></div>
+  </header>
+  <nav className="academic-nav">{availableSections.map(item=><button key={item.id} className={section===item.id?'active':''} onClick={()=>setSection(item.id)}><item.icon size={16}/><span>{item.label}</span></button>)}</nav>
+  {notice&&<div className="academic-toast"><CheckCircle2 size={16}/>{notice}<button onClick={()=>setNotice('')}><X size={14}/></button></div>}
+  {error&&<div className="academic-error"><Ban size={16}/>{error}<button onClick={()=>void loadData()}>Retry</button></div>}
+  {loading?<div className="academic-loading"><RefreshCw className="spin" size={24}/> Loading secure academic records…</div>:<>
+   {section==='overview'&&<div className="academic-content">
+    <div className="academic-welcome"><div><span>ACADEMIC SESSION MANAGEMENT</span><h2>Institutional Academic Control Centre</h2><p>Manage 100 Level to 300 Level students, assessments, official results and admission records from one secure workspace.</p></div><div className="academic-welcome-mark"><GraduationCap size={48}/></div></div>
+    <div className="academic-kpis">
+     <Kpi icon={Users} label="Total Students" value={students.length} note="100L • 200L • 300L" tone="green"/>
+     <Kpi icon={BookOpen} label="Health Science Courses" value={courses.length} note="Configured programmes" tone="blue"/>
+     <Kpi icon={ClipboardCheck} label="Active Classworks / Exams" value={assessments.filter(a=>a.status==='Active').length} note="Scheduled: "+assessments.filter(a=>a.status==='Scheduled').length tone="amber"/>
+     <Kpi icon={Award} label="Published Results" value={results.filter(r=>r.status==='Published').length} note="Official academic records" tone="violet"/>
+     <Kpi icon={FileBadge} label="Admission Letters" value={data.admissionLetters.length} note="Issued and recorded" tone="gold"/>
+     <Kpi icon={ShieldCheck} label="Active Admins" value={data.adminCount||1} note="Authorised system accounts" tone="slate"/>
+    </div>
+    <div className="academic-section-title"><div><h2>Management Control Panel</h2><p>Direct access to the main academic workflows</p></div><span>LIVE CLOUD DATA</span></div>
+    <div className="academic-action-grid">
+     <ActionCard icon={Users} title="Student Registry" desc="Add, edit, search and filter 100L–300L students" action="Manage students" onClick={()=>setSection('students')}/>
+     <ActionCard icon={BookOpen} title="Courses & Departments" desc="Manage approved Health Science programmes" action="Open courses" onClick={()=>setSection('courses')}/>
+     <ActionCard icon={ClipboardCheck} title="Classwork, CA & Exams" desc="Create assessments with duration and maximum marks" action="Manage assessments" onClick={()=>setSection('assessments')}/>
+     <ActionCard icon={Award} title="Results & Grading" desc="Enter scores, calculate grades and publish results" action="Open results" onClick={()=>setSection('results')}/>
+     <ActionCard icon={FileBadge} title="Admission Letters" desc="Generate and print official admission documents" action="Issue letter" onClick={()=>setSection('admissions')}/>
+     {data.profile?.role==='super_admin'&&<ActionCard icon={ShieldCheck} title="Admin & Permissions" desc="Create admins, assign departments and access rights" action="Manage admins" onClick={()=>setSection('admins')}/>}
+    </div>
+    <div className="academic-bottom-grid"><div className="academic-panel"><h3>Level Distribution</h3><div className="level-bars">{LEVELS.map(l=>{const n=students.filter(s=>s.level===l).length;const pct=students.length?Math.round(n/students.length*100):0;return <div key={l}><div><b>{l}</b><span>{n} students</span></div><i><em style={{width:pct+'%'}}/></i></div>})}</div></div><div className="academic-panel"><h3>System Status</h3><div className="academic-status-row"><span className="status-dot"/> Supabase database connected</div><div className="academic-status-row"><span className="status-dot"/> Realtime refresh enabled</div><div className="academic-status-row"><span className="status-dot"/> Role-based API access active</div><small>Signed in as {data.profile?.email||'RICHEST administrator'}</small></div></div>
+   </div>}
+   {section==='students'&&<div className="academic-content">
+    <div className="academic-section-title"><div><h2>Student Registry</h2><p>Search and maintain student records across all three levels</p></div>{can('students')&&<button className="academic-primary" onClick={()=>{setEditingStudent(null);setShowStudentForm(v=>!v)}}><Plus size={16}/> Add Student</button>}</div>
+    <div className="academic-filterbar"><div className="academic-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or matric number"/></div><select value={levelFilter} onChange={e=>setLevelFilter(e.target.value)}><option value="all">All levels</option>{LEVELS.map(l=><option key={l}>{l}</option>)}</select><select value={courseFilter} onChange={e=>setCourseFilter(e.target.value)}><option value="all">All courses</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><span>{filteredStudents.length} records</span></div>
+    {showStudentForm&&<div className="academic-form-panel"><div className="academic-form-title"><h3>{editingStudent?'Edit Student':'Register Student'}</h3><button onClick={()=>{setShowStudentForm(false);setEditingStudent(null)}}><X size={17}/></button></div><form key={editingStudent?.regNo||'new-student'} className="academic-form-grid" onSubmit={saveStudent}>
+     <Field label="Matric / Registration No"><input name="regNo" required defaultValue={editingStudent?.regNo||''} placeholder="RICHEST/2026/001" readOnly={Boolean(editingStudent)}/></Field>
+     <Field label="Student Full Name"><input name="name" required defaultValue={editingStudent?.name||''} placeholder="Full name"/></Field>
+     <Field label="Health Science Course"><select name="courseId" required defaultValue={courses.find(c=>c.name===editingStudent?.courseOfStudy)?.id||''}><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+     <Field label="Level"><select name="level" required defaultValue={editingStudent?.level||'100L'}>{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field>
+     <Field label="Academic Session"><input name="session" required defaultValue={editingStudent?.session||'2026/2027'} placeholder="2026/2027"/></Field>
+     <Field label="Academic Year"><input name="academicYear" defaultValue={editingStudent?.academicYear||'2026/2027'} placeholder="2026/2027"/></Field>
+     <label className="academic-check"><input type="checkbox" name="isActive" defaultChecked={editingStudent?.isActive!==false}/> Active student record</label>
+     <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Student</button>
+    </form></div>}
+    <div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Student</th><th>Matric No.</th><th>Course</th><th>Level</th><th>Session</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredStudents.map(s=><tr key={s.id}><td><b>{s.name}</b><small>{s.department}</small></td><td>{s.regNo}</td><td>{s.courseOfStudy}</td><td><span className="academic-level">{s.level}</span></td><td>{s.session}</td><td><span className={'academic-status '+(s.isActive?'good':'muted-status')}>{s.isActive?'Active':'Inactive'}</span></td><td><div className="academic-row-actions"><button onClick={()=>{setEditingStudent(s);setShowStudentForm(true)}}>Edit</button>{s.isActive&&<button className="danger" onClick={()=>void deactivateStudent(s)}>Deactivate</button>}</div></td></tr>)}{!filteredStudents.length&&<tr><td colSpan={7} className="academic-empty">No student records match these filters.</td></tr>}</tbody></table></div>
+   </div>}
+   {section==='courses'&&<div className="academic-content">
+    <div className="academic-section-title"><div><h2>Health Science Courses</h2><p>Programmes available for 100L, 200L and 300L</p></div>{can('courses')&&<button className="academic-primary" onClick={()=>setShowCourseForm(v=>!v)}><Plus size={16}/> Add Course</button>}</div>
+    {showCourseForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveCourse}><Field label="Course Code"><input name="code" required placeholder="e.g. CHEW"/></Field><Field label="Course Name"><input name="name" required placeholder="Official course name"/></Field><Field label="Department"><input name="department" required defaultValue="Health Science and Technology"/></Field><Field label="Description"><input name="description" placeholder="Short programme description"/></Field><button className="academic-primary" disabled={busy}>Save Course</button></form></div>}
+    <div className="academic-course-grid">{courses.map(c=><article className="academic-course-card" key={c.id}><div className="academic-course-icon"><BookOpen size={21}/></div><div className="academic-course-code">{c.code}</div><h3>{c.name}</h3><p>{c.department}</p><div className="academic-course-levels">{(c.levels||LEVELS).map(l=><span key={l}>{l}</span>)}</div><footer><span className={'academic-status '+(c.is_active?'good':'muted-status')}>{c.is_active?'Active':'Suspended'}</span>{can('courses')&&<button onClick={()=>void toggleCourse(c)}>{c.is_active?'Deactivate':'Activate'}</button>}</footer></article>)}</div>
+   </div>}
+   {section==='assessments'&&<div className="academic-content">
+    <div className="academic-section-title"><div><h2>Classwork, Test (CA) & Semester Exams</h2><p>Create assessments by course, level and academic session</p></div>{can('assessments')&&<button className="academic-primary" onClick={()=>setShowAssessmentForm(v=>!v)}><Plus size={16}/> Create Assessment</button>}</div>
+    {showAssessmentForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveAssessment}>
+     <Field label="Assessment Title"><input name="title" required placeholder="e.g. Human Anatomy CA 1"/></Field>
+     <Field label="Assessment Type"><select name="assessmentType"><option>Classwork</option><option>Test (CA)</option><option>Semester Exam</option></select></Field>
+     <Field label="Course"><select name="courseId" required><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+     <Field label="Level"><select name="level">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field>
+     <Field label="Academic Session"><input name="academicSession" required defaultValue="2026/2027"/></Field>
+     <Field label="Semester"><select name="semester"><option>First Semester</option><option>Second Semester</option></select></Field>
+     <Field label="Duration (minutes)"><input name="durationMinutes" type="number" min="1" max="600" placeholder="Optional for classwork"/></Field>
+     <Field label="Maximum Marks"><input name="maxMarks" type="number" min="1" max="1000" required defaultValue="100"/></Field>
+     <Field label="Status"><select name="status"><option>Scheduled</option><option>Active</option><option>Closed</option></select></Field>
+     <Field label="Instructions"><input name="instructions" placeholder="Optional instructions"/></Field>
+     <button className="academic-primary" disabled={busy}>Save Assessment</button>
+    </form></div>}
+    <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}><div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.status==='Active'?'good':a.status==='Closed'?'muted-status':'scheduled')}>{a.status}</span></div><h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level}</p><div className="academic-assessment-meta"><span>{a.academic_session}</span><span>{a.semester}</span><span>{a.max_marks} marks</span>{a.duration_minutes&&<span>{a.duration_minutes} min</span>}</div>{can('assessments')&&<footer><button onClick={()=>void updateAssessment(a,a.status==='Closed'?'Scheduled':'Closed')}>{a.status==='Closed'?'Reopen':'Close assessment'}</button></footer>}</article>)}</div>
+    {!assessments.length&&<div className="academic-empty-card">No assessments created yet.</div>}
+   </div>}
+   {section==='results'&&<div className="academic-content">
+    <div className="academic-section-title"><div><h2>Official Results & Grading</h2><p>Enter assessment scores and calculate weighted totals and grades</p></div>{data.profile?.role==='super_admin'&&<button className="academic-primary" disabled={!selectedResults.length||busy} onClick={()=>void publishResults()}><Award size={16}/> Publish Selected ({selectedResults.length})</button>}</div>
+    <div className="academic-form-panel"><h3>Enter Student Assessment Score</h3><form className="academic-form-grid" onSubmit={saveScore}><Field label="Assessment"><select name="assessmentId" required><option value="">Select assessment</option>{assessments.map(a=><option key={a.id} value={a.id}>{a.title} • {a.level} • {a.academic_session}</option>)}</select></Field><Field label="Student"><select name="studentId" required><option value="">Select student</option>{activeStudents.map(s=><option key={s.id} value={s.id}>{s.regNo} — {s.name}</option>)}</select></Field><Field label="Score"><input name="score" type="number" min="0" step="0.01" required placeholder="Score obtained"/></Field><Field label="Remarks"><input name="remarks" placeholder="Optional remarks"/></Field><button className="academic-primary" disabled={busy}>Save Score & Recalculate</button></form></div>
+    <div className="academic-table-wrap"><table className="academic-table"><thead><tr><th><input type="checkbox" checked={results.length>0&&selectedResults.length===results.filter(r=>r.status==='Draft').length} onChange={e=>setSelectedResults(e.target.checked?results.filter(r=>r.status==='Draft').map(r=>r.id):[])}/></th><th>Student</th><th>Course / Level</th><th>Session</th><th>Classwork</th><th>CA</th><th>Exam</th><th>Total</th><th>Grade</th><th>Status</th><th>Slip</th></tr></thead><tbody>{results.map(r=>{const s=studentFor(r.student_id);return <tr key={r.id}><td><input type="checkbox" disabled={r.status==='Published'||data.profile?.role!=='super_admin'} checked={selectedResults.includes(r.id)} onChange={e=>setSelectedResults(p=>e.target.checked?[...p,r.id]:p.filter(x=>x!==r.id))}/></td><td><b>{s?.name||'Student'}</b><small>{s?.regNo}</small></td><td>{courseFor(r.course_id)?.name||'Course'}<small>{r.level}</small></td><td>{r.academic_session}<small>{r.semester}</small></td><td>{r.classwork_score}/{r.classwork_max}</td><td>{r.ca_score}/{r.ca_max}</td><td>{r.exam_score}/{r.exam_max}</td><td><b>{Number(r.total_score).toFixed(2)}%</b></td><td><span className="academic-grade">{r.grade}</span></td><td><span className={'academic-status '+(r.status==='Published'?'good':'scheduled')}>{r.status}</span></td><td><button className="academic-text-button" onClick={()=>setPrintRecord({kind:'result',value:r})}><Printer size={14}/> Print</button></td></tr>})}{!results.length&&<tr><td colSpan={11} className="academic-empty">No academic results have been calculated yet. Enter assessment scores above.</td></tr>}</tbody></table></div>
+   </div>}
+   {section==='admissions'&&<div className="academic-content">
+    <div className="academic-section-title"><div><h2>Admission Letter Office</h2><p>Issue official admission letters with a unique reference number</p></div></div>
+    <div className="academic-form-panel"><h3>Generate New Admission Letter</h3><form className="academic-form-grid" onSubmit={issueAdmission}><Field label="Student"><select name="regNo" required><option value="">Select student</option>{students.map(s=><option key={s.id} value={s.regNo}>{s.regNo} — {s.name}</option>)}</select></Field><Field label="Admitted Course"><select name="courseId" required><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field><Field label="Entry Level"><select name="entryLevel">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field><Field label="Academic Session"><input name="academicSession" required defaultValue="2026/2027"/></Field><Field label="Signatory Name"><input name="signatoryName" defaultValue="The Registrar"/></Field><Field label="Signatory Title"><input name="signatoryTitle" defaultValue="Registrar"/></Field><button className="academic-primary" disabled={busy}><FileBadge size={15}/> Issue Admission Letter</button></form></div>
+    <div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Reference No.</th><th>Student</th><th>Course</th><th>Entry Level</th><th>Session</th><th>Date</th><th>Status</th><th>Print</th></tr></thead><tbody>{data.admissionLetters.map(l=>{const s=studentFor(l.student_id);return <tr key={l.id}><td><b>{l.reference_no}</b></td><td>{s?.name||'Student'}<small>{s?.regNo}</small></td><td>{courseFor(l.course_id)?.name||'Course'}</td><td>{l.entry_level}</td><td>{l.academic_session}</td><td>{moneyDate(l.letter_date)}</td><td><span className="academic-status good">{l.status}</span></td><td><button className="academic-text-button" onClick={()=>setPrintRecord({kind:'admission',value:l})}><Printer size={14}/> Print</button></td></tr>})}{!data.admissionLetters.length&&<tr><td colSpan={8} className="academic-empty">No admission letters have been issued yet.</td></tr>}</tbody></table></div>
+   </div>}
+   {section==='admins'&&<div className="academic-content">
+    {data.profile?.role!=='super_admin'?<div className="academic-empty-card">Only the Super Admin can manage administrator accounts.</div>:<>
+     <div className="academic-section-title"><div><h2>Administrator & Role Management</h2><p>Create accounts, assign departments and control permissions</p></div><span className="academic-role"><ShieldCheck size={14}/> SUPER ADMIN CONTROL</span></div>
+     <div className="academic-form-panel"><h3>Create Administrator Account</h3><form className="academic-form-grid" onSubmit={createAdmin}>
+      <Field label="Admin Full Name"><input name="displayName" required placeholder="Full name"/></Field><Field label="Admin Email"><input name="email" type="email" required placeholder="official@richest.edu.ng"/></Field><Field label="Temporary Password (12+ characters)"><input name="password" type="password" minLength={12} required placeholder="Set a secure password"/></Field>
+      <Field label="Role"><select name="role" value={adminRole} onChange={e=>setAdminRole(e.target.value)}><option value="admin">Admin</option><option value="exam_officer">Exam Officer</option><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer / Department Admin</option></select></Field>
+      <Field label="Assigned Department"><input name="assignedDepartment" placeholder="Optional department"/></Field><Field label="Assigned Course"><select name="assignedCourseId"><option value="">All / no specific course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+      <div className="academic-permissions"><b>Permission Matrix</b><div>{PERMISSIONS.map(p=><label key={p}><input type="checkbox" name={'perm_'+p} defaultChecked={ROLE_DEFAULTS[adminRole]?.includes(p)||false}/>{p.replaceAll('_',' ')}</label>)}</div></div>
+      <button className="academic-primary" disabled={busy}><Plus size={15}/> Create Admin</button>
+     </form></div>
+     <div className="academic-admin-grid">{data.adminAccounts.map(a=><article className="academic-admin-card" key={a.user_id}><div className="academic-admin-avatar">{(a.display_name||a.email||'A').slice(0,1).toUpperCase()}</div><div className="academic-admin-main"><h3>{a.display_name||'Administrator'}</h3><p>{a.email}</p><span>{a.role.replaceAll('_',' ').toUpperCase()}</span></div><span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status}</span><div className="academic-admin-scope">{a.assigned_department||'College-wide'}{a.assigned_course_id?' • '+(courseFor(a.assigned_course_id)?.name||'Assigned course'):''}</div><div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div><button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend account':'Reactivate account'}</button></article>)}</div>
+    </>}
+   </div>}
+  </>}
+  {printRecord&&<div className="academic-print-overlay"><div className="academic-print-actions"><button className="academic-secondary-button" onClick={()=>setPrintRecord(null)}>Close</button><button className="academic-primary" onClick={()=>window.print()}><Printer size={15}/> Print / Save PDF</button></div><article className="academic-document">
+   <div className="academic-document-top"><span>OFFICIAL COLLEGE DOCUMENT</span><span>{printRecord.kind==='result'?'ACADEMIC RECORD':'ADMISSIONS OFFICE'}</span></div>
+   <div className="academic-document-brand"><div className="academic-document-crest"><GraduationCap size={30}/></div><div><h2>{SCHOOL}</h2><p>KANO STATE, NIGERIA</p><b>OFFICIAL ACADEMIC RECORDS</b></div></div><div className="academic-document-rule"/>
+   {printRecord.kind==='result'?<><div className="academic-document-ref">STATEMENT OF RESULT • {printRecord.value.academic_session}</div><h3>OFFICIAL STATEMENT OF RESULT</h3><div className="academic-document-details"><span>Student Name</span><b>{selectedPrintStudent?.name}</b><span>Matriculation Number</span><b>{selectedPrintStudent?.regNo}</b><span>Course</span><b>{courseFor(printRecord.value.course_id)?.name}</b><span>Level / Semester</span><b>{printRecord.value.level} • {printRecord.value.semester}</b></div><table className="academic-document-table"><tbody><tr><th>Assessment Component</th><th>Score</th><th>Maximum</th></tr><tr><td>Classwork</td><td>{printRecord.value.classwork_score}</td><td>{printRecord.value.classwork_max}</td></tr><tr><td>Test / CA</td><td>{printRecord.value.ca_score}</td><td>{printRecord.value.ca_max}</td></tr><tr><td>Semester Examination</td><td>{printRecord.value.exam_score}</td><td>{printRecord.value.exam_max}</td></tr></tbody></table><div className="academic-result-total"><span>FINAL SCORE</span><b>{Number(printRecord.value.total_score).toFixed(2)}%</b><span>GRADE</span><b>{printRecord.value.grade}</b></div><p className="academic-document-note">This statement is an official academic record generated by the RICHEST Academic Management System. Result status: {printRecord.value.status}.</p></>:<><div className="academic-document-ref">REFERENCE: {printRecord.value.reference_no} <span>DATE: {moneyDate(printRecord.value.letter_date)}</span></div><h3>OFFER OF ADMISSION</h3><p>Dear <b>{selectedPrintStudent?.name}</b>,</p><p>We are pleased to offer you admission into <b>{courseFor(printRecord.value.course_id)?.name}</b> at {SCHOOL} for the <b>{printRecord.value.academic_session}</b> academic session.</p><div className="academic-document-details"><span>Matriculation Number</span><b>{selectedPrintStudent?.regNo}</b><span>Programme</span><b>{courseFor(printRecord.value.course_id)?.name}</b><span>Entry Level</span><b>{printRecord.value.entry_level}</b><span>Academic Session</span><b>{printRecord.value.academic_session}</b></div><p>Please comply with the College's registration requirements and academic regulations. We congratulate you on this offer and wish you success in your studies.</p><div className="academic-signature"><div><b>{printRecord.value.signatory_name}</b><span>{printRecord.value.signatory_title}</span></div><div className="academic-stamp">OFFICIAL<br/>COLLEGE SEAL</div></div></>}
+   <footer className="academic-document-footer">Hajiya Rakiya Gerawa College of Health Science and Technology, Kano • Official Institutional Document</footer>
+  </article></div>}
+ </section>;
+}
+
+function Field({label,children}:{label:string;children:any}){return <label className="academic-field"><span>{label}</span>{children}</label>}
+function Kpi({icon:Icon,label,value,note,tone}:{icon:any;label:string;value:number;note:string;tone:string}){return <article className="academic-kpi"><span className={'academic-kpi-icon '+tone}><Icon size={19}/></span><p>{label}</p><strong>{value.toLocaleString()}</strong><small>{note}</small></article>}
+function ActionCard({icon:Icon,title,desc,action,onClick}:{icon:any;title:string;desc:string;action:string;onClick:()=>void}){return <button className="academic-action-card" onClick={onClick}><span><Icon size={20}/></span><b>{title}</b><small>{desc}</small><em>{action} →</em></button>}
