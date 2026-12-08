@@ -137,7 +137,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   finally{setBusy(false);}
  };
  const downloadStudentCsvTemplate=()=>{
-  const csv='registration_number,full_name,course,level,session,academic_year,photo_url\\n';
+  const csv='registration_number,full_name,course,level,session,academic_year,photo_url';
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   const anchor=document.createElement('a');anchor.href=url;anchor.download='RICHEST-student-register-template.csv';anchor.click();URL.revokeObjectURL(url);
  };
