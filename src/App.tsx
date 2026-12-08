@@ -219,8 +219,19 @@ export default function App(){
  const importOfflinePackage=async(file:File)=>{
   try{
    if(!isDesktop||!localAdminMode||!lanToken)throw new Error('Sign in to this computer’s administrator account before importing CBT data.');
-   const data=JSON.parse(await file.text());
-   if(data?.format!=='RICHEST_CBT_OFFLINE_DATA'||data?.version!==1)throw new Error('This is not a valid RICHEST offline data package.');
+   let data=JSON.parse(await file.text());
+   if(data?.version!==1||data?.school!==SCHOOL)throw new Error('This is not a valid RICHEST CBT package for this College.');
+   if(data.format==='RICHEST_CBT_EXAM_PACKAGE'){
+    const e=data.exam;
+    if(!e||typeof e.id!=='string'||typeof e.title!=='string'||typeof e.course!=='string'||!Number.isFinite(Number(e.duration))||Number(e.duration)<1||!Array.isArray(e.questions)||!Array.isArray(e.assigned)||!Array.isArray(data.candidates))throw new Error('The assessment package is incomplete.');
+    if(!e.questions.length||e.questions.some((q:any)=>!q||typeof q.text!=='string'||!q.text.trim()||!Array.isArray(q.options)||q.options.length<2||q.options.length>6||!q.options.every((v:any)=>typeof v==='string'&&v.trim())||!Number.isInteger(q.answer)||q.answer<0||q.answer>=q.options.length))throw new Error('The assessment package contains an invalid question or answer key.');
+    const assigned=[...new Set(e.assigned.map((v:any)=>String(v||'').trim().toUpperCase()).filter(Boolean))];
+    const candidateMap=new Map(data.candidates.filter((c:any)=>c&&typeof c.regNo==='string'&&assigned.includes(c.regNo.trim().toUpperCase())&&typeof c.name==='string'&&c.name.trim()).map((c:any)=>[c.regNo.trim().toUpperCase(),{...c,regNo:c.regNo.trim().toUpperCase(),photo:c.photo||c.photoUrl||''}]));
+    if(!assigned.length||candidateMap.size!==assigned.length)throw new Error('The package does not contain every assigned student record.');
+    data={format:'RICHEST_CBT_OFFLINE_DATA',version:1,school:SCHOOL,exportedAt:data.exportedAt||new Date().toISOString(),candidates:[...candidateMap.values()],exams:[{...e,assigned,status:'Published'}]};
+   }else if(data.format!=='RICHEST_CBT_OFFLINE_DATA'||!Array.isArray(data.candidates)||!Array.isArray(data.exams)){
+    throw new Error('Unsupported CBT package. Select a generated RICHEST CBT assessment package.');
+   }
    const base=candidateServerUrl.trim().replace(/\/$/,'');
    if(!base)throw new Error('The offline CBT storage is not ready. Restart the Windows CBT application.');
    const response=await fetch(base+'/api/desktop/import',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+lanToken},body:JSON.stringify(data)});
