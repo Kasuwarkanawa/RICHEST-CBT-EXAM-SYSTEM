@@ -161,6 +161,23 @@ Deno.serve(async (req: Request) => {
     if(error)return out({error:"Could not load available courses."},500);
     return out({courses:data||[]});
   }
+  if (req.method === "GET" && route === "public/exam-officer-preview") {
+    const identifier=String(new URL(req.url).searchParams.get("identifier")||"").trim();
+    if(!identifier || identifier.length>160)return out({matched:false});
+    let targetUserId="";
+    if(identifier.includes("@")){
+      const {data:listed,error}=await db.auth.admin.listUsers({page:1,perPage:1000});
+      if(!error){const found=(listed.users||[]).find((x:any)=>String(x.email||"").toLowerCase()===identifier.toLowerCase());targetUserId=found?.id||"";}
+    }else{
+      const {data:profile}=await db.from("cbt_admin_profiles").select("user_id").eq("staff_id",identifier).maybeSingle();
+      targetUserId=profile?.user_id||"";
+    }
+    if(!targetUserId)return out({matched:false});
+    const {data:profile}=await db.from("cbt_admin_profiles").select("user_id,role,display_name,staff_id,photo_path,status").eq("user_id",targetUserId).maybeSingle();
+    if(!profile||profile.role!=="exam_officer")return out({matched:false});
+    const {data:signed}=profile.photo_path?await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path,300):{data:null};
+    return out({matched:true,fullName:profile.display_name,staffId:profile.staff_id,photoUrl:signed?.signedUrl||null,status:profile.status});
+  }
   if (req.method === "GET" && route === "public/subjects") {
     const p=new URL(req.url).searchParams,courseId=p.get("courseId")||"",level=p.get("level")||"",session=p.get("session")||"",semester=p.get("semester")||"First Semester";
     if(!uuid(courseId)||!["100L","200L","300L"].includes(level)||!session.trim())return out({error:"Choose a valid course, level and academic session."},400);
@@ -471,7 +488,7 @@ Deno.serve(async (req: Request) => {
     }
     return out({
       profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
-      courses: courseRes.data || [], students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
+      courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (!assignedCourseIds.length && !profile.assigned_course_id && !profile.assigned_department) || assignedCourseIds.includes(x.id) || x.id===profile.assigned_course_id || x.department===profile.assigned_department), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, admissionLetters, packages, adminAccounts,
       settings: {
