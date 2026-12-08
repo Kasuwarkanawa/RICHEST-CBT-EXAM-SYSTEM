@@ -4,20 +4,20 @@ import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap,
 import { cloudRequest, subscribeAcademicChanges } from './cloud';
 import './academic.css';
 
-type Section = 'overview' | 'students' | 'courses' | 'assessments' | 'results' | 'admissions' | 'admins' | 'settings';
+type Section = 'overview' | 'students' | 'courses' | 'assessments' | 'packages' | 'results' | 'admissions' | 'admins' | 'settings';
 type Student = { id:string; regNo:string; name:string; department:string; courseOfStudy:string; level:string; session:string; academicYear:string; photo?:string; isActive:boolean };
 type Course = { id:string; code:string; name:string; department:string; description:string; levels:string[]; is_active:boolean };
-type Assessment = { id:string; title:string; assessment_type:string; course_id:string; level:string; academic_session:string; semester:string; duration_minutes:number|null; max_marks:number; status:string };
+type Assessment = { id:string; title:string; assessment_type:string; course_id:string; level:string; academic_session:string; semester:string; duration_minutes:number|null; max_marks:number; status:string; cbt_questions?:{text:string;options:string[];answer:number}[]; cbt_package_status?:string };
 type Score = { id:string; assessment_id:string; student_id:string; score:number; remarks:string };
 type Result = { id:string; student_id:string; course_id:string; level:string; academic_session:string; semester:string; classwork_score:number; classwork_max:number; ca_score:number; ca_max:number; exam_score:number; exam_max:number; total_score:number; grade:string|null; status:string; published_at?:string };
 type Letter = { id:string; reference_no:string; student_id:string; course_id:string; entry_level:string; academic_session:string; letter_date:string; signatory_name:string; signatory_title:string; status:string };
 type AdminAccount = { user_id:string; email:string; role:string; display_name:string; assigned_department:string; assigned_course_id:string|null; status:string; permissions:Record<string,boolean> };
-type WorkspaceData = { profile:any; courses:Course[]; students:Student[]; assessments:Assessment[]; scores:Score[]; academicResults:Result[]; admissionLetters:Letter[]; adminAccounts:AdminAccount[]; adminCount:number; permissions:Record<string,boolean>; settings:{gradeBands:{grade:string;minimum:number|string}[];admissionTemplate:{title?:string;openingLine?:string;body?:string;signatoryName?:string;signatoryTitle?:string}} };
+type WorkspaceData = { profile:any; courses:Course[]; students:Student[]; assessments:Assessment[]; scores:Score[]; academicResults:Result[]; admissionLetters:Letter[]; packages:any[]; adminAccounts:AdminAccount[]; adminCount:number; permissions:Record<string,boolean>; settings:{gradeBands:{grade:string;minimum:number|string}[];admissionTemplate:{title?:string;openingLine?:string;body?:string;signatoryName?:string;signatoryTitle?:string}} };
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
 const LEVELS=['100L','200L','300L'];
 const PERMISSIONS=['students','courses','assessments','results','admissions','admins','settings','cbt'];
 const ROLE_DEFAULTS:Record<string,string[]>={admin:['students','courses','assessments','results','admissions','cbt'],exam_officer:['students','assessments','results','cbt'],cbt_coordinator:['students','assessments','results','cbt'],admissions_officer:['students','admissions'],lecturer:['students','assessments','results'],department_admin:['students','courses','assessments','results','admissions']};
-const emptyData:WorkspaceData={profile:{},courses:[],students:[],assessments:[],scores:[],academicResults:[],admissionLetters:[],adminAccounts:[],adminCount:0,permissions:{},settings:{gradeBands:[],admissionTemplate:{}}};
+const emptyData:WorkspaceData={profile:{},courses:[],students:[],assessments:[],scores:[],academicResults:[],admissionLetters:[],packages:[],adminAccounts:[],adminCount:0,permissions:{},settings:{gradeBands:[],admissionTemplate:{}}};
 const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
 
 export default function AcademicWorkspace({token,localAdminMode=false}:{token:string;localAdminMode?:boolean}){
@@ -35,6 +35,8 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [showStudentForm,setShowStudentForm]=useState(false);
  const [showCourseForm,setShowCourseForm]=useState(false);
  const [showAssessmentForm,setShowAssessmentForm]=useState(false);
+ const [packageVersions,setPackageVersions]=useState<string[]>(['Windows 10','Windows 11']);
+ const [packageMode,setPackageMode]=useState<'online'|'offline'|'both'>('both');
  const [selectedResults,setSelectedResults]=useState<string[]>([]);
  const [printRecord,setPrintRecord]=useState<{kind:'result'|'admission';value:any}|null>(null);
  const [adminRole,setAdminRole]=useState('admin');
@@ -97,8 +99,17 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  };
  const saveAssessment=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const f=new FormData(e.currentTarget);
-  const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||'')};
+  let questions:any[]=[];try{const raw=String(f.get('cbtQuestions')||'').trim();questions=raw?JSON.parse(raw):[];if(!Array.isArray(questions))throw new Error('Questions must be a JSON array.');}catch{announce('CBT Questions must be valid JSON. Use the example shown below and set answer as a zero-based option index.');return;}
+  const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||''),questions};
   setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);announce('Assessment created.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
+ };
+ const approvePackage=async(a:Assessment)=>{
+  if(!window.confirm('Approve '+a.title+' for CBT package generation?'))return;
+  setBusy(true);try{await request('/assessments/'+a.id+'/approve-package',{},'POST');await loadData();announce('CBT package approved. You can now generate Windows packages.');}catch(e){announce(e instanceof Error?e.message:'Package approval failed.');}finally{setBusy(false);}
+ };
+ const generatePackage=async(a:Assessment)=>{
+  if(!packageVersions.length){announce('Select at least one Windows version.');return;}
+  setBusy(true);try{const result=await request('/assessments/'+a.id+'/generate-package',{windowsVersions:packageVersions,mode:packageMode});const blob=new Blob([JSON.stringify(result.payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='RICHEST-CBT-'+a.id+'-'+packageMode.toUpperCase()+'.json';link.click();URL.revokeObjectURL(url);await loadData();announce('Exam data package generated with '+result.payload.candidates.length+' student records. Download it and import it into the Windows CBT application.');}catch(e){announce(e instanceof Error?e.message:'Windows package generation failed.');}finally{setBusy(false);}
  };
  const updateAssessment=async(a:Assessment,status:string)=>{
   setBusy(true);try{await request('/assessments/'+a.id,{status},'PUT');await loadData();announce('Assessment status updated.');}catch(e){announce(e instanceof Error?e.message:'Assessment update failed.');}finally{setBusy(false);}
@@ -146,7 +157,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  };
  const sectionItems:{id:Section;label:string;icon:any;permission?:string}[]=[
   {id:'overview',label:'Overview',icon:LayoutDashboard},{id:'students',label:'Students',icon:Users,permission:'students'},
-  {id:'courses',label:'Courses',icon:BookOpen,permission:'courses'},{id:'assessments',label:'Classwork & Exams',icon:ClipboardCheck,permission:'assessments'},
+  {id:'courses',label:'Courses',icon:BookOpen,permission:'courses'},{id:'assessments',label:'Classwork & Exams',icon:ClipboardCheck,permission:'assessments'},{id:'packages',label:'CBT Packages',icon:Download,permission:'cbt'},
   {id:'results',label:'Results',icon:Award,permission:'results'},{id:'admissions',label:'Admissions',icon:FileBadge,permission:'admissions'},
   {id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'},{id:'settings',label:'System Settings',icon:Building2,permission:'settings'}
  ];
@@ -219,10 +230,33 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      <Field label="Maximum Marks"><input name="maxMarks" type="number" min="1" max="1000" required defaultValue="100"/></Field>
      <Field label="Status"><select name="status"><option>Scheduled</option><option>Active</option><option>Closed</option></select></Field>
      <Field label="Instructions"><input name="instructions" placeholder="Optional instructions"/></Field>
-     <button className="academic-primary" disabled={busy}>Save Assessment</button>
+     <Field label="CBT Questions (JSON)"><textarea name="cbtQuestions" rows={5} placeholder={'[{"text":"What is anatomy?","options":["Study of body","Study of plants"],"answer":0}]'}/></Field>
+     <p className="academic-help">Each question needs text, 2–6 options, and answer as a zero-based index (0 = first option). Correct answers are kept in the secured admin database and are not sent in the student question view.</p>
+     <button className="academic-primary" disabled={busy}>Save Assessment for Approval</button>
     </form></div>}
-    <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}><div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.status==='Active'?'good':a.status==='Closed'?'muted-status':'scheduled')}>{a.status}</span></div><h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level}</p><div className="academic-assessment-meta"><span>{a.academic_session}</span><span>{a.semester}</span><span>{a.max_marks} marks</span>{a.duration_minutes&&<span>{a.duration_minutes} min</span>}</div>{can('assessments')&&<footer><button onClick={()=>void updateAssessment(a,a.status==='Closed'?'Scheduled':'Closed')}>{a.status==='Closed'?'Reopen':'Close assessment'}</button></footer>}</article>)}</div>
+    <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}><div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.status==='Active'?'good':a.status==='Closed'?'muted-status':'scheduled')}>{a.status}</span></div><h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level}</p><div className="academic-assessment-meta"><span>{a.academic_session}</span><span>{a.semester}</span><span>{a.max_marks} marks</span>{a.duration_minutes&&<span>{a.duration_minutes} min</span>}</div><div className="academic-assessment-meta"><span>CBT package: {a.cbt_package_status||'not requested'}</span><span>{(a.cbt_questions||[]).length} CBT questions</span></div>{can('assessments')&&<footer><button onClick={()=>void updateAssessment(a,a.status==='Closed'?'Scheduled':'Closed')}>{a.status==='Closed'?'Reopen':'Close assessment'}</button></footer>}</article>)}</div>
     {!assessments.length&&<div className="academic-empty-card">No assessments created yet.</div>}
+   </div>}
+   {section==='packages'&&<div className="academic-content">
+    <div className="academic-section-title"><div><h2>CBT Package Approval & Generation</h2><p>Save assessments first, obtain Super Admin approval, then build the student exam data package.</p></div><span className="academic-role">CONTROLLED RELEASE</span></div>
+    <div className="academic-form-panel">
+     <h3>Windows Package Target</h3>
+     <div className="academic-form-grid">
+      <Field label="Windows versions"><div className="academic-permissions"><div>{['Windows 7','Windows 8','Windows 8.1','Windows 10','Windows 11'].map(v=><label key={v}><input type="checkbox" checked={packageVersions.includes(v)} onChange={e=>setPackageVersions(old=>e.target.checked?[...old,v]:old.filter(x=>x!==v))}/>{v}</label>)}</div></div></Field>
+      <Field label="Package operating mode"><select value={packageMode} onChange={e=>setPackageMode(e.target.value as 'online'|'offline'|'both')}><option value="online">Online — normal internet connection</option><option value="offline">Offline — local computer storage</option><option value="both">Both — online with offline capability</option></select></Field>
+     </div>
+     <p className="academic-help">Windows 7/8/8.1 require a separate legacy Electron runtime that is no longer security-supported. Do not use legacy Windows for sensitive live exams unless the College formally accepts that risk. This action generates the assessment data package; the Windows installer is a separate application build.</p>
+    </div>
+    <div className="academic-section-title"><div><h2>Assessments awaiting package approval</h2><p>Only the Super Admin can approve an assessment for package generation.</p></div></div>
+    <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}>
+     <div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.cbt_package_status==='approved'||a.cbt_package_status==='generated'?'good':a.cbt_package_status==='pending_approval'?'scheduled':'muted-status')}>{a.cbt_package_status||'not requested'}</span></div>
+     <h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level} • {a.academic_session}</p>
+     <div className="academic-assessment-meta"><span>{(a.cbt_questions||[]).length} questions</span><span>{students.filter(s=>s.isActive&&s.courseOfStudy===courseFor(a.course_id)?.name&&s.level===a.level).length} active students</span></div>
+     <footer>{a.cbt_package_status==='pending_approval'&&data.profile?.role==='super_admin'&&<button disabled={busy} onClick={()=>void approvePackage(a)}>Approve Package</button>}{(a.cbt_package_status==='approved'||a.cbt_package_status==='generated')&&<button disabled={busy} onClick={()=>void generatePackage(a)}>Generate Windows Package</button>}</footer>
+    </article>)}</div>
+    {!assessments.length&&<div className="academic-empty-card">No saved assessments are available for package approval.</div>}
+    <div className="academic-section-title"><div><h2>Generated Package Records</h2><p>Package metadata and audit trail for previous generations.</p></div></div>
+    <div className="academic-assessment-grid">{(data.packages||[]).map((p:any)=><article className="academic-assessment-card" key={p.id}><div className="academic-assessment-top"><span className="academic-type">{p.mode.toUpperCase()}</span><span className="academic-status good">{p.status}</span></div><h3>{assessments.find(a=>a.id===p.assessment_id)?.title||'Assessment package'}</h3><p>{(p.windows_versions||[]).join(' • ')}</p><div className="academic-assessment-meta"><span>{moneyDate(p.created_at)}</span><span>Package ID: {p.id.slice(0,8)}</span></div></article>)}</div>
    </div>}
    {section==='results'&&<div className="academic-content">
     <div className="academic-section-title"><div><h2>Official Results & Grading</h2><p>Enter assessment scores and calculate weighted totals and grades</p></div>{data.profile?.role==='super_admin'&&<button className="academic-primary" disabled={!selectedResults.length||busy} onClick={()=>void publishResults()}><Award size={16}/> Publish Selected ({selectedResults.length})</button>}</div>
