@@ -368,6 +368,10 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can publish official academic results." }, 403);
     const b = await body(req), ids = Array.isArray(b.resultIds) ? b.resultIds.filter(uuid) : [];
     if (!ids.length) return out({ error: "Select at least one result to publish." }, 400);
+    const { data: gradeSetting } = await db.from("cbt_settings").select("value").eq("key","grade_bands").maybeSingle();
+    if (!Array.isArray(gradeSetting?.value) || gradeSetting.value.length === 0) return out({ error: "Configure the College-approved A–F grade boundaries in System Settings before publishing official results." }, 400);
+    const { data: selectedRows, error: selectedError } = await db.from("cbt_academic_results").select("id,grade").in("id",ids);
+    if (selectedError || (selectedRows || []).some((x: any) => !x.grade)) return out({ error: "Some selected results do not yet have a configured grade. Update the grade policy and recalculate before publishing." }, 400);
     const { data, error } = await db.from("cbt_academic_results").update({ status: "Published", published_at: new Date().toISOString(), updated_by: user.id, updated_at: new Date().toISOString() }).in("id", ids).select("id");
     if (error) return out({ error: "Could not publish selected results." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_results_published", entity_type: "results_batch", metadata: { resultIds: ids } });
