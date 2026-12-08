@@ -186,7 +186,7 @@ Deno.serve(async (req: Request) => {
       const {data:listed,error}=await db.auth.admin.listUsers({page:1,perPage:1000});
       if(!error){const found=(listed.users||[]).find((x:any)=>String(x.email||"").toLowerCase()===identifier.toLowerCase());targetUserId=found?.id||"";}
     }else{
-      const {data:profile}=await db.from("cbt_admin_profiles").select("user_id").eq("staff_id",identifier).maybeSingle();
+      const {data:profile}=await db.from("cbt_admin_profiles").select("user_id").eq("staff_id",identifier.toUpperCase()).maybeSingle();
       targetUserId=profile?.user_id||"";
     }
     if(!targetUserId)return out({matched:false});
@@ -867,7 +867,7 @@ Deno.serve(async (req: Request) => {
     const { data: profile, error } = await db.from("cbt_admin_profiles").insert({
       user_id: created.user.id, role: b.role, display_name: String(b.displayName || "").slice(0,160),
       assigned_department: String(b.assignedDepartment || "").slice(0,160), assigned_course_id: uuid(b.assignedCourseId) ? b.assignedCourseId : null,
-      staff_id: String(b.staffId || "").trim().slice(0,80) || null, phone: String(b.phone || "").trim().slice(0,40),
+      staff_id: String(b.staffId || "").trim().toUpperCase().slice(0,80) || null, phone: String(b.phone || "").trim().slice(0,40),
       assigned_levels: b.role==="exam_officer" ? officerLevels : (Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : ["100L","200L","300L"]),
       status: b.role === "exam_officer" ? "pending" : "active", permissions,
     }).select("*").single();
@@ -890,7 +890,7 @@ Deno.serve(async (req: Request) => {
     if (b.displayName !== undefined) patch.display_name = String(b.displayName).slice(0,160);
     if (b.assignedDepartment !== undefined) patch.assigned_department = String(b.assignedDepartment).slice(0,160);
     if (b.assignedCourseId !== undefined) patch.assigned_course_id = uuid(b.assignedCourseId) ? b.assignedCourseId : null;
-    if (b.staffId !== undefined) patch.staff_id = String(b.staffId || "").trim().slice(0,80) || null;
+    if (b.staffId !== undefined) patch.staff_id = String(b.staffId || "").trim().toUpperCase().slice(0,80) || null;
     if (b.phone !== undefined) patch.phone = String(b.phone || "").trim().slice(0,40);
     if (b.assignedLevels !== undefined) patch.assigned_levels = Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : [];
     if (b.permissions !== undefined) patch.permissions = b.permissions;
