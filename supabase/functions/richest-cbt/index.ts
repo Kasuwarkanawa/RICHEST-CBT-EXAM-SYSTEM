@@ -61,11 +61,20 @@ async function inCourseScope(user: any, courseText: string) {
 async function inStudentScope(user: any, student: any) {
   const p = user.cbtProfile || {};
   if (!p.assigned_course_id && !p.assigned_department) return true;
-  if (p.assigned_department && student.department !== p.assigned_department) return false;
+  let studentCourse: any = null;
+  if (p.assigned_course_id || (p.assigned_department && student.department !== p.assigned_department)) {
+    const { data: byName } = await db.from("cbt_courses").select("id,name,code,department").eq("name",student.course_of_study).maybeSingle();
+    if (byName) studentCourse = byName;
+    else {
+      const { data: byCode } = await db.from("cbt_courses").select("id,name,code,department").eq("code",String(student.course_of_study||"").toUpperCase()).maybeSingle();
+      studentCourse = byCode;
+    }
+  }
+  if (p.assigned_department && student.department !== p.assigned_department && studentCourse?.department !== p.assigned_department) return false;
   if (p.assigned_course_id) {
-    const { data: course } = await db.from("cbt_courses").select("name,code,department").eq("id",p.assigned_course_id).maybeSingle();
-    if (!course || (p.assigned_department && course.department !== p.assigned_department)) return false;
-    return [course.name,course.code].some((x: string) => x === student.course_of_study);
+    const { data: assigned } = await db.from("cbt_courses").select("id,name,code,department").eq("id",p.assigned_course_id).maybeSingle();
+    if (!assigned || (p.assigned_department && assigned.department !== p.assigned_department)) return false;
+    return assigned.id === studentCourse?.id || [assigned.name,assigned.code].includes(student.course_of_study);
   }
   return true;
 }
@@ -561,7 +570,6 @@ Deno.serve(async (req: Request) => {
       pass_mark: Math.max(0, Math.min(100, Number(x.passMark) || 0)), questions: Array.isArray(x.questions) ? x.questions : [],
       assigned_reg_nos: Array.isArray(x.assigned) ? x.assigned.map(cleanReg) : [], status: ["Draft", "Published", "Closed"].includes(x.status) ? x.status : "Draft", created_by: user.id,
     })).filter((x: any) => x.title && x.course);
-    if (cs.some((x:any)=>false)) return out({ error: "Invalid candidate data." }, 400);
     for (const candidate of cs) if (!await inStudentScope(user,candidate)) return out({ error: "One or more student records are outside this administrator's assigned scope." }, 403);
     for (const exam of es) if (!await inCourseScope(user,exam.course)) return out({ error: "One or more examinations are outside this administrator's assigned scope." }, 403);
     if (cs.length) { const { error } = await db.from("cbt_candidates").upsert(cs, { onConflict: "reg_no" }); if (error) return out({ error: "Candidate cloud sync failed." }, 400); }
@@ -585,7 +593,9 @@ Deno.serve(async (req: Request) => {
     ]);
     if (!candidate || !exam) return out({ error: "Candidate or examination record was not found." }, 404);
     if (!await inStudentScope(user,candidate) || !await inCourseScope(user,exam.course)) return out({ error: "This record is outside your assigned course or department." }, 403);
-    if (candidate.course_of_study !== exam.course && !await inCourseScope({cbtProfile:{}},candidate.course_of_study)) return out({ error: "Candidate and examination courses do not match." }, 400);
+    const { data: candidateCourse } = await db.from("cbt_courses").select("name,code").eq("name",candidate.course_of_study).maybeSingle();
+    const candidateCourseMatches = candidate.course_of_study === exam.course || candidateCourse?.name === exam.course || candidateCourse?.code === exam.course;
+    if (!candidateCourseMatches) return out({ error: "Candidate and examination courses do not match." }, 400);
     const submittedAt = b.date && !Number.isNaN(Date.parse(b.date)) ? new Date(b.date).toISOString() : new Date().toISOString();
     const percentage = Math.round(score / total * 10000) / 100;
     const { error: attemptError } = await db.from("cbt_attempts").upsert({
@@ -621,6 +631,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === "DELETE" && candidateDelete) {
     if (forbidden(user, "students")) return out({ error: "You do not have permission to deactivate student records." }, 403);
     const reg = cleanReg(decodeURIComponent(candidateDelete[1]));
+    const { data: candidate } = await db.from("cbt_candidates").select("course_of_study,department").eq("reg_no",reg).maybeSingle();
+    if (!candidate || !await inStudentScope(user,candidate)) return out({ error: "Student is outside your assigned course or department." }, 403);
     const { error } = await db.from("cbt_candidates").update({ is_active: false, updated_at: new Date().toISOString() }).eq("reg_no", reg);
     if (error) return out({ error: "Could not deactivate candidate." }, 400);
     return out({ ok: true });
@@ -638,15 +650,27 @@ Deno.serve(async (req: Request) => {
     if (forbidden(user, "cbt")) return out({ error: "You do not have permission to monitor CBT sessions." }, 403);
     const { data, error } = await db.from("cbt_attempts").select("*").in("status", ["active", "paused", "suspended"]).order("started_at", { ascending: false });
     if (error) return out({ error: "Could not load live examination monitor." }, 500);
-    return out({ students: (data || []).map((a: any) => ({ attemptId: a.id, regNo: a.reg_no, examId: a.exam_id, status: a.status, startedAt: a.started_at, endsAt: a.ends_at, answersSaved: (a.answers || []).filter((x: any) => x !== null).length })), alerts: (data || []).flatMap((a: any) => (a.activity || []).map((v: any, i: number) => ({ v, i })).filter((x: any) => x.v.type !== "heartbeat" && !String(x.v.type).startsWith("supervisor_")).map((x: any) => ({ id: a.id + ":" + x.i, attemptId: a.id, regNo: a.reg_no, type: x.v.type, at: x.v.at }))) });
+    const scoped = (await Promise.all((data || []).map(async (a: any) => {
+      const [{ data: candidate }, { data: exam }] = await Promise.all([
+        db.from("cbt_candidates").select("course_of_study,department").eq("reg_no",a.reg_no).maybeSingle(),
+        db.from("cbt_exams").select("course").eq("id",a.exam_id).maybeSingle(),
+      ]);
+      return candidate && exam && await inStudentScope(user,candidate) && await inCourseScope(user,exam.course) ? a : null;
+    }))).filter(Boolean);
+    return out({ students: scoped.map((a: any) => ({ attemptId: a.id, regNo: a.reg_no, examId: a.exam_id, status: a.status, startedAt: a.started_at, endsAt: a.ends_at, answersSaved: (a.answers || []).filter((x: any) => x !== null).length })), alerts: scoped.flatMap((a: any) => (a.activity || []).map((v: any, i: number) => ({ v, i })).filter((x: any) => x.v.type !== "heartbeat" && !String(x.v.type).startsWith("supervisor_")).map((x: any) => ({ id: a.id + ":" + x.i, attemptId: a.id, regNo: a.reg_no, type: x.v.type, at: x.v.at }))) });
   }
   const control = route.match(/^admin\/attempts\/([0-9a-f-]+)\/control$/i);
   if (req.method === "POST" && control && uuid(control[1])) {
     if (forbidden(user, "cbt")) return out({ error: "You do not have permission to control CBT sessions." }, 403);
     const b = await body(req), action = b.action;
     if (!["pause", "resume", "suspend"].includes(action)) return out({ error: "Invalid examination control action." }, 400);
-    const { data: current } = await db.from("cbt_attempts").select("status,ends_at,activity").eq("id", control[1]).maybeSingle();
+    const { data: current } = await db.from("cbt_attempts").select("status,ends_at,activity,reg_no,exam_id").eq("id", control[1]).maybeSingle();
     if (!current || current.status === "submitted") return out({ error: "This examination attempt is no longer active." }, 409);
+    const [{ data: currentStudent }, { data: currentExam }] = await Promise.all([
+      db.from("cbt_candidates").select("course_of_study,department").eq("reg_no",current.reg_no).maybeSingle(),
+      db.from("cbt_exams").select("course").eq("id",current.exam_id).maybeSingle(),
+    ]);
+    if (!currentStudent || !currentExam || !await inStudentScope(user,currentStudent) || !await inCourseScope(user,currentExam.course)) return out({ error: "This examination attempt is outside your assigned course or department." }, 403);
     const now = new Date(), activity = Array.isArray(current.activity) ? [...current.activity] : [];
     let endsAt = current.ends_at;
     if (action === "pause" && current.status === "active") activity.push({ type: "supervisor_paused", at: now.toISOString(), remainingMs: Math.max(0, new Date(current.ends_at).getTime() - now.getTime()) });
@@ -666,8 +690,13 @@ Deno.serve(async (req: Request) => {
     if (forbidden(user, "cbt")) return out({ error: "You do not have permission to dismiss CBT alerts." }, 403);
     const id = route.split("/")[2], attemptId = id.split(":")[0];
     if (!uuid(attemptId)) return out({ error: "Invalid malpractice alert." }, 400);
-    const { data: a } = await db.from("cbt_attempts").select("activity").eq("id", attemptId).maybeSingle();
+    const { data: a } = await db.from("cbt_attempts").select("activity,reg_no,exam_id").eq("id", attemptId).maybeSingle();
     if (!a) return out({ error: "Alert not found." }, 404);
+    const [{ data: alertStudent }, { data: alertExam }] = await Promise.all([
+      db.from("cbt_candidates").select("course_of_study,department").eq("reg_no",a.reg_no).maybeSingle(),
+      db.from("cbt_exams").select("course").eq("id",a.exam_id).maybeSingle(),
+    ]);
+    if (!alertStudent || !alertExam || !await inStudentScope(user,alertStudent) || !await inCourseScope(user,alertExam.course)) return out({ error: "This alert is outside your assigned course or department." }, 403);
     const index = Number(id.split(":")[1]);
     const activity = (a.activity || []).filter((_: any, i: number) => i !== index);
     await db.from("cbt_attempts").update({ activity, updated_at: new Date().toISOString() }).eq("id", attemptId);
