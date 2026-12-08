@@ -54,7 +54,7 @@ async function waitForHealth(baseUrl, child) {
   throw new Error('Local Server did not become healthy within 10 seconds.');
 }
 
-function launchServer({ port, dataDir, passwordHash }) {
+function launchServer({ port, dataDir, passwordHash, allowFileOrigin = false }) {
   return spawn(process.execPath, [path.join(repoRoot, 'server/index.cjs')], {
     cwd: repoRoot,
     env: {
@@ -63,7 +63,8 @@ function launchServer({ port, dataDir, passwordHash }) {
       RICHEST_PORT: String(port),
       RICHEST_DATA_DIR: dataDir,
       RICHEST_ADMIN_EMAIL: 'wizardmaster979@gmail.com',
-      RICHEST_ADMIN_PASSWORD_HASH: passwordHash
+      RICHEST_ADMIN_PASSWORD_HASH: passwordHash,
+      RICHEST_ALLOW_FILE_ORIGIN: allowFileOrigin ? '1' : ''
     },
     stdio: 'ignore'
   });
@@ -88,7 +89,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
   let child;
 
   try {
-    child = launchServer({ port, dataDir, passwordHash });
+    child = launchServer({ port, dataDir, passwordHash, allowFileOrigin: true });
     await waitForHealth(baseUrl, child);
 
     const health = await fetch(baseUrl + '/api/health').then(r => r.json());
@@ -114,6 +115,20 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.ok(token);
 
     const adminHeaders = { 'content-type': 'application/json', authorization: 'Bearer ' + token };
+    const offlinePackage = {
+      format: 'RICHEST_CBT_OFFLINE_DATA', version: 1,
+      candidates: [{ regNo: 'RICHEST/TEST/OFFLINE', name: 'Offline Test Candidate', courseOfStudy: 'Community Health', level: 'ND I', session: '2026/2027', academicYear: '2026' }],
+      exams: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Offline Test', course: 'ICT', kind: 'Examination', duration: 10, passMark: 50, questions: [{ text: '2 + 2?', options: ['3', '4'], answer: 1 }], assigned: ['RICHEST/TEST/OFFLINE'], status: 'Published' }]
+    };
+    const unauthorisedImport = await fetch(baseUrl + '/api/desktop/import', {
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json' }, body: JSON.stringify(offlinePackage)
+    });
+    assert.equal(unauthorisedImport.status, 401);
+    const authorisedImport = await fetch(baseUrl + '/api/desktop/import', {
+      method: 'POST', headers: { ...adminHeaders, origin: 'null' }, body: JSON.stringify(offlinePackage)
+    });
+    assert.equal(authorisedImport.status, 200);
+    assert.deepEqual(await authorisedImport.json(), { ok: true, candidates: 1, exams: 1 });
     const candidateResponse = await fetch(baseUrl + '/api/admin/candidates', {
       method: 'POST', headers: adminHeaders,
       body: JSON.stringify({ regNo: 'RICHEST/TEST/001', name: 'Test Candidate', department: 'CHEW', courseOfStudy: 'Community Health', level: 'ND I', session: '2026/2027', academicYear: '2026', photo: 'data:image/png;base64,AAAA' })
