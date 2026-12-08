@@ -8,6 +8,8 @@ export default function StudentRegistration({onBack}:Props){
  const [courses,setCourses]=useState<Course[]>([]);
  const [courseId,setCourseId]=useState('');
  const [registrationNumber,setRegistrationNumber]=useState('');
+ const [firstName,setFirstName]=useState('');
+ const [lastName,setLastName]=useState('');
  const [session,setSession]=useState('');
  const [academicYear,setAcademicYear]=useState('');
  const [level,setLevel]=useState('100L');
@@ -32,11 +34,13 @@ export default function StudentRegistration({onBack}:Props){
   const uploaded=await supabase.storage.from('cbt-student-photos').upload(objectPath,photo,{contentType:photo.type||'image/jpeg',upsert:false});
   if(uploaded.error)throw uploaded.error;
   const {data}=supabase.storage.from('cbt-student-photos').getPublicUrl(objectPath);
-  const result=await studentRequest('/public/student-registration',{registrationNumber,session,academicYear,level,courseId,semester,phoneNumber,email,photoUrl:data.publicUrl,subjectIds:selected});
+  const result=await studentRequest('/public/student-registration',{registrationNumber,firstName:firstName.trim(),lastName:lastName.trim(),session,academicYear,level,courseId,semester,phoneNumber,email,photoUrl:data.publicUrl,subjectIds:selected});
   setMessage(result.message||'Registration submitted. Await admin approval.');
  }catch(err){setMessage(err instanceof Error?err.message:'Registration failed. Check your details and try again.')}finally{setBusy(false)}};
  return <main className="student-register-page"><header className="student-register-header"><button type="button" className="back-home" onClick={onBack}>← Back to Homepage</button><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><b>RICHEST STUDENT REGISTRATION</b><small>Official student subject enrolment</small></div></header><section className="student-register-card"><p className="eyebrow">SELF-SERVICE REGISTRATION</p><h1>Student Registration</h1><p className="muted">Use the registration number already issued by the College. Your information will be checked against the official student register.</p><form onSubmit={submit}>
  <div className="student-register-grid">
+  <label>First name<input required autoComplete="given-name" value={firstName} onChange={e=>setFirstName(e.target.value)} placeholder="Enter your first name"/></label>
+  <label>Last name<input required autoComplete="family-name" value={lastName} onChange={e=>setLastName(e.target.value)} placeholder="Enter your last name"/></label>
   <label>Registration number<input required value={registrationNumber} onChange={e=>setRegistrationNumber(e.target.value.toUpperCase())} placeholder="Enter official registration number"/></label>
   <label>Academic session<input required value={session} onChange={e=>setSession(e.target.value)} placeholder="2026/2027"/></label>
   <label>Academic year<input required value={academicYear} onChange={e=>setAcademicYear(e.target.value)} placeholder="2026/2027"/></label>
