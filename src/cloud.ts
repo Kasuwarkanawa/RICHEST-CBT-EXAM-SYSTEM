@@ -23,22 +23,15 @@ export async function getAdminStatus() {
 export async function signInAdmin(email: string, password: string, setup: boolean) {
   let session: any;
   if (setup) {
-    try {
-      session = await request('/auth/v1/signup', { email, password });
-    } catch (signupError) {
-      try { session = await request('/auth/v1/token?grant_type=password', { email, password }); }
-      catch { throw signupError; }
-    }
-    if (!session.access_token) {
-      try { session = await request('/auth/v1/token?grant_type=password', { email, password }); }
-      catch { throw new Error('Confirm the email verification link sent to the authorised administrator mailbox, then return and select Create Secure Admin Account again. No OTP is used.'); }
-    }
-    const response = await fetch(CBT_API + '/setup', { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: '{}' });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Administrator setup failed.');
-  } else {
-    session = await request('/auth/v1/token?grant_type=password', { email, password });
+    const response = await fetch(CBT_API + '/setup', {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'Secure administrator setup failed.');
   }
+  session = await request('/auth/v1/token?grant_type=password', { email, password });
   if (!session.access_token) throw new Error('Cloud sign-in did not return a valid session.');
   return { token: session.access_token, user: session.user };
 }
