@@ -256,6 +256,8 @@ Deno.serve(async (req: Request) => {
     if (forbidden(user, "courses")) return out({ error: "You do not have permission to manage courses." }, 403);
     const b = await body(req), code = String(b.code || "").trim().toUpperCase().slice(0, 16), name = String(b.name || "").trim().slice(0, 160);
     if (!code || !name) return out({ error: "Course code and course name are required." }, 400);
+    if (user.cbtProfile.assigned_department && String(b.department || "") !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
+    if (user.cbtProfile.assigned_course_id) return out({ error: "Course creation is not available to course-scoped administrators." }, 403);
     const { data, error } = await db.from("cbt_courses").insert({ code, name, department: String(b.department || "Health Science and Technology").slice(0,160), description: String(b.description || "").slice(0,1000), levels: Array.isArray(b.levels) ? b.levels.filter((x: string) => ["100L","200L","300L"].includes(x)) : ["100L","200L","300L"] }).select("*").single();
     if (error) return out({ error: error.code === "23505" ? "That course code or name already exists." : "Could not create course." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_course_created", entity_type: "course", entity_id: data.id });
@@ -265,6 +267,11 @@ Deno.serve(async (req: Request) => {
   if (req.method === "PUT" && courseRoute && uuid(courseRoute[1])) {
     if (forbidden(user, "courses")) return out({ error: "You do not have permission to manage courses." }, 403);
     const b = await body(req), patch: any = { updated_at: new Date().toISOString() };
+    const { data: currentCourse } = await db.from("cbt_courses").select("id,department").eq("id", courseRoute[1]).maybeSingle();
+    if (!currentCourse) return out({ error: "Course was not found." }, 404);
+    if (user.cbtProfile.assigned_course_id && currentCourse.id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
+    if (user.cbtProfile.assigned_department && currentCourse.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
+    if (b.department !== undefined && user.cbtProfile.assigned_department && b.department !== user.cbtProfile.assigned_department) return out({ error: "You cannot move a course outside your assigned department." }, 403);
     if (b.code !== undefined) patch.code = String(b.code).trim().toUpperCase().slice(0,16);
     if (b.name !== undefined) patch.name = String(b.name).trim().slice(0,160);
     if (b.department !== undefined) patch.department = String(b.department).slice(0,160);
@@ -278,9 +285,10 @@ Deno.serve(async (req: Request) => {
   if (req.method === "POST" && route === "admin/academic/students") {
     if (forbidden(user, "students")) return out({ error: "You do not have permission to manage student records." }, 403);
     const b = await body(req), reg = cleanReg(b.regNo), name = String(b.name || "").trim().slice(0,200), level = String(b.level || "");
-    if (!reg || !name || !["100L","200L","300L"].includes(level) || !String(b.courseOfStudy || "").trim() || !String(b.session || "").trim()) return out({ error: "Registration number, name, course, level and session are required." }, 400);
-    const { data: course } = await db.from("cbt_courses").select("id,name,department").eq("id", b.courseId || "").maybeSingle();
-    const courseName = course?.name || String(b.courseOfStudy).trim().slice(0,160);
+    if (!reg || !name || !uuid(b.courseId) || !["100L","200L","300L"].includes(level) || !String(b.session || "").trim()) return out({ error: "Registration number, name, valid course, level and session are required." }, 400);
+    const { data: course } = await db.from("cbt_courses").select("id,name,department").eq("id", b.courseId).maybeSingle();
+    if (!course) return out({ error: "Selected Health Science course was not found." }, 404);
+    const courseName = course.name;
     if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== course?.id) return out({ error: "This account is restricted to its assigned course." }, 403);
     if (user.cbtProfile.assigned_department && course?.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const row = { reg_no: reg, full_name: name, department: course?.department || String(b.department || courseName).slice(0,160), course_of_study: courseName, level, session: String(b.session).slice(0,80), academic_year: String(b.academicYear || b.session).slice(0,80), photo_url: String(b.photo || "").slice(0,2000), is_active: b.isActive !== false, updated_at: new Date().toISOString() };
@@ -293,6 +301,11 @@ Deno.serve(async (req: Request) => {
   if (studentRoute && req.method === "DELETE") {
     if (forbidden(user, "students")) return out({ error: "You do not have permission to deactivate students." }, 403);
     const reg = cleanReg(decodeURIComponent(studentRoute[1]));
+    const { data: student } = await db.from("cbt_candidates").select("id,course_of_study,department").eq("reg_no",reg).maybeSingle();
+    if (!student) return out({ error: "Student record was not found." }, 404);
+    const { data: studentCourse } = await db.from("cbt_courses").select("id,department,name").eq("name",student.course_of_study).maybeSingle();
+    if (user.cbtProfile.assigned_course_id && studentCourse?.id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
+    if (user.cbtProfile.assigned_department && student.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const { error } = await db.from("cbt_candidates").update({ is_active: false, updated_at: new Date().toISOString() }).eq("reg_no", reg);
     if (error) return out({ error: "Could not deactivate student record." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_student_deactivated", entity_type: "student", entity_id: reg });
@@ -317,6 +330,13 @@ Deno.serve(async (req: Request) => {
   if (assessmentRoute && req.method === "PUT" && uuid(assessmentRoute[1])) {
     if (forbidden(user, "assessments")) return out({ error: "You do not have permission to edit assessments." }, 403);
     const b = await body(req), patch: any = { updated_at: new Date().toISOString() };
+    const { data: currentAssessment } = await db.from("cbt_assessments").select("course_id").eq("id",assessmentRoute[1]).maybeSingle();
+    if (!currentAssessment) return out({ error: "Assessment was not found." }, 404);
+    if (user.cbtProfile.assigned_course_id && currentAssessment.course_id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
+    if (user.cbtProfile.assigned_department) {
+      const { data: scopeCourse } = await db.from("cbt_courses").select("department").eq("id",currentAssessment.course_id).maybeSingle();
+      if (scopeCourse?.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
+    }
     if (b.title !== undefined) patch.title = String(b.title).trim().slice(0,200);
     if (b.status !== undefined && ["Active","Scheduled","Closed"].includes(b.status)) patch.status = b.status;
     if (b.durationMinutes !== undefined) patch.duration_minutes = b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null;
@@ -383,10 +403,11 @@ Deno.serve(async (req: Request) => {
     const b = await body(req), reg = cleanReg(b.regNo);
     if (!reg || !uuid(b.courseId) || !["100L","200L","300L"].includes(b.entryLevel) || !String(b.academicSession || "").trim()) return out({ error: "Select a student, course, entry level and academic session." }, 400);
     const [{ data: student }, { data: course }] = await Promise.all([
-      db.from("cbt_candidates").select("id,reg_no,full_name").eq("reg_no", reg).maybeSingle(),
-      db.from("cbt_courses").select("id,name").eq("id", b.courseId).maybeSingle(),
+      db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,department").eq("reg_no", reg).maybeSingle(),
+      db.from("cbt_courses").select("id,name,department").eq("id", b.courseId).maybeSingle(),
     ]);
     if (!student || !course) return out({ error: "Student or course was not found." }, 404);
+    if (student.course_of_study !== course.name) return out({ error: "The selected course does not match the student's registered course." }, 400);
     if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== course.id) return out({ error: "This account is restricted to its assigned course." }, 403);
     if (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== course.department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const { data: templateRow } = await db.from("cbt_settings").select("value").eq("key","admission_template").maybeSingle();
