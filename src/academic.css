@@ -6,7 +6,7 @@
 .academic-heading-actions{display:flex;align-items:center;gap:10px;flex:none}
 .academic-role{display:inline-flex;align-items:center;gap:7px;border:1px solid #dbe8dd;background:#edf5ef;color:#205d3d;padding:9px 12px;border-radius:30px;font-size:9px;font-weight:900;letter-spacing:.7px;white-space:nowrap}
 .academic-icon-button{display:grid;place-items:center;width:37px;height:37px;border:1px solid #dfe8e1;background:#fff;border-radius:9px;color:#315c43}
-.academic-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;padding:7px;background:#eaf1eb;border:1px solid #dce8df;border-radius:12px;margin-bottom:18px}
+.academic-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:7px;background:#eaf1eb;border:1px solid #dce8df;border-radius:12px;margin-bottom:18px}
 .academic-nav button{min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 7px;border:0;border-radius:8px;background:transparent;color:#617468;font-size:10px;font-weight:700}
 .academic-nav button.active{background:#174b36;color:#fff;box-shadow:0 4px 12px #174b3625}
 .academic-content{min-width:0}
