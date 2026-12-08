@@ -236,7 +236,7 @@ Deno.serve(async (req: Request) => {
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
     const profile = user.cbtProfile;
-    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, letterRes, settingsRes] = await Promise.all([
+    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, letterRes, settingsRes, packageRes] = await Promise.all([
       db.from("cbt_courses").select("*").order("name"),
       db.from("cbt_candidates").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_assessments").select("*").order("created_at", { ascending: false }).limit(2000),
@@ -244,8 +244,9 @@ Deno.serve(async (req: Request) => {
       db.from("cbt_academic_results").select("*").order("updated_at", { ascending: false }).limit(5000),
       db.from("cbt_admission_letters").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_settings").select("key,value").in("key", ["grade_bands","admission_template"]),
+      db.from("cbt_packages").select("id,assessment_id,windows_versions,mode,status,created_at").order("created_at",{ascending:false}).limit(500),
     ]);
-    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || letterRes.error || settingsRes.error) {
+    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || letterRes.error || settingsRes.error || packageRes.error) {
       return out({ error: "Could not load academic workspace records." }, 500);
     }
     const course = (courseRes.data || []).find((x: any) => x.id === profile.assigned_course_id);
@@ -260,6 +261,7 @@ Deno.serve(async (req: Request) => {
       (!profile.assigned_department || allowedCourseIds.has(x.course_id))
     );
     const assessmentIds = new Set(assessments.map((x: any) => x.id));
+    const packages = (packageRes.data || []).filter((x: any) => assessmentIds.has(x.assessment_id));
     const scores = (scoreRes.data || []).filter((x: any) => scopedIds.has(x.student_id) && assessmentIds.has(x.assessment_id));
     const academicResults = (resultRes.data || []).filter((x: any) => scopedIds.has(x.student_id));
     const admissionLetters = (letterRes.data || []).filter((x: any) => scopedIds.has(x.student_id));
@@ -277,7 +279,7 @@ Deno.serve(async (req: Request) => {
       profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
       courses: courseRes.data || [], students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
-      assessments, scores, academicResults, admissionLetters, adminAccounts,
+      assessments, scores, academicResults, admissionLetters, packages, adminAccounts,
       settings: {
         gradeBands: settingsRes.data?.find((x: any) => x.key === "grade_bands")?.value || [],
         admissionTemplate: settingsRes.data?.find((x: any) => x.key === "admission_template")?.value || {},
@@ -356,7 +358,9 @@ Deno.serve(async (req: Request) => {
     const { data: assessmentCourse } = await db.from("cbt_courses").select("department").eq("id", b.courseId).maybeSingle();
     if (!assessmentCourse) return out({ error: "Selected course was not found." }, 404);
     if (user.cbtProfile.assigned_department && assessmentCourse.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
-    const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), created_by: user.id, updated_at: new Date().toISOString() };
+    const questions = Array.isArray(b.questions) ? b.questions : [];
+    if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) return out({ error: "CBT questions must have a question, 2–6 options and a valid answer index." }, 400);
+    const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: "pending_approval", created_by: user.id, updated_at: new Date().toISOString() };
     const { data, error } = await db.from("cbt_assessments").insert(row).select("*").single();
     if (error) return out({ error: "Could not create assessment." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_assessment_created", entity_type: "assessment", entity_id: data.id });
@@ -380,6 +384,47 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await db.from("cbt_assessments").update(patch).eq("id", assessmentRoute[1]).select("*").single();
     if (error) return out({ error: "Could not update assessment." }, 400);
     return out({ assessment: data });
+  }
+
+  const packageApprovalRoute = route.match(/^admin\/academic\/assessments\/([0-9a-f-]+)\/approve-package$/i);
+  if (req.method === "POST" && packageApprovalRoute && uuid(packageApprovalRoute[1])) {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can approve CBT packages." }, 403);
+    const { data: assessment, error } = await db.from("cbt_assessments").select("id,cbt_package_status").eq("id",packageApprovalRoute[1]).maybeSingle();
+    if (error || !assessment) return out({ error: "Assessment was not found." }, 404);
+    if (assessment.cbt_package_status !== "pending_approval") return out({ error: "Only assessments awaiting approval can be approved." }, 409);
+    const { error: updateError } = await db.from("cbt_assessments").update({ cbt_package_status: "approved", cbt_approved_by: user.id, cbt_approved_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id",assessment.id);
+    if (updateError) return out({ error: "Could not approve this CBT package request." }, 400);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "cbt_package_approved", entity_type: "assessment", entity_id: assessment.id });
+    return out({ ok: true, status: "approved" });
+  }
+
+  const packageGenerateRoute = route.match(/^admin\/academic\/assessments\/([0-9a-f-]+)\/generate-package$/i);
+  if (req.method === "POST" && packageGenerateRoute && uuid(packageGenerateRoute[1])) {
+    if (forbidden(user, "cbt")) return out({ error: "You do not have permission to generate CBT packages." }, 403);
+    const b = await body(req);
+    const versions = Array.isArray(b.windowsVersions) ? [...new Set(b.windowsVersions.map((v: any) => String(v)))] : [];
+    const allowedVersions = ["Windows 7","Windows 8","Windows 8.1","Windows 10","Windows 11"];
+    if (!versions.length || versions.some((v: string) => !allowedVersions.includes(v)) || !["online","offline","both"].includes(b.mode)) return out({ error: "Choose supported Windows versions and Online, Offline or Both mode." }, 400);
+    const { data: assessment } = await db.from("cbt_assessments").select("*,cbt_courses(name,code,department)").eq("id",packageGenerateRoute[1]).maybeSingle();
+    if (!assessment) return out({ error: "Assessment was not found." }, 404);
+    if (assessment.cbt_package_status !== "approved" && assessment.cbt_package_status !== "generated") return out({ error: "The Super Admin must approve this assessment before a Windows package can be generated." }, 409);
+    if (!Array.isArray(assessment.cbt_questions) || !assessment.cbt_questions.length) return out({ error: "Add CBT questions and correct answer keys before generating the package." }, 400);
+    if (assessment.cbt_questions.some((q: any) => !q || typeof q.text !== "string" || !Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) return out({ error: "The saved CBT question set is invalid." }, 400);
+    const course = Array.isArray(assessment.cbt_courses) ? assessment.cbt_courses[0] : assessment.cbt_courses;
+    if (!course) return out({ error: "Course details could not be loaded." }, 400);
+    if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
+    if (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== course.department) return out({ error: "This account is restricted to its assigned department." }, 403);
+    const { data: enrolled, error: studentError } = await db.from("cbt_candidates").select("*").eq("course_of_study",course.name).eq("level",assessment.level).eq("is_active",true).order("reg_no");
+    if (studentError) return out({ error: "Could not load the enrolled students for this assessment." }, 500);
+    const candidates = (enrolled || []).map((s: any) => publicCandidate(s));
+    if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
+    const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
+    const payload = { format: "RICHEST_CBT_EXAM_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)) ? "legacy-electron-22-required" : "modern-electron", exam, candidates };
+    const { data: saved, error: saveError } = await db.from("cbt_packages").insert({ assessment_id: assessment.id, windows_versions: versions, mode: b.mode, package_payload: payload, created_by: user.id, approved_by: assessment.cbt_approved_by }).select("id,assessment_id,windows_versions,mode,status,created_at").single();
+    if (saveError) return out({ error: "Could not save the generated CBT package." }, 400);
+    await db.from("cbt_assessments").update({ cbt_package_status: "generated", updated_at: new Date().toISOString() }).eq("id",assessment.id);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "cbt_package_generated", entity_type: "cbt_package", entity_id: saved.id, metadata: { assessmentId: assessment.id, windowsVersions: versions, mode: b.mode, studentCount: candidates.length } });
+    return out({ package: saved, payload });
   }
 
   if (req.method === "POST" && route === "admin/academic/scores") {
