@@ -385,3 +385,13 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
 .candidate-exam-head:before{content:"";display:block;width:34px;height:34px;flex:0 0 34px;background:url("./richest-school-logo.png") center/contain no-repeat}
 .candidate-identity{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center;gap:16px}
 .candidate-identity>img{margin-left:auto;width:88px;height:104px;object-fit:cover;border-radius:10px;border:2px solid #d5e1d7}
+
+
+.student-admin-tools{display:grid;gap:20px}
+.student-registration-list{display:grid;gap:12px}
+.student-registration-card{display:flex;align-items:center;gap:16px;padding:14px;border:1px solid #dfe8df;border-radius:12px;background:#fbfdfb}
+.student-registration-card>img{width:76px;height:88px;object-fit:cover;border-radius:8px}
+.student-registration-detail{display:grid;gap:5px;flex:1;min-width:0}
+.student-registration-detail span{font-size:13px;color:#66766a;overflow-wrap:anywhere}
+.registration-state{font-weight:800;letter-spacing:.06em}.registration-state.pending{color:#986800}.registration-state.approved{color:#18713c}.registration-state.rejected{color:#a32c2c}
+@media(max-width:700px){.student-registration-card{align-items:flex-start;flex-wrap:wrap}.student-registration-card .button-row{width:100%}}
