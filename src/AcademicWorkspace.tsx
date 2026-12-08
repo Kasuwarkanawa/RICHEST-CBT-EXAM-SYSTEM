@@ -30,6 +30,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [search,setSearch]=useState('');
  const [levelFilter,setLevelFilter]=useState('all');
  const [courseFilter,setCourseFilter]=useState('all');
+ const [departmentFilter,setDepartmentFilter]=useState('all');
  const [editingStudent,setEditingStudent]=useState<Student|null>(null);
  const [showStudentForm,setShowStudentForm]=useState(false);
  const [showCourseForm,setShowCourseForm]=useState(false);
@@ -66,9 +67,10 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const activeStudents=students.filter(s=>s.isActive);
  const filteredStudents=useMemo(()=>students.filter(s=>
   (levelFilter==='all'||s.level===levelFilter)&&
+  (departmentFilter==='all'||s.department===departmentFilter)&&
   (courseFilter==='all'||courses.find(c=>c.id===courseFilter)?.name===s.courseOfStudy)&&
   (s.regNo+' '+s.name+' '+s.courseOfStudy).toLowerCase().includes(search.toLowerCase())
- ),[students,courses,levelFilter,courseFilter,search]);
+ ),[students,courses,levelFilter,courseFilter,departmentFilter,search]);
  const studentFor=(id:string)=>students.find(s=>s.id===id);
  const courseFor=(id:string)=>courses.find(c=>c.id===id);
  const selectedPrintStudent=printRecord?.kind==='result'?studentFor(printRecord.value.student_id):printRecord?.kind==='admission'?studentFor(printRecord.value.student_id):undefined;
@@ -174,7 +176,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
    </div>}
    {section==='students'&&<div className="academic-content">
     <div className="academic-section-title"><div><h2>Student Registry</h2><p>Search and maintain student records across all three levels</p></div>{can('students')&&<button className="academic-primary" onClick={()=>{setEditingStudent(null);setShowStudentForm(v=>!v)}}><Plus size={16}/> Add Student</button>}</div>
-    <div className="academic-filterbar"><div className="academic-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or matric number"/></div><select value={levelFilter} onChange={e=>setLevelFilter(e.target.value)}><option value="all">All levels</option>{LEVELS.map(l=><option key={l}>{l}</option>)}</select><select value={courseFilter} onChange={e=>setCourseFilter(e.target.value)}><option value="all">All courses</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><span>{filteredStudents.length} records</span></div>
+    <div className="academic-filterbar"><div className="academic-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or matric number"/></div><select value={levelFilter} onChange={e=>setLevelFilter(e.target.value)}><option value="all">All levels</option>{LEVELS.map(l=><option key={l}>{l}</option>)}</select><select value={departmentFilter} onChange={e=>setDepartmentFilter(e.target.value)}><option value="all">All departments</option>{Array.from(new Set(courses.map(c=>c.department))).map(d=><option key={d}>{d}</option>)}</select><select value={courseFilter} onChange={e=>setCourseFilter(e.target.value)}><option value="all">All courses</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><span>{filteredStudents.length} records</span></div>
     {showStudentForm&&<div className="academic-form-panel"><div className="academic-form-title"><h3>{editingStudent?'Edit Student':'Register Student'}</h3><button onClick={()=>{setShowStudentForm(false);setEditingStudent(null)}}><X size={17}/></button></div><form key={editingStudent?.regNo||'new-student'} className="academic-form-grid" onSubmit={saveStudent}>
      <Field label="Matric / Registration No"><input name="regNo" required defaultValue={editingStudent?.regNo||''} placeholder="RICHEST/2026/001" readOnly={Boolean(editingStudent)}/></Field>
      <Field label="Student Full Name"><input name="name" required defaultValue={editingStudent?.name||''} placeholder="Full name"/></Field>
