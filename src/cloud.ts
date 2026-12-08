@@ -2,6 +2,21 @@ export const SUPABASE_URL = 'https://qqvbsykhkxwarsdjantc.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_ptmQ6_b7pR3dOK07BdU3Dw_kUTxFtJZ';
 export const CBT_API = SUPABASE_URL + '/functions/v1/richest-cbt';
 
+import { createClient } from '@supabase/supabase-js';
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+});
+
+export function subscribeAcademicChanges(accessToken: string, onChange: () => void) {
+  supabase.realtime.setAuth(accessToken);
+  const channel = supabase.channel('richest-academic-dashboard');
+  ['cbt_candidates','cbt_courses','cbt_assessments','cbt_assessment_scores','cbt_academic_results','cbt_admission_letters']
+    .forEach(table => channel.on('postgres_changes', { event: '*', schema: 'public', table }, onChange));
+  channel.subscribe();
+  return () => { void supabase.removeChannel(channel); };
+}
+
 async function request(path: string, body?: unknown, token?: string) {
   const response = await fetch(SUPABASE_URL + path, {
     method: body === undefined ? 'GET' : 'POST',
