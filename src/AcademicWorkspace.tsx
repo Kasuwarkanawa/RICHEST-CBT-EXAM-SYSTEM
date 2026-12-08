@@ -188,7 +188,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
    const created=await request('/admins',payload);
    if(officerPhotoFile)await uploadOfficerAvatar(created.admin.user_id,officerPhotoFile,token);
    await loadData();form.reset();setOfficerPhotoFile(null);setOfficerPhotoPreview('');setOfficerCourseIds([]);setOfficerLevels(['100L','200L','300L']);
-   announce('Exam Officer account created, course/level assignments saved'+(officerPhotoFile?' and photo uploaded.':'.'));
+   announce('Exam Officer registered and awaiting Super Admin activation; course/level assignments saved'+(officerPhotoFile?' and photo uploaded.':'.'));
   }catch(e){announce(e instanceof Error?e.message:'Exam Officer account could not be created.');}
   finally{setBusy(false);}
  };
@@ -392,12 +392,12 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      <div className="academic-admin-grid officer-admin-grid">{data.adminAccounts.filter(a=>a.role==='exam_officer').map(a=><article className="academic-admin-card officer-admin-card" key={a.user_id}>
       <div className="officer-avatar">{a.photo_url?<img src={a.photo_url} alt={a.display_name}/>:<Users size={21}/>}</div>
       <div className="academic-admin-main"><h3>{a.display_name||'Exam Officer'}</h3><p>{a.email}</p><span>{a.staff_id||'NO STAFF ID'}</span></div>
-      <span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status==='active'?'ACTIVE':'SUSPENDED'}</span>
+      <span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status==='active'?'ACTIVE':a.status==='pending'?'PENDING APPROVAL':'SUSPENDED'}</span>
       <div className="academic-admin-scope"><b>{a.phone||'Phone not set'}</b><br/>{(a.assignments||[]).map(x=>(courseFor(x.course_id)?.code||'Course')+' '+x.level).join(' · ')||a.assigned_department||'No course assignment'}<br/>Levels: {(a.assigned_levels||[]).join(', ')||'100L–300L'}</div>
       <div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>
       <button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button>
       <button className="academic-secondary-button" onClick={()=>void viewOfficerAudit(a)}>View activity audit</button>
-      <button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend Officer':'Reinstate Officer'}</button>
+      <button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend Officer':a.status==='pending'?'Approve / Activate':'Reinstate Officer'}</button>
      </article>)}</div>
     </>}
    </div>}
@@ -417,7 +417,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
       <Field label="Role"><select value={adminEditRole} onChange={e=>{setAdminEditRole(e.target.value);setAdminEditPermissions(ROLE_DEFAULTS[e.target.value]||[]);}}><option value="admin">Admin</option><option value="exam_officer">Exam Officer</option><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer / Department Admin</option></select></Field>
       <Field label="Assigned Department"><input name="assignedDepartment" defaultValue={editingAdmin.assigned_department}/></Field>
       <Field label="Assigned Course"><select name="assignedCourseId" defaultValue={editingAdmin.assigned_course_id||''}><option value="">All / no specific course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-      <Field label="Account Status"><select name="status" defaultValue={editingAdmin.status}><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
+      <Field label="Account Status"><select name="status" defaultValue={editingAdmin.status}><option value="pending">Pending approval</option><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
       {editingAdmin.role==='exam_officer'&&<><div className="officer-assignment-box"><b>Assigned courses</b><div className="officer-choice-grid">{courses.map(c=><label key={c.id}><input type="checkbox" checked={adminEditCourseIds.includes(c.id)} onChange={e=>setAdminEditCourseIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/><span>{c.name}</span></label>)}</div></div><div className="officer-assignment-box"><b>Assigned levels</b><div className="officer-level-choice">{LEVELS.map(level=><label key={level}><input type="checkbox" checked={adminEditLevels.includes(level)} onChange={e=>setAdminEditLevels(old=>e.target.checked?[...old,level]:old.filter(x=>x!==level))}/>{level}</label>)}</div></div></>}
       <div className="academic-permissions"><b>Permissions</b><div>{PERMISSIONS.map(p=><label key={p}><input type="checkbox" checked={adminEditPermissions.includes(p)} onChange={e=>setAdminEditPermissions(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p.replace(/_/g,' ')}</label>)}</div></div>
       <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Access</button><button type="button" className="academic-secondary-button" onClick={()=>setEditingAdmin(null)}>Cancel</button>
