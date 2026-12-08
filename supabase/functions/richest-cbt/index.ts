@@ -637,9 +637,9 @@ Deno.serve(async (req: Request) => {
     if (forbidden(user, "cbt")) return out({ error: "You do not have permission to download CBT packages." }, 403);
     const { data: saved } = await db.from("cbt_packages").select("id,assessment_id,package_payload").eq("id",packageDownloadRoute[1]).maybeSingle();
     if (!saved) return out({ error: "CBT package was not found." }, 404);
-    const { data: assessment } = await db.from("cbt_assessments").select("course_id,cbt_courses(department)").eq("id",saved.assessment_id).maybeSingle();
+    const { data: assessment } = await db.from("cbt_assessments").select("course_id,level,cbt_courses(department)").eq("id",saved.assessment_id).maybeSingle();
     const packageCourse = Array.isArray(assessment?.cbt_courses) ? assessment.cbt_courses[0] : assessment?.cbt_courses;
-    if (!assessment || (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id) || (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== packageCourse?.department)) return out({ error: "This package is outside your assigned course or department." }, 403);
+    if (!assessment || !await inCourseLevelScope(user,assessment.course_id,assessment.level) || (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== assessment.course_id) || (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== packageCourse?.department)) return out({ error: "This package is outside your assigned course or department." }, 403);
     return out({ payload: saved.package_payload });
   }
 
@@ -652,6 +652,7 @@ Deno.serve(async (req: Request) => {
     if (!versions.length || versions.some((v: string) => !allowedVersions.includes(v)) || !["online","offline","both"].includes(b.mode)) return out({ error: "Choose supported Windows versions and Online, Offline or Both mode." }, 400);
     const { data: assessment } = await db.from("cbt_assessments").select("*,cbt_courses(name,code,department)").eq("id",packageGenerateRoute[1]).maybeSingle();
     if (!assessment) return out({ error: "Assessment was not found." }, 404);
+    if (!await inCourseLevelScope(user,assessment.course_id,assessment.level)) return out({error:"This package is outside your assigned course/level scope."},403);
     if (assessment.cbt_package_status !== "approved" && assessment.cbt_package_status !== "generated") return out({ error: "The Super Admin must approve this assessment before a Windows package can be generated." }, 409);
     if (!Array.isArray(assessment.cbt_questions) || !assessment.cbt_questions.length) return out({ error: "Add CBT questions and correct answer keys before generating the package." }, 400);
     if (assessment.cbt_questions.some((q: any) => !q || typeof q.text !== "string" || !Array.isArray(q.options) || q.options.length < 2 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) return out({ error: "The saved CBT question set is invalid." }, 400);
