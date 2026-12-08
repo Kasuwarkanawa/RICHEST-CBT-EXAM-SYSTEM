@@ -37,6 +37,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [showAssessmentForm,setShowAssessmentForm]=useState(false);
  const [packageVersions,setPackageVersions]=useState<string[]>(['Windows 10','Windows 11']);
  const [packageMode,setPackageMode]=useState<'online'|'offline'|'both'>('both');
+ const [questionDrafts,setQuestionDrafts]=useState<{text:string;options:string[];answer:number}[]>([{text:'',options:['','','',''],answer:0}]);
  const [selectedResults,setSelectedResults]=useState<string[]>([]);
  const [printRecord,setPrintRecord]=useState<{kind:'result'|'admission';value:any}|null>(null);
  const [adminRole,setAdminRole]=useState('admin');
@@ -99,9 +100,11 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  };
  const saveAssessment=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const f=new FormData(e.currentTarget);
-  let questions:any[]=[];try{const raw=String(f.get('cbtQuestions')||'').trim();questions=raw?JSON.parse(raw):[];if(!Array.isArray(questions))throw new Error('Questions must be a JSON array.');}catch{announce('CBT Questions must be valid JSON. Use the example shown below and set answer as a zero-based option index.');return;}
+  const questions=questionDrafts.filter(q=>q.text.trim()).map(q=>({text:q.text.trim(),options:q.options.map(option=>option.trim()),answer:q.answer}));
+  if(!questions.length){announce('Add at least one CBT question before saving this assessment.');return;}
+  if(questions.some(q=>!q.text||q.options.length<2||q.options.some(option=>!option)||!Number.isInteger(q.answer)||q.answer<0||q.answer>=q.options.length)){announce('Complete each question and all four options, then mark one correct answer.');return;}
   const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||''),questions};
-  setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);announce('Assessment created.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
+  setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);setQuestionDrafts([{text:'',options:['','','',''],answer:0}]);announce('Assessment saved and submitted for CBT package approval.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
  };
  const approvePackage=async(a:Assessment)=>{
   if(!window.confirm('Approve '+a.title+' for CBT package generation?'))return;
@@ -234,8 +237,15 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      <Field label="Maximum Marks"><input name="maxMarks" type="number" min="1" max="1000" required defaultValue="100"/></Field>
      <Field label="Status"><select name="status"><option>Scheduled</option><option>Active</option><option>Closed</option></select></Field>
      <Field label="Instructions"><input name="instructions" placeholder="Optional instructions"/></Field>
-     <Field label="CBT Questions (JSON)"><textarea name="cbtQuestions" rows={5} placeholder={'[{"text":"What is anatomy?","options":["Study of body","Study of plants"],"answer":0}]'}/></Field>
-     <p className="academic-help">Each question needs text, 2–6 options, and answer as a zero-based index (0 = first option). Correct answers are kept in the secured admin database and are not sent in the student question view.</p>
+     <div className="academic-question-builder">
+      <div className="academic-question-builder-head"><div><b>CBT Question Builder</b><small>Add questions and mark the correct option for automatic scoring.</small></div><button type="button" onClick={()=>setQuestionDrafts(old=>[...old,{text:'',options:['','','',''],answer:0}])}><Plus size={14}/> Add Question</button></div>
+      {questionDrafts.map((q,i)=><article className="academic-question-card" key={i}>
+       <div className="academic-question-title"><b>Question {i+1}</b>{questionDrafts.length>1&&<button type="button" onClick={()=>setQuestionDrafts(old=>old.filter((_,index)=>index!==i))}>Remove</button>}</div>
+       <Field label="Question"><textarea rows={2} value={q.text} onChange={e=>setQuestionDrafts(old=>old.map((item,index)=>index===i?{...item,text:e.target.value}:item))} placeholder="Enter the question"/></Field>
+       <div className="academic-question-options">{q.options.map((option,j)=><label key={j}><span>Option {j+1}</span><div><input value={option} onChange={e=>setQuestionDrafts(old=>old.map((item,index)=>index===i?{...item,options:item.options.map((value,k)=>k===j?e.target.value:value)}:item))} placeholder={'Enter option '+(j+1)}/><label><input type="radio" name={'correct-option-'+i} checked={q.answer===j} onChange={()=>setQuestionDrafts(old=>old.map((item,index)=>index===i?{...item,answer:j}:item))}/> Correct</label></div></label>)}</div>
+      </article>)}
+     </div>
+     <p className="academic-help">The answer key is stored securely for administrators and offline scoring. Online student question screens receive the options without the correct-answer marker.</p>
      <button className="academic-primary" disabled={busy}>Save Assessment for Approval</button>
     </form></div>}
     <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}><div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.status==='Active'?'good':a.status==='Closed'?'muted-status':'scheduled')}>{a.status}</span></div><h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level}</p><div className="academic-assessment-meta"><span>{a.academic_session}</span><span>{a.semester}</span><span>{a.max_marks} marks</span>{a.duration_minutes&&<span>{a.duration_minutes} min</span>}</div><div className="academic-assessment-meta"><span>CBT package: {a.cbt_package_status||'not requested'}</span><span>{(a.cbt_questions||[]).length} CBT questions</span></div>{can('assessments')&&<footer><button onClick={()=>void updateAssessment(a,a.status==='Closed'?'Scheduled':'Closed')}>{a.status==='Closed'?'Reopen':'Close assessment'}</button></footer>}</article>)}</div>
