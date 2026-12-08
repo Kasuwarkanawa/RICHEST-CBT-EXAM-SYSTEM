@@ -678,7 +678,7 @@ Deno.serve(async (req: Request) => {
     if (studentError) return out({ error: "Could not load the enrolled students for this assessment." }, 500);
     const candidates = (enrolled || []).map((s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year, photoUrl: s.photo_url || null }));
     if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
-    const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, maxAttempts:assessment.max_attempts||1, shuffleQuestions:Boolean(assessment.shuffle_questions), shuffleOptions:Boolean(assessment.shuffle_options), questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
+    const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, maxAttempts:assessment.max_attempts||1, shuffleQuestions:Boolean(assessment.shuffle_questions), shuffleOptions:Boolean(assessment.shuffle_options), startsAt:assessment.starts_at||null, endsAt:assessment.ends_at||null, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
     const runtimeTargets = { legacyElectron22: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)), modernElectron: versions.some((v: string) => ["Windows 10","Windows 11"].includes(v)) };
     const compatibility = runtimeTargets.legacyElectron22 && runtimeTargets.modernElectron ? "legacy-and-modern-installers-required" : runtimeTargets.legacyElectron22 ? "legacy-electron-22-required" : "modern-electron";
     if (b.mode === "online" || b.mode === "both") {
@@ -686,6 +686,7 @@ Deno.serve(async (req: Request) => {
         id: assessment.id, title: assessment.title, course: course.name, kind: exam.kind,
         duration_minutes: exam.duration, pass_mark: exam.passMark, questions: exam.questions,
         shuffle_questions:exam.shuffleQuestions, shuffle_options:exam.shuffleOptions, max_attempts:exam.maxAttempts,
+        starts_at:exam.startsAt, ends_at:exam.endsAt,
         assigned_reg_nos: exam.assigned, status: "Published", created_by: user.id, updated_at: new Date().toISOString()
       }, { onConflict: "id" });
       if (cloudExamError) return out({ error: "Could not publish this approved assessment to the secure online CBT service." }, 400);
