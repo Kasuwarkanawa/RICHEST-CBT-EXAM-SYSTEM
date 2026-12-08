@@ -302,9 +302,17 @@ Deno.serve(async (req: Request) => {
       if (tokenError) return out({ error: "Could not securely restore the active examination." }, 500);
       return out({ attemptId: existing.id, accessToken, endsAt: existing.ends_at, status: existing.status, exam: { ...studentExam(snap), questions: (snap.questions || []).map((q: any) => ({ text: q.text, options: q.options })) }, answers: existing.answers || [] });
     }
+    const { count: completedAttempts, error: attemptCountError } = await db.from("cbt_attempts").select("id",{count:"exact",head:true}).eq("exam_id",exam.id).eq("reg_no",reg);
+    if(attemptCountError)return out({error:"Could not verify the permitted attempt count."},500);
+    const maxAttempts=Math.max(1,Math.min(10,Number(exam.max_attempts)||1));
+    if((completedAttempts||0)>=maxAttempts)return out({error:"You have used all permitted attempts for this examination."},409);
     const now = Date.now(), duration = Math.max(1, Math.min(600, Number(exam.duration_minutes) || 1));
     const endsAt = new Date(now + duration * 60000).toISOString();
-    const snapshot = { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration_minutes: duration, pass_mark: Number(exam.pass_mark), questions: exam.questions };
+    let questionSet=(Array.isArray(exam.questions)?exam.questions:[]).map((q:any)=>({...q,options:[...(q.options||[])]}));
+    const shuffle=(items:any[])=>{for(let i=items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]];}return items;};
+    if(exam.shuffle_options)questionSet=questionSet.map((q:any)=>{const options=q.options.map((value:string,index:number)=>({value,index}));shuffle(options);return {...q,options:options.map((x:any)=>x.value),answer:options.findIndex((x:any)=>x.index===q.answer)};});
+    if(exam.shuffle_questions)shuffle(questionSet);
+    const snapshot = { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration_minutes: duration, pass_mark: Number(exam.pass_mark), max_attempts:maxAttempts, questions: questionSet };
     const { data: attempt, error } = await db.from("cbt_attempts").insert({
       candidate_id: candidate.id, exam_id: exam.id, reg_no: reg, exam_snapshot: snapshot,
       answers: [], ends_at: endsAt, status: "active", activity: [], access_token_hash: await hashAccessToken(accessToken),
@@ -594,7 +602,7 @@ Deno.serve(async (req: Request) => {
     const deliveryMode = b.deliveryMode === "cbt" ? "cbt" : "paper";
     if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) return out({ error: "CBT questions must have a question, 2–6 options and a valid answer index." }, 400);
     if (deliveryMode === "cbt" && !questions.length) return out({ error: "Add at least one question for a computer-based assessment." }, 400);
-    const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: deliveryMode === "cbt" ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
+    const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), shuffle_questions: Boolean(b.shuffleQuestions), shuffle_options: Boolean(b.shuffleOptions), max_attempts: Math.max(1,Math.min(10,Number(b.maxAttempts)||1)), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: deliveryMode === "cbt" ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
     const { data, error } = await db.from("cbt_assessments").insert(row).select("*").single();
     if (error) return out({ error: "Could not create assessment." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_assessment_created", entity_type: "assessment", entity_id: data.id });
@@ -667,13 +675,14 @@ Deno.serve(async (req: Request) => {
     if (studentError) return out({ error: "Could not load the enrolled students for this assessment." }, 500);
     const candidates = (enrolled || []).map((s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year, photoUrl: s.photo_url || null }));
     if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
-    const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
+    const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, maxAttempts:assessment.max_attempts||1, shuffleQuestions:Boolean(assessment.shuffle_questions), shuffleOptions:Boolean(assessment.shuffle_options), questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
     const runtimeTargets = { legacyElectron22: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)), modernElectron: versions.some((v: string) => ["Windows 10","Windows 11"].includes(v)) };
     const compatibility = runtimeTargets.legacyElectron22 && runtimeTargets.modernElectron ? "legacy-and-modern-installers-required" : runtimeTargets.legacyElectron22 ? "legacy-electron-22-required" : "modern-electron";
     if (b.mode === "online" || b.mode === "both") {
       const { error: cloudExamError } = await db.from("cbt_exams").upsert({
         id: assessment.id, title: assessment.title, course: course.name, kind: exam.kind,
         duration_minutes: exam.duration, pass_mark: exam.passMark, questions: exam.questions,
+        shuffle_questions:exam.shuffleQuestions, shuffle_options:exam.shuffleOptions, max_attempts:exam.maxAttempts,
         assigned_reg_nos: exam.assigned, status: "Published", created_by: user.id, updated_at: new Date().toISOString()
       }, { onConflict: "id" });
       if (cloudExamError) return out({ error: "Could not publish this approved assessment to the secure online CBT service." }, 400);
