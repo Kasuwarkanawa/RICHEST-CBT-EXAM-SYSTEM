@@ -39,6 +39,10 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [printRecord,setPrintRecord]=useState<{kind:'result'|'admission';value:any}|null>(null);
  const [adminRole,setAdminRole]=useState('admin');
  const [selectedPermissions,setSelectedPermissions]=useState<string[]>(ROLE_DEFAULTS.admin);
+ const [editingAdmin,setEditingAdmin]=useState<AdminAccount|null>(null);
+ const [adminEditRole,setAdminEditRole]=useState('admin');
+ const [adminEditPermissions,setAdminEditPermissions]=useState<string[]>([]);
+
 
  const loadData=useCallback(async()=>{
   if(!token||localAdminMode)return;
@@ -126,6 +130,14 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   if(gradeBands.some(x=>!Number.isFinite(x.minimum)||x.minimum<0||x.minimum>100)||new Set(gradeBands.map(x=>x.minimum)).size!==gradeBands.length){announce('Grade thresholds must be unique percentages between 0 and 100.');return;}
   const admissionTemplate={title:String(f.get('letterTitle')||'OFFER OF ADMISSION'),openingLine:String(f.get('openingLine')||''),body:String(f.get('letterBody')||''),signatoryName:String(f.get('defaultSignatory')||'The Registrar'),signatoryTitle:String(f.get('defaultSignatoryTitle')||'Registrar')};
   setBusy(true);try{await request('/settings',{gradeBands,admissionTemplate},'PUT');await loadData();announce('Grading policy and admission letter template saved. Draft grades have been recalculated.');}catch(e){announce(e instanceof Error?e.message:'Academic settings could not be saved.');}finally{setBusy(false);}
+ };
+ const saveAdminEdit=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();if(!editingAdmin)return;const f=new FormData(e.currentTarget);
+  const payload={role:adminEditRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,status:String(f.get('status')||'active'),permissions:Object.fromEntries(PERMISSIONS.map(p=>[p,adminEditPermissions.includes(p)]))};
+  setBusy(true);try{await request('/admins/'+editingAdmin.user_id,payload,'PUT');await loadData();setEditingAdmin(null);announce('Administrator access and permissions updated.');}catch(e){announce(e instanceof Error?e.message:'Administrator could not be updated.');}finally{setBusy(false);}
+ };
+ const beginAdminEdit=(a:AdminAccount)=>{
+  setEditingAdmin(a);setAdminEditRole(a.role);setAdminEditPermissions(PERMISSIONS.filter(p=>a.permissions?.[p]));
  };
  const toggleAdmin=async(a:AdminAccount)=>{
   const next=a.status==='active'?'suspended':'active';
@@ -247,7 +259,16 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
       <div className="academic-permissions"><b>Permission Matrix</b><div>{PERMISSIONS.map(p=><label key={p}><input type="checkbox" name={'perm_'+p} checked={selectedPermissions.includes(p)} onChange={e=>setSelectedPermissions(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p .replace(/_/g,' ')}</label>)}</div></div>
       <button className="academic-primary" disabled={busy}><Plus size={15}/> Create Admin</button>
      </form></div>
-     <div className="academic-admin-grid">{data.adminAccounts.map(a=><article className="academic-admin-card" key={a.user_id}><div className="academic-admin-avatar">{(a.display_name||a.email||'A').slice(0,1).toUpperCase()}</div><div className="academic-admin-main"><h3>{a.display_name||'Administrator'}</h3><p>{a.email}</p><span>{a.role .replace(/_/g,' ').toUpperCase()}</span></div><span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status}</span><div className="academic-admin-scope">{a.assigned_department||'College-wide'}{a.assigned_course_id?' • '+(courseFor(a.assigned_course_id)?.name||'Assigned course'):''}</div><div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div><button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend account':'Reactivate account'}</button></article>)}</div>
+     {editingAdmin&&<div className="academic-form-panel"><div className="academic-form-title"><h3>Edit administrator access — {editingAdmin.email}</h3><button onClick={()=>setEditingAdmin(null)} type="button"><X size={17}/></button></div><form className="academic-form-grid" onSubmit={saveAdminEdit}>
+      <Field label="Administrator Name"><input name="displayName" defaultValue={editingAdmin.display_name}/></Field>
+      <Field label="Role"><select value={adminEditRole} onChange={e=>{setAdminEditRole(e.target.value);setAdminEditPermissions(ROLE_DEFAULTS[e.target.value]||[]);}}><option value="admin">Admin</option><option value="exam_officer">Exam Officer</option><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer / Department Admin</option></select></Field>
+      <Field label="Assigned Department"><input name="assignedDepartment" defaultValue={editingAdmin.assigned_department}/></Field>
+      <Field label="Assigned Course"><select name="assignedCourseId" defaultValue={editingAdmin.assigned_course_id||''}><option value="">All / no specific course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+      <Field label="Account Status"><select name="status" defaultValue={editingAdmin.status}><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
+      <div className="academic-permissions"><b>Permissions</b><div>{PERMISSIONS.map(p=><label key={p}><input type="checkbox" checked={adminEditPermissions.includes(p)} onChange={e=>setAdminEditPermissions(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p.replace(/_/g,' ')}</label>)}</div></div>
+      <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Access</button><button type="button" className="academic-secondary-button" onClick={()=>setEditingAdmin(null)}>Cancel</button>
+     </form></div>}
+     <div className="academic-admin-grid">{data.adminAccounts.map(a=><article className="academic-admin-card" key={a.user_id}><div className="academic-admin-avatar">{(a.display_name||a.email||'A').slice(0,1).toUpperCase()}</div><div className="academic-admin-main"><h3>{a.display_name||'Administrator'}</h3><p>{a.email}</p><span>{a.role .replace(/_/g,' ').toUpperCase()}</span></div><span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status}</span><div className="academic-admin-scope">{a.assigned_department||'College-wide'}{a.assigned_course_id?' • '+(courseFor(a.assigned_course_id)?.name||'Assigned course'):''}</div><div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>{a.role!=='super_admin'&&<><button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button><button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend account':'Reactivate account'}</button></>}</article>)}</div>
     </>}
    </div>}
   </>}
