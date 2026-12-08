@@ -20,7 +20,7 @@ const load=<T,>(key:string,fallback:T):T=>{try{const v=localStorage.getItem('ric
 export default function App(){
  const [tab,setTab]=useState<Tab>('academic'),[signedIn,setSignedIn]=useState(false),[email,setEmail]=useState('wizardmaster979@gmail.com'),[password,setPassword]=useState('');
  const [publicView,setPublicView]=useState<'home'|'admin'>('home');
- const [studentRegistration,setStudentRegistration]=useState(false);
+ const [studentRegistration,setStudentRegistration]=useState(()=>new URLSearchParams(window.location.search).get('register')==='student');
  const [confirmPassword,setConfirmPassword]=useState('');
  const [adminSetupRequired,setAdminSetupRequired]=useState(false);
  const [lanServerUrl,setLanServerUrl]=useState<string>('');
@@ -184,7 +184,7 @@ export default function App(){
  }
  if(!signedIn){
   if(publicView==='home')return <main className="public-home">
-   <header className="public-top"><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><b>RICHEST</b><small>CBT & EXAMINATION RESULTS SYSTEM</small></div><div className="public-top-actions"><button className="public-register-link" onClick={()=>setStudentRegistration(true)}>Student Registration</button><button className="public-admin-link" onClick={()=>setPublicView('admin')}>Admin Login</button></div></header>
+   <header className="public-top"><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><b>RICHEST</b><small>CBT & EXAMINATION RESULTS SYSTEM</small></div><div className="public-top-actions"><button className="public-register-link" onClick={()=>{window.history.replaceState(null,'',window.location.pathname+'?register=student');setStudentRegistration(true)}}>Student Registration</button><button className="public-admin-link" onClick={()=>setPublicView('admin')}>Admin Login</button></div></header>
    <div className="school-banner public-banner"><img src="./richest-header-banner.jpg" alt={SCHOOL+" official header banner"}/></div>
    <section className="public-hero"><div className="public-hero-copy"><p className="eyebrow">WELCOME TO RICHEST</p><h1>Digital Examination & Academic Results Portal</h1><p>Official portal for computer-based examinations, candidate access and examination administration.</p><div className="public-actions">{isDesktop&&<button className="primary" onClick={()=>setCandidatePortal(true)}>Student CBT Exam Entry</button>}<button className="secondary" onClick={()=>setStudentRegistration(true)}>Student Registration</button><button className="secondary" onClick={()=>setPublicView('admin')}>Admin Login</button></div></div><div className="public-hero-mark"><img src="./richest-school-logo.png" alt="RICHEST school crest"/></div></section>
    <section className="public-student-note"><div className="student-note-icon"><Monitor size={22}/></div><div><b>STUDENT EXAMINATION ACCESS</b><h2>Use the RICHEST Windows CBT application to sit your examination.</h2><p>Students do not take examinations on this website. Examinations are accessed through the official CBT application installed on an authorised computer. The installer supports online and offline examination modes.</p></div></section>
