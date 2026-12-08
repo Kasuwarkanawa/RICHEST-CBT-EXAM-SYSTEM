@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap, LayoutDashboard, Plus, Printer, RefreshCw, Search, ShieldCheck, Users, X, CheckCircle2, PauseCircle, Ban, Building2, Award, Download } from 'lucide-react';
 import { cloudRequest, subscribeAcademicChanges, uploadOfficerAvatar } from './cloud';
 import './academic.css';
@@ -21,6 +21,7 @@ const PERMISSIONS=['students','courses','assessments','results','admissions','ad
 const ROLE_DEFAULTS:Record<string,string[]>={admin:['students','courses','assessments','results','admissions','cbt'],exam_officer:['students','assessments','results','cbt'],cbt_coordinator:['students','assessments','results','cbt'],admissions_officer:['students','admissions'],lecturer:['students','assessments','results'],department_admin:['students','courses','assessments','results','admissions']};
 const emptyData:WorkspaceData={profile:{},courses:[],students:[],assessments:[],scores:[],academicResults:[],admissionLetters:[],packages:[],adminAccounts:[],adminCount:0,permissions:{},settings:{gradeBands:[],admissionTemplate:{}}};
 const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
+function parseStudentCsv(source:string):string[][]{const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\\n'||ch==='\\r'){if(ch==='\\r'&&source[i+1]==='\\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;}
 
 export default function AcademicWorkspace({token,localAdminMode=false}:{token:string;localAdminMode?:boolean}){
  const [section,setSection]=useState<Section>('overview');
@@ -32,6 +33,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [studentListLevel,setStudentListLevel]=useState('100L');
  const [studentListCourse,setStudentListCourse]=useState('all');
  const [studentListSubject,setStudentListSubject]=useState('all');
+ const [studentImportReport,setStudentImportReport]=useState<{submitted:number;imported:number;rejected:number;rowErrors:{row:number;regNo:string;error:string}[]}|null>(null);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
