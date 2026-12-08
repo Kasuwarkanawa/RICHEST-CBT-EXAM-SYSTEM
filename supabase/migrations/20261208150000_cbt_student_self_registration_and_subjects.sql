@@ -58,3 +58,7 @@ values('cbt-student-photos','cbt-student-photos',true,3145728,array['image/jpeg'
 on conflict(id) do update set public=true,file_size_limit=3145728,allowed_mime_types=array['image/jpeg','image/png','image/webp'];
 drop policy if exists cbt_student_photos_public_read on storage.objects;
 create policy cbt_student_photos_public_read on storage.objects for select to public using(bucket_id='cbt-student-photos');
+
+alter table public.cbt_student_registrations add column if not exists semester text not null default 'First Semester';
+drop policy if exists cbt_student_photos_anon_upload on storage.objects;
+create policy cbt_student_photos_anon_upload on storage.objects for insert to anon with check(bucket_id='cbt-student-photos');
