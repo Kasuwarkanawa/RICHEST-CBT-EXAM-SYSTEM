@@ -95,3 +95,15 @@ export async function getExamOfficerPreview(identifier: string) {
   if (!response.ok) throw new Error(data.error || 'Could not load officer identity.');
   return data as { matched: boolean; fullName?: string; staffId?: string; photoUrl?: string | null; status?: string; loginEmail?: string };
 }
+
+export async function signInExamOfficerById(identifier: string, password: string) {
+  const response = await fetch(CBT_API + '/public/exam-officer-login', {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier, password }),
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) throw new Error(data.error || 'Exam Officer sign-in failed.');
+  return { token: data.access_token, user: data.user };
+}
