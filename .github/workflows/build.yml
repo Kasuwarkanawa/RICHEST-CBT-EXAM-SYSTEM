@@ -41,7 +41,7 @@ jobs:
           VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
           VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
         run: npm run build
-  windows-installer:
+  windows-installer-modern:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
@@ -58,7 +58,33 @@ jobs:
         run: npm run desktop:win
       - uses: actions/upload-artifact@v4
         with:
-          name: RICHEST-CBT-Windows-Installer
+          name: RICHEST-CBT-Windows-10-11
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
+  windows-installer-legacy:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install project dependencies
+        run: npm install
+      - name: Switch to legacy Windows runtime
+        run: |
+          npm pkg set 'devDependencies.electron=22.3.27'
+          npm install
+      - name: Build Windows 7, 8 and 8.1 installer
+        env:
+          RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
+          VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
+          VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
+        run: npm run desktop:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RICHEST-CBT-Windows-7-8-8.1-Legacy
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30
