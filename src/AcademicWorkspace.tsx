@@ -22,7 +22,7 @@ const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
 
 export default function AcademicWorkspace({token,localAdminMode=false}:{token:string;localAdminMode?:boolean}){
  const [section,setSection]=useState<Section>('overview');
- const [data,setData]=useState<WorkspaceData>(emptyData);
+ const [data,setData]=useState<WorkspaceData>(emptyData);\n const [departments,setDepartments]=useState<string[]>([]);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
@@ -57,8 +57,8 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   if(!token||localAdminMode)return;
   setLoading(true);setError('');
   try{
-   const result=await cloudRequest('/admin/academic/bootstrap',token);
-   setData({...emptyData,...result});
+   const [result,departmentResult]=await Promise.all([cloudRequest('/admin/academic/bootstrap',token),cloudRequest('/admin/academic/departments',token)]);
+   setData({...emptyData,...result});\n   setDepartments(Array.isArray(departmentResult.departments)?departmentResult.departments:[]);
   }catch(e){setError(e instanceof Error?e.message:'Could not load the academic workspace.');}
   finally{setLoading(false);}
  },[token,localAdminMode]);
@@ -223,7 +223,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
    </div>}
    {section==='courses'&&<div className="academic-content">
     <div className="academic-section-title"><div><h2>Health Science Courses</h2><p>Programmes available for 100L, 200L and 300L</p></div>{can('courses')&&<button className="academic-primary" onClick={()=>setShowCourseForm(v=>!v)}><Plus size={16}/> Add Course</button>}</div>
-    {showCourseForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveCourse}><Field label="Course Code"><input name="code" required placeholder="e.g. CHEW"/></Field><Field label="Course Name"><input name="name" required placeholder="Official course name"/></Field><Field label="Department"><input name="department" required defaultValue="Health Science and Technology"/></Field><Field label="Description"><input name="description" placeholder="Short programme description"/></Field><button className="academic-primary" disabled={busy}>Save Course</button></form></div>}
+    {showCourseForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveCourse}><Field label="Course Code"><input name="code" required placeholder="e.g. CHEW"/></Field><Field label="Course Name"><input name="name" required placeholder="Official course name"/></Field><Field label="Department"><select name="department" required defaultValue=""><option value="">Select department</option>{Array.from(new Set([...departments,...(data.courses||[]).map(c=>c.department).filter(Boolean)])).sort().map(d=><option key={d} value={d}>{d}</option>)}</select></Field><Field label="Description"><input name="description" placeholder="Short programme description"/></Field><button className="academic-primary" disabled={busy}>Save Course</button></form></div>}
     <div className="academic-course-grid">{courses.map(c=><article className="academic-course-card" key={c.id}><div className="academic-course-icon"><BookOpen size={21}/></div><div className="academic-course-code">{c.code}</div><h3>{c.name}</h3><p>{c.department}</p><div className="academic-course-levels">{(c.levels||LEVELS).map(l=><span key={l}>{l}</span>)}</div><footer><span className={'academic-status '+(c.is_active?'good':'muted-status')}>{c.is_active?'Active':'Suspended'}</span>{can('courses')&&<button onClick={()=>void toggleCourse(c)}>{c.is_active?'Deactivate':'Activate'}</button>}</footer></article>)}</div>
    </div>}
    {section==='assessments'&&<div className="academic-content">
