@@ -19,6 +19,50 @@ const publicCandidate = (x: any) => ({
   regNo: x.reg_no, name: x.full_name, department: x.department, courseOfStudy: x.course_of_study,
   level: x.level, session: x.session, academicYear: x.academic_year, photo: x.photo_url,
 });
+async function syncOnlineCbtResult(result: any): Promise<boolean> {
+  try {
+    const [{ data: assessment }, { data: student }] = await Promise.all([
+      db.from("cbt_assessments").select("*").eq("id", result.exam_id).maybeSingle(),
+      db.from("cbt_candidates").select("id,reg_no,course_of_study,level,session").eq("id", result.candidate_id).maybeSingle(),
+    ]);
+    if (!assessment || assessment.cbt_package_status !== "generated" || !student) return false;
+    if (assessment.level !== student.level || assessment.academic_session !== student.session) return false;
+    const { data: course } = await db.from("cbt_courses").select("id,name").eq("id", assessment.course_id).maybeSingle();
+    if (!course || course.name !== student.course_of_study) return false;
+    const rawTotal = Number(result.total), rawScore = Number(result.score);
+    if (!Number.isFinite(rawTotal) || rawTotal <= 0 || !Number.isFinite(rawScore) || rawScore < 0 || rawScore > rawTotal) return false;
+    const scaledScore = Math.round((rawScore / rawTotal) * Number(assessment.max_marks) * 100) / 100;
+    const { error: scoreError } = await db.from("cbt_assessment_scores").upsert({
+      assessment_id: assessment.id, student_id: student.id, score: scaledScore,
+      remarks: "Automatically synced from the Windows CBT application", entered_by: null,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "assessment_id,student_id" });
+    if (scoreError) return false;
+    const [{ data: related }, { data: scores }] = await Promise.all([
+      db.from("cbt_assessments").select("id,assessment_type,max_marks").eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester),
+      db.from("cbt_assessment_scores").select("assessment_id,score").eq("student_id", student.id),
+    ]);
+    const relevant = (related || []).filter((x: any) => ["Classwork", "Test (CA)", "Semester Exam"].includes(x.assessment_type));
+    const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
+    const group = (kind: string, fallback: number) => {
+      const rows = relevant.filter((x: any) => x.assessment_type === kind);
+      return {
+        score: rows.reduce((n: number, x: any) => n + (scoreMap.get(x.id) || 0), 0),
+        max: rows.reduce((n: number, x: any) => n + Number(x.max_marks), 0) || fallback,
+      };
+    };
+    const cw = group("Classwork", 10), ca = group("Test (CA)", 20), ex = group("Semester Exam", 70);
+    const { error: aggregateError } = await db.from("cbt_academic_results").upsert({
+      student_id: student.id, course_id: assessment.course_id, level: assessment.level,
+      academic_session: assessment.academic_session, semester: assessment.semester,
+      classwork_score: cw.score, classwork_max: cw.max, ca_score: ca.score, ca_max: ca.max,
+      exam_score: ex.score, exam_max: ex.max, status: "Draft", updated_by: null,
+    }, { onConflict: "student_id,course_id,level,academic_session,semester" });
+    return !aggregateError;
+  } catch {
+    return false;
+  }
+}
 async function identify(req: Request) {
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) return null;
@@ -217,7 +261,10 @@ Deno.serve(async (req: Request) => {
       const b = await body(req), reg = cleanReg(b.registrationNumber);
       const { data: a } = await db.from("cbt_attempts").select("*").eq("id", attemptId).eq("reg_no", reg).eq("access_token_hash", accessHash).maybeSingle();
       if (!a) return out({ error: "Examination attempt was not found." }, 404);
-      if (a.status === "submitted") return out({ ok: true, result: { id: a.id, regNo: a.reg_no, examId: a.exam_id, score: a.score, total: a.total, percentage: a.percentage, date: a.submitted_at } });
+      if (a.status === "submitted") {
+        const academicSynced = await syncOnlineCbtResult({ candidate_id: a.candidate_id, exam_id: a.exam_id, score: a.score, total: a.total });
+        return out({ ok: true, academicSynced, result: { id: a.id, regNo: a.reg_no, examId: a.exam_id, score: a.score, total: a.total, percentage: a.percentage, date: a.submitted_at } });
+      }
       if (a.status !== "active" && a.status !== "paused") return out({ error: "This examination cannot be submitted." }, 409);
       const snapshot = a.exam_snapshot, qs = snapshot.questions || [], answers = Array.isArray(a.answers) ? a.answers : [];
       const score = qs.reduce((n: number, q: any, i: number) => n + (Number.isInteger(answers[i]) && answers[i] === q.answer ? 1 : 0), 0);
@@ -227,8 +274,9 @@ Deno.serve(async (req: Request) => {
       if (updateError) return out({ error: "Could not submit examination." }, 500);
       const { data: result, error: resultError } = await db.from("cbt_results").upsert({ attempt_id: attemptId, candidate_id: a.candidate_id, exam_id: a.exam_id, reg_no: reg, score, total, percentage, source: "online", submitted_at: submittedAt }, { onConflict: "attempt_id" }).select("*").single();
       if (resultError) return out({ error: "Exam was scored but result recording needs administrator review." }, 500);
-      await db.from("cbt_audit_logs").insert({ action: "student_attempt_submitted", entity_type: "attempt", entity_id: attemptId, metadata: { regNo: reg, score, total } });
-      return out({ ok: true, result: { id: result.id, regNo: reg, examId: a.exam_id, score, total, percentage, date: submittedAt } });
+      const academicSynced = await syncOnlineCbtResult(result);
+      await db.from("cbt_audit_logs").insert({ action: "student_attempt_submitted", entity_type: "attempt", entity_id: attemptId, metadata: { regNo: reg, score, total, academicSynced } });
+      return out({ ok: true, academicSynced, result: { id: result.id, regNo: reg, examId: a.exam_id, score, total, percentage, date: submittedAt } });
     }
   }
 
@@ -683,8 +731,9 @@ Deno.serve(async (req: Request) => {
       submitted_at: submittedAt,
     }, { onConflict: "attempt_id" }).select("*").single();
     if (error) return out({ error: "Could not save result record." }, 400);
-    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "admin_result_imported", entity_type: "result", entity_id: saved.id, metadata: { regNo: reg, examId, source: b.source || "admin_manual" } });
-    return out({ id: resultId, regNo: reg, examId, score, total, date: submittedAt.slice(0, 10) });
+    const academicSynced = await syncOnlineCbtResult(saved);
+    await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "admin_result_imported", entity_type: "result", entity_id: saved.id, metadata: { regNo: reg, examId, source: b.source || "admin_manual", academicSynced } });
+    return out({ id: resultId, regNo: reg, examId, score, total, date: submittedAt.slice(0, 10), academicSynced });
   }
   if (req.method === "GET" && route === "admin/settings/grades") {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "You do not have permission to view grade settings." }, 403);
