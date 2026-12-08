@@ -56,10 +56,10 @@ async function syncOnlineCbtResult(result: any): Promise<boolean> {
       db.from("cbt_assessments").select("id,assessment_type,max_marks").eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester),
       db.from("cbt_assessment_scores").select("assessment_id,score").eq("student_id", student.id),
     ]);
-    const relevant = (related || []).filter((x: any) => ["Classwork", "Test (CA)", "Semester Exam"].includes(x.assessment_type));
+    const relevant = (related || []).filter((x: any) => ["Classwork", "Assignment", "Test (CA)", "Semester Exam"].includes(x.assessment_type));
     const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
     const group = (kind: string, fallback: number) => {
-      const rows = relevant.filter((x: any) => x.assessment_type === kind);
+      const rows = relevant.filter((x: any) => kind === "Test (CA)" ? ["Assignment", "Test (CA)"].includes(x.assessment_type) : x.assessment_type === kind);
       return {
         score: rows.reduce((n: number, x: any) => n + (scoreMap.get(x.id) || 0), 0),
         max: rows.reduce((n: number, x: any) => n + Number(x.max_marks), 0) || fallback,
@@ -674,9 +674,11 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.assigned_department && assessmentCourse.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     if (!await inCourseLevelScope(user,b.courseId,b.level)) return out({ error: "This assessment level is outside your assigned course/level scope." }, 403);
     const questions = Array.isArray(b.questions) ? b.questions : [];
-    const deliveryMode = b.deliveryMode === "cbt" ? "cbt" : "paper";
-    if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) return out({ error: "CBT questions must have a question, 2–6 options and a valid answer index." }, 400);
-    if (deliveryMode === "cbt" && !questions.length) return out({ error: "Add at least one question for a computer-based assessment." }, 400);
+    const deliveryMode = "cbt";
+    const allowedTypes = ["Classwork", "Assignment", "Test (CA)", "Semester Exam"];
+    if (!allowedTypes.includes(String(b.assessmentType || ""))) return out({ error: "Assessment type must be Classwork, Assignment, Test (CA), or Semester Exam." }, 400);
+    if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length !== 5 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 4)) return out({ error: "Each objective question must contain exactly five complete options A–E and one valid correct answer." }, 400);
+    if (!questions.length) return out({ error: "Add at least one objective A–E question before saving this assessment." }, 400);
     const row: any = { title: String(b.title).trim().slice(0,200), course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), shuffle_questions: Boolean(b.shuffleQuestions), shuffle_options: Boolean(b.shuffleOptions), max_attempts: Math.max(1,Math.min(10,Number(b.maxAttempts)||1)), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: deliveryMode === "cbt" ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
     const { data, error } = await db.from("cbt_assessments").insert(row).select("*").single();
     if (error) return out({ error: "Could not create assessment." }, 400);

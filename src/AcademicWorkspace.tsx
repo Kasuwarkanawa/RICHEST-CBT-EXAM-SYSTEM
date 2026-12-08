@@ -46,10 +46,10 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [showStudentForm,setShowStudentForm]=useState(false);
  const [showCourseForm,setShowCourseForm]=useState(false);
  const [showAssessmentForm,setShowAssessmentForm]=useState(false);
- const [assessmentDelivery,setAssessmentDelivery]=useState<'paper'|'cbt'>('paper');
+ const [assessmentDelivery,setAssessmentDelivery]=useState<'paper'|'cbt'>('cbt');
  const [packageVersions,setPackageVersions]=useState<string[]>(['Windows 10','Windows 11']);
  const [packageMode,setPackageMode]=useState<'online'|'offline'|'both'>('both');
- const [questionDrafts,setQuestionDrafts]=useState<{text:string;options:string[];answer:number}[]>([{text:'',options:['','','',''],answer:0}]);
+ const [questionDrafts,setQuestionDrafts]=useState<{text:string;options:string[];answer:number}[]>([{text:'',options:['','','','',''],answer:0}]);
  const [selectedResults,setSelectedResults]=useState<string[]>([]);
  const [openMenu,setOpenMenu]=useState<string|null>('dashboard');
  const [resultLevelFilter,setResultLevelFilter]=useState('all');
@@ -159,12 +159,12 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  };
  const saveAssessment=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const f=new FormData(e.currentTarget);
-  const deliveryMode=String(f.get('deliveryMode')||'paper');
+  const deliveryMode='cbt';
   const questions=deliveryMode==='cbt'?questionDrafts.filter(q=>q.text.trim()).map(q=>({text:q.text.trim(),options:q.options.map(option=>option.trim()),answer:q.answer})):[];
   if(deliveryMode==='cbt'&&!questions.length){announce('Add at least one CBT question before saving this computer-based assessment.');return;}
-  if(deliveryMode==='cbt'&&questions.some(q=>!q.text||q.options.length<2||q.options.some(option=>!option)||!Number.isInteger(q.answer)||q.answer<0||q.answer>=q.options.length)){announce('Complete each question and all four options, then mark one correct answer.');return;}
+  if(deliveryMode==='cbt'&&questions.some(q=>!q.text||q.options.length!==5||q.options.some(option=>!option)||!Number.isInteger(q.answer)||q.answer<0||q.answer>=q.options.length)){announce('Complete each question and all five options A–E, then mark one correct answer.');return;}
   const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),maxAttempts:Number(f.get('maxAttempts')||1),shuffleQuestions:f.get('shuffleQuestions')==='on',shuffleOptions:f.get('shuffleOptions')==='on',startsAt:String(f.get('startsAt')||'')||null,endsAt:String(f.get('endsAt')||'')||null,status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||''),deliveryMode,questions};
-  setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);setQuestionDrafts([{text:'',options:['','','',''],answer:0}]);setAssessmentDelivery('paper');announce(deliveryMode==='paper'?'Paper assessment saved. Enter each student’s score manually in Results.':'Computer CBT assessment saved and submitted for Super Admin package approval.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
+  setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);setQuestionDrafts([{text:'',options:['','','','',''],answer:0}]);setAssessmentDelivery('cbt');announce('Objective A–E assessment saved and submitted for Super Admin package approval.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
  };
  const approvePackage=async(a:Assessment)=>{
   if(!window.confirm('Approve '+a.title+' for CBT package generation?'))return;
@@ -317,8 +317,8 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
     <div className="academic-section-title"><div><h2>Classwork, Test (CA) & Semester Exams</h2><p>Create assessments by course, level and academic session</p></div>{can('assessments')&&<button className="academic-primary" onClick={()=>setShowAssessmentForm(v=>!v)}><Plus size={16}/> Create Assessment</button>}</div>
     {showAssessmentForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveAssessment}>
      <Field label="Assessment Title"><input name="title" required placeholder="e.g. Human Anatomy CA 1"/></Field>
-     <Field label="Assessment Type"><select name="assessmentType"><option>Classwork</option><option>Test (CA)</option><option>Semester Exam</option></select></Field>
-     <Field label="Assessment Delivery"><select name="deliveryMode" value={assessmentDelivery} onChange={e=>setAssessmentDelivery(e.target.value as 'paper'|'cbt')}><option value="paper">Paper-based — enter scores manually</option><option value="cbt">Computer CBT — automatic results</option></select></Field>
+     <Field label="Assessment Type"><select name="assessmentType"><option>Classwork</option><option>Assignment</option><option>Test (CA)</option><option>Semester Exam</option></select></Field>
+     <input type="hidden" name="deliveryMode" value="cbt"/><div className="academic-help"><b>Objective CBT — A, B, C, D, E</b><br/>All Classwork, Assignment, Test and Semester Exam questions use five answer options with automatic marking.</div>
      <Field label="Course"><select name="courseId" required><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
      <Field label="Level"><select name="level">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field>
      <Field label="Academic Session"><input name="academicSession" required defaultValue="2026/2027"/></Field>
@@ -332,15 +332,15 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      <label className="academic-check"><input name="shuffleQuestions" type="checkbox"/> Shuffle question order</label>
      <label className="academic-check"><input name="shuffleOptions" type="checkbox"/> Shuffle answer options</label>
      <Field label="Instructions"><input name="instructions" placeholder="Optional instructions"/></Field>
-     {assessmentDelivery==='cbt'&&<>     <div className="academic-question-builder">
-      <div className="academic-question-builder-head"><div><b>CBT Question Builder</b><small>Add questions and mark the correct option for automatic scoring.</small></div><button type="button" onClick={()=>setQuestionDrafts(old=>[...old,{text:'',options:['','','',''],answer:0}])}><Plus size={14}/> Add Question</button></div>
+     {true&&<>     <div className="academic-question-builder">
+      <div className="academic-question-builder-head"><div><b>CBT Question Builder</b><small>Add questions and mark the correct option for automatic scoring.</small></div><button type="button" onClick={()=>setQuestionDrafts(old=>[...old,{text:'',options:['','','','',''],answer:0}])}><Plus size={14}/> Add Question</button></div>
       {questionDrafts.map((q,i)=><article className="academic-question-card" key={i}>
        <div className="academic-question-title"><b>Question {i+1}</b>{questionDrafts.length>1&&<button type="button" onClick={()=>setQuestionDrafts(old=>old.filter((_,index)=>index!==i))}>Remove</button>}</div>
        <Field label="Question"><textarea rows={2} value={q.text} onChange={e=>setQuestionDrafts(old=>old.map((item,index)=>index===i?{...item,text:e.target.value}:item))} placeholder="Enter the question"/></Field>
-       <div className="academic-question-options">{q.options.map((option,j)=><div className="academic-option-row" key={j}><span>Option {j+1}</span><div><input value={option} onChange={e=>setQuestionDrafts(old=>old.map((item,index)=>index===i?{...item,options:item.options.map((value,k)=>k===j?e.target.value:value)}:item))} placeholder={'Enter option '+(j+1)}/><label><input type="radio" name={'correct-option-'+i} checked={q.answer===j} onChange={()=>setQuestionDrafts(old=>old.map((item,index)=>index===i?{...item,answer:j}:item))}/> Correct</label></div></div>)}</div>
+       <div className="academic-question-options">{q.options.map((option,j)=><div className="academic-option-row" key={j}><span>Option {String.fromCharCode(65+j)}</span><div><input value={option} onChange={e=>setQuestionDrafts(old=>old.map((item,index)=>index===i?{...item,options:item.options.map((value,k)=>k===j?e.target.value:value)}:item))} placeholder={'Enter option '+String.fromCharCode(65+j)}/><label><input type="radio" name={'correct-option-'+i} checked={q.answer===j} onChange={()=>setQuestionDrafts(old=>old.map((item,index)=>index===i?{...item,answer:j}:item))}/> Correct</label></div></div>)}</div>
       </article>)}
      </div>
-     <p className="academic-help">The answer key is stored securely for administrators and offline scoring. Online student question screens receive the options without the correct-answer marker.</p>
+     <p className="academic-help">The answer key is stored securely. Students see options A–E only; correct answers are never sent to the student screen.</p>
      </>}
      <button className="academic-primary" disabled={busy}>Save Assessment</button>
     </form></div>}
