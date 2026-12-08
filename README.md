@@ -23,6 +23,21 @@ The GitHub Actions workflow **Build RICHEST CBT** supports three installer modes
 
 The selected mode is embedded in the Windows installer at build time. A push to `main` produces the default **Both** installer. To build another mode, run the workflow manually and choose Offline, Online, or Both.
 
+## Assessment approval and CBT packages
+
+- Saving a Classwork, Test (CA), or Semester Exam creates a package request in **Pending Approval**.
+- The Super Admin reviews and approves the assessment in **CBT Packages**. An assessment cannot be packaged before approval.
+- Add the CBT question set as JSON in the assessment form. Each item must contain `text`, an `options` array with 2–6 choices, and `answer` as the zero-based correct option index.
+- Package generation selects active students matching the assessment course and level, then includes each student's registration number, name, course, level, session, academic year, and available photo. It also includes exam instructions, timer, questions, answer key, operating mode, and target Windows versions.
+- The generated JSON is the assessment data package. Import it into the installed RICHEST CBT desktop application before the students start. The executable installer is downloaded separately from the GitHub Actions artifacts.
+- Online packages use the normal internet connection and cloud API; Offline packages use local computer storage; Both supports the online and offline application modes.
+
+## Windows compatibility
+
+- **Windows 10/11:** modern installer built with the current Electron runtime.
+- **Windows 7/8/8.1:** separate legacy installer built with Electron 22. Electron 22 is end-of-life and no longer receives security fixes. Use only on isolated legacy computers after the College formally accepts the security risk. It is not recommended for internet-connected or sensitive live examinations.
+- These installer artifacts target 64-bit Windows. A successful CI package build does not prove compatibility with every physical PC; test on the actual school computers before an examination.
+
 ## Offline data transfer
 
 - An administrator can export candidates and published examinations as a CBT data package.
@@ -44,4 +59,4 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 
 The GitHub Actions workflow runs the automated tests, builds the website, and packages the Windows installer. A successful CI build confirms packaging and test completion; it does not replace a real installation and supervised examination test on the College's Windows computers. Each Windows installer embeds its selected mode (Offline, Online, or Both) during packaging.
 
-Installer artifacts are retained by GitHub Actions for 30 days. Open the repository's Actions tab and download **RICHEST-CBT-Windows-Installer** from the successful **Build RICHEST CBT** run.
+Installer artifacts are retained by GitHub Actions for 30 days. Open the repository's Actions tab and download **RICHEST-CBT-Windows-10-11** or **RICHEST-CBT-Windows-7-8-8.1-Legacy** from the successful **Build RICHEST CBT** run.
