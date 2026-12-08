@@ -200,25 +200,9 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   {error&&<div className="academic-error"><Ban size={16}/>{error}<button onClick={()=>void loadData()}>Retry</button></div>}
   {loading?<div className="academic-loading"><RefreshCw className="spin" size={24}/> Loading secure academic records…</div>:<>
    {section==='overview'&&<div className="academic-content">
-    <div className="academic-welcome"><div><span>ACADEMIC SESSION MANAGEMENT</span><h2>Institutional Academic Control Centre</h2><p>Manage 100 Level to 300 Level students, assessments, official results and admission records from one secure workspace.</p></div><div className="academic-welcome-mark"><GraduationCap size={48}/></div></div>
-    <div className="academic-kpis">
-     <Kpi icon={Users} label="Total Students" value={students.length} note="100L • 200L • 300L" tone="green"/>
-     <Kpi icon={BookOpen} label="Health Science Courses" value={courses.length} note="Configured programmes" tone="blue"/>
-     <Kpi icon={ClipboardCheck} label="Active Classworks / Exams" value={assessments.filter(a=>a.status==='Active').length} note={"Scheduled: "+assessments.filter(a=>a.status==='Scheduled').length} tone="amber"/>
-     <Kpi icon={Award} label="Published Results" value={results.filter(r=>r.status==='Published').length} note="Official academic records" tone="violet"/>
-     <Kpi icon={FileBadge} label="Admission Letters" value={data.admissionLetters.length} note="Issued and recorded" tone="gold"/>
-     <Kpi icon={ShieldCheck} label="Active Admins" value={data.adminCount||1} note="Authorised system accounts" tone="slate"/>
-    </div>
-    <div className="academic-section-title"><div><h2>Management Control Panel</h2><p>Direct access to the main academic workflows</p></div><span>LIVE CLOUD DATA</span></div>
-    <div className="academic-action-grid">
-     <ActionCard icon={Users} title="Student Registry" desc="Add, edit, search and filter 100L–300L students" action="Manage students" onClick={()=>setSection('students')}/>
-     <ActionCard icon={BookOpen} title="Courses & Departments" desc="Manage approved Health Science programmes" action="Open courses" onClick={()=>setSection('courses')}/>
-     <ActionCard icon={ClipboardCheck} title="Classwork, CA & Exams" desc="Create assessments with duration and maximum marks" action="Manage assessments" onClick={()=>setSection('assessments')}/>
-     <ActionCard icon={Award} title="Results & Grading" desc="Enter scores, calculate grades and publish results" action="Open results" onClick={()=>setSection('results')}/>
-     <ActionCard icon={FileBadge} title="Admission Letters" desc="Generate and print official admission documents" action="Issue letter" onClick={()=>setSection('admissions')}/>
-     {data.profile?.role==='super_admin'&&<ActionCard icon={ShieldCheck} title="Admin & Permissions" desc="Create admins, assign departments and access rights" action="Manage admins" onClick={()=>setSection('admins')}/>}
-    </div>
-    <div className="academic-bottom-grid"><div className="academic-panel"><h3>Level Distribution</h3><div className="level-bars">{LEVELS.map(l=>{const n=students.filter(s=>s.level===l).length;const pct=students.length?Math.round(n/students.length*100):0;return <div key={l}><div><b>{l}</b><span>{n} students</span></div><i><em style={{width:pct+'%'}}/></i></div>})}</div></div><div className="academic-panel"><h3>System Status</h3><div className="academic-status-row"><span className="status-dot"/> Supabase database connected</div><div className="academic-status-row"><span className="status-dot"/> Realtime refresh enabled</div><div className="academic-status-row"><span className="status-dot"/> Role-based API access active</div><small>Signed in as {data.profile?.email||'RICHEST administrator'}</small></div></div>
+    <div className="academic-welcome"><div><span>ACADEMIC SESSION MANAGEMENT</span><h2>Institutional Academic Control Centre</h2><p>Manage student records, paper assessments, Windows CBT examinations, official results and admission documents from the tabs above.</p></div><div className="academic-welcome-mark"><GraduationCap size={48}/></div></div>
+    <div className="academic-overview-metrics"><div><span>Registered Students</span><b>{students.length}</b></div><div><span>Courses</span><b>{courses.length}</b></div><div><span>Assessments</span><b>{assessments.length}</b></div><div><span>Published Results</span><b>{results.filter(r=>r.status==='Published').length}</b></div><div><span>Admission Letters</span><b>{data.admissionLetters.length}</b></div><div><span>Active Admins</span><b>{data.adminCount||1}</b></div></div>
+    <div className="academic-overview-summary"><h2>Academic Overview</h2><p>Student distribution across the three approved levels</p><div className="academic-level-summary">{LEVELS.map(level=><div key={level}><span>{level}</span><b>{students.filter(s=>s.level===level).length}</b><small>registered students</small></div>)}</div><div className="academic-overview-status"><span><i/> Supabase database connected</span><span><i/> Realtime refresh enabled</span><span><i/> Role-based access active</span><small>Signed in as {data.profile?.email||'RICHEST administrator'}</small></div></div>
    </div>}
    {section==='students'&&<div className="academic-content">
     <div className="academic-section-title"><div><h2>Student Registry</h2><p>Search and maintain student records across all three levels</p></div>{can('students')&&<button className="academic-primary" onClick={()=>{setEditingStudent(null);setShowStudentForm(v=>!v)}}><Plus size={16}/> Add Student</button>}</div>
