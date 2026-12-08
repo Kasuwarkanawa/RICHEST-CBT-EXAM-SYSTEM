@@ -120,6 +120,20 @@ async function inCourseScope(user: any, courseText: string) {
     [c.name,c.code].some((x: string) => String(x).trim().toLowerCase() === value)
   );
 }
+async function inCourseLevelScope(user: any, courseId: string, level: string) {
+  const p=user.cbtProfile||{};
+  if(p.role==="super_admin")return true;
+  const levels=Array.isArray(p.assigned_levels)?p.assigned_levels:["100L","200L","300L"];
+  if(levels.length&&!levels.includes(level))return false;
+  const {data:assignments}=await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id);
+  if(assignments?.length)return assignments.some((x:any)=>x.course_id===courseId&&x.level===level);
+  if(p.assigned_course_id&&p.assigned_course_id!==courseId)return false;
+  if(p.assigned_department){
+    const {data:course}=await db.from("cbt_courses").select("department").eq("id",courseId).maybeSingle();
+    if(course?.department!==p.assigned_department)return false;
+  }
+  return true;
+}
 async function inStudentScope(user: any, student: any) {
   const p = user.cbtProfile || {};
   if (p.role === "super_admin") return true;
@@ -572,6 +586,7 @@ Deno.serve(async (req: Request) => {
     const { data: assessmentCourse } = await db.from("cbt_courses").select("department").eq("id", b.courseId).maybeSingle();
     if (!assessmentCourse) return out({ error: "Selected course was not found." }, 404);
     if (user.cbtProfile.assigned_department && assessmentCourse.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
+    if (!await inCourseLevelScope(user,b.courseId,b.level)) return out({ error: "This assessment level is outside your assigned course/level scope." }, 403);
     const questions = Array.isArray(b.questions) ? b.questions : [];
     const deliveryMode = b.deliveryMode === "cbt" ? "cbt" : "paper";
     if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length)) return out({ error: "CBT questions must have a question, 2–6 options and a valid answer index." }, 400);
@@ -586,8 +601,9 @@ Deno.serve(async (req: Request) => {
   if (assessmentRoute && req.method === "PUT" && uuid(assessmentRoute[1])) {
     if (forbidden(user, "assessments")) return out({ error: "You do not have permission to edit assessments." }, 403);
     const b = await body(req), patch: any = { updated_at: new Date().toISOString() };
-    const { data: currentAssessment } = await db.from("cbt_assessments").select("course_id").eq("id",assessmentRoute[1]).maybeSingle();
+    const { data: currentAssessment } = await db.from("cbt_assessments").select("course_id,level").eq("id",assessmentRoute[1]).maybeSingle();
     if (!currentAssessment) return out({ error: "Assessment was not found." }, 404);
+    if (!await inCourseLevelScope(user,currentAssessment.course_id,currentAssessment.level)) return out({ error: "This assessment is outside your assigned course/level scope." }, 403);
     if (user.cbtProfile.assigned_course_id && currentAssessment.course_id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
     if (user.cbtProfile.assigned_department) {
       const { data: scopeCourse } = await db.from("cbt_courses").select("department").eq("id",currentAssessment.course_id).maybeSingle();
