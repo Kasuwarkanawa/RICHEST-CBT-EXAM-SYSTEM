@@ -179,3 +179,22 @@
  .academic-level-results-table{width:100%;table-layout:auto}
  .academic-level-results-table th,.academic-level-results-table td{font-size:7px;padding:5px 4px}
 }
+
+.academic-overview-metrics{display:flex;flex-wrap:wrap;gap:0;margin:16px 0 22px;padding:15px 4px;background:#fff;border:1px solid #e2eae4;border-radius:11px}
+.academic-overview-metrics>div{flex:1 1 145px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 15px;border-right:1px solid #e8eee9}
+.academic-overview-metrics>div:last-child{border-right:0}
+.academic-overview-metrics span{font-size:10px;color:#718177;font-weight:700}
+.academic-overview-metrics b{font:800 20px Manrope,sans-serif;color:#174b36}
+.academic-overview-summary{padding:20px;background:#fff;border:1px solid #e2eae4;border-radius:12px}
+.academic-overview-summary h2{font:800 16px Manrope,sans-serif;color:#174b36;margin:0 0 5px}
+.academic-overview-summary>p{font-size:10px;color:#819087;margin:0 0 18px}
+.academic-level-summary{display:flex;flex-wrap:wrap;gap:10px}
+.academic-level-summary>div{flex:1 1 150px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:14px;border:1px solid #e5ece6;border-radius:9px;background:#f9fbf9}
+.academic-level-summary span{font-size:10px;font-weight:900;color:#62776a}
+.academic-level-summary b{grid-row:span 2;align-self:center;font:800 25px Manrope;color:#174b36}
+.academic-level-summary small{font-size:9px;color:#8a978e}
+.academic-overview-status{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin-top:18px;padding-top:15px;border-top:1px solid #e8eee9}
+.academic-overview-status>span{display:flex;align-items:center;gap:7px;font-size:9px;color:#607266}
+.academic-overview-status i{width:7px;height:7px;border-radius:50%;background:#29965a;box-shadow:0 0 0 3px #e8f4eb}
+.academic-overview-status small{margin-left:auto;font-size:9px;color:#87958c}
+@media(max-width:760px){.academic-overview-metrics>div{flex-basis:50%;padding:8px 10px}.academic-overview-metrics>div:nth-child(2n){border-right:0}.academic-overview-status small{width:100%;margin-left:0}}
