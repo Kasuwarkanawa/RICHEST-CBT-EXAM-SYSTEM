@@ -334,6 +334,34 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if(req.method==="GET"&&route==="admin/academic/subjects"){
+    if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
+    const {data,error}=await db.from("cbt_subjects").select("*,cbt_courses(name,code)").order("academic_session",{ascending:false}).order("subject_code");
+    if(error)return out({error:"Could not load subject catalogue."},500);
+    return out({subjects:data||[]});
+  }
+  if(req.method==="POST"&&route==="admin/academic/subjects"){
+    if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
+    const b=await body(req),courseId=String(b.courseId||""),code=String(b.subjectCode||"").trim().toUpperCase(),name=String(b.subjectName||"").trim(),level=String(b.level||""),session=String(b.session||"").trim(),semester=String(b.semester||"First Semester"),credit=Number(b.creditUnits||3);
+    if(!uuid(courseId)||!code||!name||!["100L","200L","300L"].includes(level)||!session||!Number.isFinite(credit)||credit<=0||credit>20)return out({error:"Enter a valid course, subject code/name, level, session and credit units."},400);
+    const {data,error}=await db.from("cbt_subjects").insert({course_id:courseId,subject_code:code,subject_name:name,level,academic_session:session,semester,credit_units:credit,is_active:true}).select("*").single();
+    if(error)return out({error:"Subject could not be saved. Check for a duplicate subject code in this course and semester."},400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_subject_created",entity_type:"subject",entity_id:data.id,metadata:{code,name,level,session}});
+    return out({subject:data},201);
+  }
+  const subjectRoute=route.match(/^admin\/academic\/subjects\/([0-9a-f-]+)$/i);
+  if(req.method==="PUT"&&subjectRoute&&uuid(subjectRoute[1])){
+    if(forbidden(user,"courses"))return out({error:"You do not have permission to edit subjects."},403);
+    const b=await body(req),patch:any={};
+    if(b.subjectCode!==undefined)patch.subject_code=String(b.subjectCode).trim().toUpperCase();
+    if(b.subjectName!==undefined)patch.subject_name=String(b.subjectName).trim();
+    if(b.creditUnits!==undefined)patch.credit_units=Number(b.creditUnits);
+    if(b.isActive!==undefined)patch.is_active=Boolean(b.isActive);
+    const {data,error}=await db.from("cbt_subjects").update({...patch,updated_at:new Date().toISOString()}).eq("id",subjectRoute[1]).select("*").single();
+    if(error)return out({error:"Could not update this subject."},400);
+    return out({subject:data});
+  }
+
   if(req.method==="GET"&&route==="admin/academic/student-registrations"){
     if(forbidden(user,"students"))return out({error:"You do not have permission to review registrations."},403);
     const {data,error}=await db.from("cbt_student_registrations").select("*,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);
