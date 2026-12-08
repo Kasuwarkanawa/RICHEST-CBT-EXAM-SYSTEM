@@ -250,6 +250,14 @@ Deno.serve(async (req: Request) => {
     if (!reg || !uuid(b.examId) || !b.session || !b.academicYear || !b.level || !b.courseOfStudy) return out({ error: "Candidate identity details and examination are required." }, 400);
     const { data: candidate } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("session", String(b.session).trim()).eq("academic_year", String(b.academicYear).trim()).eq("level", String(b.level).trim()).eq("course_of_study", String(b.courseOfStudy).trim()).eq("is_active", true).maybeSingle();
     if (!candidate) return out({ error: "Candidate record was not found or is inactive." }, 404);
+    const password=String(b.password||"");
+    if(!password)return out({error:"CBT password is required."},401);
+    if(!candidate.password_hash){
+      if(password!==reg)return out({error:"Incorrect password. Initial password is your registration number."},401);
+      const initial=await makeStudentPassword(reg);
+      const {error:initError}=await db.from("cbt_candidates").update({password_hash:initial.hash,password_salt:initial.salt,updated_at:new Date().toISOString()}).eq("id",candidate.id);
+      if(initError)return out({error:"Could not initialise your CBT password."},500);
+    }else if(!(await verifyStudentPassword(candidate,password)))return out({error:"Incorrect CBT password."},401);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
     if (!exam || !Array.isArray(exam.questions) || exam.questions.length < 1) return out({ error: "This examination is unavailable or has no questions." }, 404);
     const { data: existing } = await db.from("cbt_attempts").select("*").eq("exam_id", exam.id).eq("reg_no", reg).in("status", ["active", "paused", "suspended"]).maybeSingle();
