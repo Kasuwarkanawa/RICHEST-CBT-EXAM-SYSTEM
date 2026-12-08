@@ -475,3 +475,103 @@ td,th{padding:13px 14px;border-bottom:1px solid #e8eee9}
 .monitor-session-card>footer{display:flex;gap:8px;justify-content:flex-end;border-top:1px solid #edf2ee;padding-top:10px}
 @media(max-width:900px){.monitor-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.monitor-command-header{align-items:flex-start;flex-direction:column}.monitor-alert-grid,.monitor-session-grid{grid-template-columns:1fr}.monitor-session-meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+
+/* Mobile-first layout hardening for the public site, authentication and dashboards */
+html,body,#root{width:100%;max-width:100%;min-width:320px;overflow-x:hidden}
+img,svg,video,canvas{max-width:100%}
+input,select,textarea,button{max-width:100%;min-width:0}
+.app-shell,.main,.sidebar,.public-home,.public-top,.public-hero,.login-wrap,.admin-login-card,.candidate-entry-wrap,.candidate-entry-card,.student-register-page,.student-register-header,.student-register-card{min-width:0;max-width:100%}
+.app-shell{width:100%;overflow-x:clip}
+.main{width:100%;min-width:0}
+.topbar{min-width:0;flex-wrap:wrap;gap:12px}
+.topbar>div:first-child{min-width:0}
+.topbar h2{overflow-wrap:anywhere}
+.top-actions{max-width:100%;flex-wrap:wrap}
+.school-banner,.school-banner img,.public-banner,.public-banner img{max-width:100%;width:100%}
+.public-top{padding-left:clamp(12px,3vw,28px);padding-right:clamp(12px,3vw,28px);gap:12px;flex-wrap:wrap}
+.public-top-actions{flex-wrap:wrap}
+.public-hero{width:100%;max-width:100%;overflow:hidden}
+.login-wrap{width:100%;padding-left:0;padding-right:0}
+.admin-login-card,.login-card{box-sizing:border-box}
+.login-card input,.admin-login-card input,.candidate-entry-card input,.candidate-entry-card select{width:100%;min-width:0}
+.student-register-page{padding-left:clamp(10px,3vw,24px);padding-right:clamp(10px,3vw,24px)}
+.student-register-header,.student-register-card{width:100%;max-width:1040px}
+.student-register-header{flex-wrap:wrap}
+.student-register-header .back-home{margin-left:auto;max-width:100%}
+.student-register-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.student-register-grid label{min-width:0;overflow-wrap:anywhere}
+.student-register-grid input,.student-register-grid select{min-width:0;width:100%}
+.student-photo-field{min-width:0;flex-wrap:wrap}
+.student-photo-field>div{min-width:0;flex:1 1 220px}
+.student-photo-field input[type=file]{max-width:100%;width:100%}
+.student-subject-option{min-width:0}
+.student-subject-option span{min-width:0;overflow-wrap:anywhere}
+.table-scroll,.table-panel,.table-wrap{max-width:100%;overflow-x:auto}
+table{max-width:100%}
+@media(max-width:700px){
+ body{overflow-x:hidden}
+ .app-shell{display:flex;flex-direction:column;gap:0}
+ .school-banner-dashboard{width:100%;order:0}
+ .school-banner-dashboard img{display:block;width:100%;height:auto;object-fit:contain}
+ .sidebar{width:100%;max-width:100%;flex:0 0 auto;padding:12px 10px 8px;position:relative}
+ .brand{padding:0 5px 10px;min-width:0}
+ .brand-logo{width:38px;height:38px;object-fit:contain;flex:none}
+ .sidebar nav{display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;max-width:100%;padding:2px 0 7px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+ .sidebar nav .nav-item{flex:0 0 auto;white-space:nowrap;max-width:none}
+ .side-label,.side-bottom{display:none}
+ .main{width:100%;max-width:100%;padding:16px 12px 28px;margin:0}
+ .topbar{align-items:flex-start;margin-bottom:16px}
+ .topbar h2{font-size:19px}
+ .top-actions{gap:7px}
+ .status{font-size:9px;padding:7px 9px}
+ .welcome{min-height:0;padding:21px 18px;gap:12px}
+ .welcome-art{width:66px;height:66px;flex:0 0 66px}
+ .section-head,.academic-heading,.academic-section-title{align-items:flex-start;flex-direction:column;gap:10px}
+ .stats,.stat-grid,.cards-grid,.dashboard-grid,.academic-kpis,.academic-action-grid,.academic-bottom-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.exam-overview-stats,.monitor-kpi-grid,.monitor-alert-grid,.monitor-session-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .academic-shell,.academic-content{width:100%;max-width:100%;min-width:0}
+ .academic-nav{max-width:100%;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
+ .academic-subnav{max-width:100%;overflow-x:auto;flex-wrap:nowrap}
+ .academic-subnav button{flex:0 0 auto;white-space:nowrap}
+ .academic-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .academic-filterbar{align-items:stretch}
+ .academic-search{min-width:100%;flex-basis:100%}
+ .academic-filterbar select{flex:1 1 130px;min-width:0}
+ .academic-table-wrap,.table-scroll,.table-panel{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .academic-table{min-width:760px}
+ .candidate-entry-wrap{width:100%;padding:0 10px 28px}
+ .candidate-entry-card{width:100%;max-width:520px;padding:22px 16px;margin:16px auto}
+ .candidate-exam-head{padding:12px;gap:10px;flex-wrap:wrap}
+ .candidate-exam-body{width:100%;max-width:900px;padding:0 12px 28px}
+ .student-register-page{padding:12px 10px 30px}
+ .student-register-header{gap:10px;padding:12px;border-radius:12px}
+ .student-register-header img{width:46px;height:46px}
+ .student-register-header>div{flex:1 1 180px;min-width:0}
+ .student-register-header .back-home{flex:1 1 100%;order:3;margin:0;width:100%}
+ .student-register-card{padding:22px 15px;border-radius:13px}
+ .student-register-card form{gap:16px}
+ .student-register-grid{grid-template-columns:1fr;gap:12px}
+ .student-register-grid label{font-size:13px}
+ .student-register-grid input,.student-register-grid select{min-height:48px;font-size:16px}
+ .student-photo-field{align-items:flex-start;padding:12px}
+ .student-photo-field img{width:76px;height:92px}
+ .student-register-card .primary{width:100%;white-space:normal}
+ .student-registration-card{align-items:flex-start;flex-wrap:wrap}
+ .student-registration-card .button-row{width:100%;display:flex;flex-wrap:wrap}
+ .student-registration-card .button-row button{flex:1}
+ .public-top{align-items:flex-start}
+ .public-top-actions{width:100%;display:flex;flex-wrap:wrap}
+ .public-hero{min-height:0;padding:30px 18px}
+ .public-info{width:100%;grid-template-columns:1fr;padding:0 12px}
+ .public-security{margin-left:12px;margin-right:12px}
+ .admin-login-card{width:calc(100% - 20px);padding:25px 18px}
+ .school-banner-login img{width:100%;height:auto;object-fit:contain}
+ .monitor-command-header{align-items:flex-start;flex-direction:column}
+}
+@media(max-width:420px){
+ .stats,.stat-grid,.cards-grid,.dashboard-grid,.academic-kpis,.academic-action-grid,.academic-bottom-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.exam-overview-stats,.monitor-kpi-grid,.monitor-alert-grid,.monitor-session-grid{grid-template-columns:minmax(0,1fr)}
+ .academic-form-grid{grid-template-columns:minmax(0,1fr)}
+ .academic-level-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .top-actions .status{white-space:normal}
+ .student-register-header>div b{font-size:12px}
+}
