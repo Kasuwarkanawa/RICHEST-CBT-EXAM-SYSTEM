@@ -3,14 +3,15 @@ import type { FormEvent } from 'react';
 import { getAdminStatus, signInAdmin, cloudRequest, studentRequest } from './cloud';
 import AcademicWorkspace from './AcademicWorkspace';
 import StudentRegistration from './StudentRegistration';
+import StudentAdminTools from './StudentAdminTools';
 import { GraduationCap, LayoutDashboard, ClipboardList, Users, FileText, Settings, LogOut, Plus, Search, Bell, ShieldCheck, Monitor, BookOpen, Printer, Trash2, Download, AlertTriangle, Activity, Pause, Play, Ban, XCircle } from 'lucide-react';
 
-type Tab='overview'|'academic'|'exams'|'candidates'|'monitor'|'results'|'admission'|'settings';
+type Tab='overview'|'academic'|'exams'|'candidates'|'registrations'|'monitor'|'results'|'admission'|'settings';
 type Question={text:string;options:string[];answer:number;};
 type Exam={id:string;title:string;course:string;kind:'Examination'|'Test';duration:number;passMark:number;questions:Question[];assigned:string[];status:'Draft'|'Published'|'Closed';};
 type Candidate={regNo:string;name:string;department:string;courseOfStudy?:string;level:string;session?:string;academicYear?:string;photo?:string;};
 type Result={id:string;regNo:string;examId:string;score:number;total:number;date:string;};
-const nav:{id:Tab;label:string;icon:any}[]=[{id:'academic',label:'Academic Dashboard',icon:LayoutDashboard},{id:'exams',label:'Examinations',icon:ClipboardList},{id:'candidates',label:'Candidates',icon:Users},{id:'monitor',label:'Live CBT Monitor',icon:Activity},{id:'results',label:'Results & Reports',icon:FileText},{id:'admission',label:'Admission Letters',icon:GraduationCap},{id:'settings',label:'System Settings',icon:Settings}];
+const nav:{id:Tab;label:string;icon:any}[]=[{id:'academic',label:'Academic Dashboard',icon:LayoutDashboard},{id:'exams',label:'Examinations',icon:ClipboardList},{id:'candidates',label:'Candidates',icon:Users},{id:'registrations',label:'Student Registration & Subjects',icon:BookOpen},{id:'monitor',label:'Live CBT Monitor',icon:Activity},{id:'results',label:'Results & Reports',icon:FileText},{id:'admission',label:'Admission Letters',icon:GraduationCap},{id:'settings',label:'System Settings',icon:Settings}];
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
 const BUILD_MODE=(import.meta as any).env?.VITE_RICHEST_MODE||'both';
 const ONLINE_API_URL='';
