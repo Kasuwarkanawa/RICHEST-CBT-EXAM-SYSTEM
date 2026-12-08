@@ -97,9 +97,9 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   setBusy(true);try{await request('/assessments/'+a.id,{status},'PUT');await loadData();announce('Assessment status updated.');}catch(e){announce(e instanceof Error?e.message:'Assessment update failed.');}finally{setBusy(false);}
  };
  const saveScore=async(e:FormEvent<HTMLFormElement>)=>{
-  e.preventDefault();const f=new FormData(e.currentTarget);
+  e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
   const payload={assessmentId:String(f.get('assessmentId')||''),studentId:String(f.get('studentId')||''),score:Number(f.get('score')||0),remarks:String(f.get('remarks')||'')};
-  setBusy(true);try{await request('/scores',payload);await loadData();(e.currentTarget as HTMLFormElement).reset();announce('Score saved; academic total and grade recalculated.');}catch(e){announce(e instanceof Error?e.message:'Score could not be saved.');}finally{setBusy(false);}
+  setBusy(true);try{await request('/scores',payload);await loadData();form.reset();announce('Score saved; academic total and grade recalculated.');}catch(e){announce(e instanceof Error?e.message:'Score could not be saved.');}finally{setBusy(false);}
  };
  const publishResults=async()=>{
   if(!selectedResults.length)return;
@@ -112,10 +112,10 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   setBusy(true);try{const r=await request('/admissions',payload);await loadData();setPrintRecord({kind:'admission',value:r.letter});announce('Admission letter issued: '+r.letter.reference_no);}catch(e){announce(e instanceof Error?e.message:'Admission letter could not be issued.');}finally{setBusy(false);}
  };
  const createAdmin=async(e:FormEvent<HTMLFormElement>)=>{
-  e.preventDefault();const f=new FormData(e.currentTarget);
+  e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
   const permissions=Object.fromEntries(PERMISSIONS.map(k=>[k,f.get('perm_'+k)==='on']));
   const payload={email:String(f.get('email')||''),password:String(f.get('password')||''),role:adminRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,permissions};
-  setBusy(true);try{await request('/admins',payload);await loadData();(e.currentTarget as HTMLFormElement).reset();announce('Administrator account created.');}catch(e){announce(e instanceof Error?e.message:'Administrator account could not be created.');}finally{setBusy(false);}
+  setBusy(true);try{await request('/admins',payload);await loadData();form.reset();announce('Administrator account created.');}catch(e){announce(e instanceof Error?e.message:'Administrator account could not be created.');}finally{setBusy(false);}
  };
  const toggleAdmin=async(a:AdminAccount)=>{
   const next=a.status==='active'?'suspended':'active';
