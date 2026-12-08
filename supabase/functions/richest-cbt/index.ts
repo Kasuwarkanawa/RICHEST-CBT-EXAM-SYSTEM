@@ -931,12 +931,12 @@ Deno.serve(async (req: Request) => {
     const now = new Date(), activity = Array.isArray(current.activity) ? [...current.activity] : [];
     let endsAt = current.ends_at;
     if (action === "pause" && current.status === "active") activity.push({ type: "supervisor_paused", at: now.toISOString(), remainingMs: Math.max(0, new Date(current.ends_at).getTime() - now.getTime()) });
-    if (action === "resume" && current.status === "paused") {
-      const pause = [...activity].reverse().find((x: any) => x.type === "supervisor_paused");
-      if (pause) endsAt = new Date(now.getTime() + Math.max(0, Number(pause.remainingMs) || 0)).toISOString();
+    if (action === "resume" && ["paused", "suspended"].includes(current.status)) {
+      const hold = [...activity].reverse().find((x: any) => x.type === "supervisor_paused" || x.type === "supervisor_suspended");
+      if (hold) endsAt = new Date(now.getTime() + Math.max(0, Number(hold.remainingMs) || 0)).toISOString();
       activity.push({ type: "supervisor_resumed", at: now.toISOString() });
     }
-    if (action === "suspend") activity.push({ type: "supervisor_suspended", at: now.toISOString() });
+    if (action === "suspend" && current.status !== "suspended") activity.push({ type: "supervisor_suspended", at: now.toISOString(), remainingMs: Math.max(0, new Date(current.ends_at).getTime() - now.getTime()) });
     const status = action === "pause" ? "paused" : action === "suspend" ? "suspended" : "active";
     const { error } = await db.from("cbt_attempts").update({ status, ends_at: endsAt, activity: activity.slice(-100), updated_at: now.toISOString() }).eq("id", control[1]).neq("status", "submitted");
     if (error) return out({ error: "Could not update student examination status." }, 500);
