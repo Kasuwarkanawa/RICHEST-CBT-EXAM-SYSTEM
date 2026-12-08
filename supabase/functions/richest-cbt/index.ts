@@ -37,6 +37,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   cbt_coordinator: ["students", "assessments", "results", "cbt"],
   admissions_officer: ["students", "admissions"],
   lecturer: ["students", "assessments", "results"],
+  department_admin: ["students", "courses", "assessments", "results", "admissions"],
 };
 const can = (user: any, permission: string) => {
   if (user?.cbtProfile?.role === "super_admin") return true;
@@ -501,7 +502,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "POST" && route === "admin/academic/admins") {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can create administrator accounts." }, 403);
     const b = await body(req), email = String(b.email || "").trim().toLowerCase(), password = String(b.password || "");
-    const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer"];
+    const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"];
     if (!email.includes("@") || password.length < 12 || !roles.includes(b.role)) return out({ error: "Enter a valid email, a password of at least 12 characters and an allowed administrator role." }, 400);
     const { data: created, error: createError } = await db.auth.admin.createUser({ email, password, email_confirm: true });
     if (createError || !created.user) return out({ error: createError?.message || "Could not create administrator account." }, 400);
@@ -522,7 +523,7 @@ Deno.serve(async (req: Request) => {
     const b = await body(req), targetId = adminRoute[1];
     if (targetId === user.id && b.status === "suspended") return out({ error: "You cannot suspend your own active Super Admin account." }, 400);
     const patch: any = {};
-    if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer"].includes(b.role)) patch.role = b.role;
+    if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"].includes(b.role)) patch.role = b.role;
     if (b.status !== undefined && ["active","suspended"].includes(b.status)) patch.status = b.status;
     if (b.displayName !== undefined) patch.display_name = String(b.displayName).slice(0,160);
     if (b.assignedDepartment !== undefined) patch.assigned_department = String(b.assignedDepartment).slice(0,160);
