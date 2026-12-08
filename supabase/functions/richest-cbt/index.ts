@@ -346,7 +346,7 @@ Deno.serve(async (req: Request) => {
   }
   if(req.method==="POST"&&route==="admin/academic/departments"){
     if(forbidden(user,"courses"))return out({error:"You do not have permission to add departments."},403);
-    const b=await body(req),name=String(b.name||"").trim().replace(/\\s+/g," ");
+    const b=await body(req),name=String(b.name||"").trim().replace(/\s+/g," ");
     if(name.length<3||name.length>120)return out({error:"Enter a department name between 3 and 120 characters."},400);
     const {data:current,error:readError}=await db.from("cbt_settings").select("value").eq("key","departments").maybeSingle();
     if(readError)return out({error:"Could not check existing departments."},500);
