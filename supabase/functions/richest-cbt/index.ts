@@ -557,7 +557,7 @@ Deno.serve(async (req: Request) => {
     const b = await body(req), candidates = Array.isArray(b.candidates) ? b.candidates : [], exams = Array.isArray(b.exams) ? b.exams : [];
     if (candidates.length && forbidden(user, "students")) return out({ error: "You do not have permission to update student records." }, 403);
     if (exams.length && forbidden(user, "assessments")) return out({ error: "You do not have permission to update examinations." }, 403);
-    if (Array.isArray(b.gradeBands) && user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can change grade settings." }, 403);
+    if (Array.isArray(b.gradeBands) && b.gradeBands.length > 0 && user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can change grade settings." }, 403);
     const cs = candidates.map((x: any) => ({
       reg_no: cleanReg(x.regNo), full_name: String(x.name || "").slice(0, 200),
       department: String(x.department || "").slice(0, 160), course_of_study: String(x.courseOfStudy || x.department || "").slice(0, 160),
@@ -574,7 +574,7 @@ Deno.serve(async (req: Request) => {
     for (const exam of es) if (!await inCourseScope(user,exam.course)) return out({ error: "One or more examinations are outside this administrator's assigned scope." }, 403);
     if (cs.length) { const { error } = await db.from("cbt_candidates").upsert(cs, { onConflict: "reg_no" }); if (error) return out({ error: "Candidate cloud sync failed." }, 400); }
     if (es.length) { const { error } = await db.from("cbt_exams").upsert(es, { onConflict: "id" }); if (error) return out({ error: "Examination cloud sync failed." }, 400); }
-    if (Array.isArray(b.gradeBands)) {
+    if (Array.isArray(b.gradeBands) && user.cbtProfile.role === "super_admin") {
       const bands = b.gradeBands.filter((x: any) => ["A","B","C","D","E","F"].includes(x.grade) && Number.isFinite(Number(x.minimum)) && Number(x.minimum) >= 0 && Number(x.minimum) <= 100);
       const { error: settingError } = await db.from("cbt_settings").upsert({ key: "grade_bands", value: bands, updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "key" });
       if (settingError) return out({ error: "Grade settings could not be saved." }, 400);
@@ -593,7 +593,8 @@ Deno.serve(async (req: Request) => {
     ]);
     if (!candidate || !exam) return out({ error: "Candidate or examination record was not found." }, 404);
     if (!await inStudentScope(user,candidate) || !await inCourseScope(user,exam.course)) return out({ error: "This record is outside your assigned course or department." }, 403);
-    const { data: candidateCourse } = await db.from("cbt_courses").select("name,code").eq("name",candidate.course_of_study).maybeSingle();
+    let { data: candidateCourse } = await db.from("cbt_courses").select("name,code").eq("name",candidate.course_of_study).maybeSingle();
+    if (!candidateCourse) { const { data } = await db.from("cbt_courses").select("name,code").eq("code",String(candidate.course_of_study||"").toUpperCase()).maybeSingle(); candidateCourse = data; }
     const candidateCourseMatches = candidate.course_of_study === exam.course || candidateCourse?.name === exam.course || candidateCourse?.code === exam.course;
     if (!candidateCourseMatches) return out({ error: "Candidate and examination courses do not match." }, 400);
     const submittedAt = b.date && !Number.isNaN(Date.parse(b.date)) ? new Date(b.date).toISOString() : new Date().toISOString();
@@ -615,12 +616,12 @@ Deno.serve(async (req: Request) => {
     return out({ id: resultId, regNo: reg, examId, score, total, date: submittedAt.slice(0, 10) });
   }
   if (req.method === "GET" && route === "admin/settings/grades") {
-    if (forbidden(user, "settings")) return out({ error: "You do not have permission to view grade settings." }, 403);
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "You do not have permission to view grade settings." }, 403);
     const { data } = await db.from("cbt_settings").select("value").eq("key", "grade_bands").maybeSingle();
     return out({ gradeBands: data?.value || [] });
   }
   if (req.method === "PUT" && route === "admin/settings/grades") {
-    if (forbidden(user, "settings")) return out({ error: "Only an authorised administrator can change grade settings." }, 403);
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only an authorised administrator can change grade settings." }, 403);
     const b = await body(req), bands = Array.isArray(b.gradeBands) ? b.gradeBands : [];
     if (bands.some((x: any) => !["A","B","C","D","E","F"].includes(x.grade) || !Number.isFinite(Number(x.minimum)) || Number(x.minimum) < 0 || Number(x.minimum) > 100) || new Set(bands.map((x: any) => Number(x.minimum))).size !== bands.length) return out({ error: "Invalid grade scale." }, 400);
     const { error } = await db.from("cbt_settings").upsert({ key: "grade_bands", value: bands, updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "key" });
