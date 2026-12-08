@@ -914,7 +914,7 @@ Deno.serve(async (req: Request) => {
       ]);
       return candidate && exam && await inStudentScope(user,candidate) && await inCourseScope(user,exam.course) ? a : null;
     }))).filter(Boolean);
-    return out({ students: scoped.map((a: any) => ({ attemptId: a.id, regNo: a.reg_no, examId: a.exam_id, status: a.status, startedAt: a.started_at, endsAt: a.ends_at, answersSaved: (a.answers || []).filter((x: any) => x !== null).length })), alerts: scoped.flatMap((a: any) => (a.activity || []).map((v: any, i: number) => ({ v, i })).filter((x: any) => x.v.type !== "heartbeat" && !String(x.v.type).startsWith("supervisor_")).map((x: any) => ({ id: a.id + ":" + x.i, attemptId: a.id, regNo: a.reg_no, type: x.v.type, at: x.v.at }))) });
+    return out({ students: scoped.map((a: any) => ({ attemptId: a.id, regNo: a.reg_no, examId: a.exam_id, status: a.status, startedAt: a.started_at, endsAt: a.ends_at, lastSeenAt: a.updated_at, online: !!a.updated_at && Date.now() - new Date(a.updated_at).getTime() <= 15000, activity: Array.isArray(a.activity) ? a.activity : [], answersSaved: (a.answers || []).filter((x: any) => x !== null).length })), alerts: scoped.flatMap((a: any) => (a.activity || []).map((v: any, i: number) => ({ v, i })).filter((x: any) => x.v.type !== "heartbeat" && !String(x.v.type).startsWith("supervisor_")).map((x: any) => ({ id: a.id + ":" + x.i, attemptId: a.id, regNo: a.reg_no, type: x.v.type, at: x.v.at }))) });
   }
   const control = route.match(/^admin\/attempts\/([0-9a-f-]+)\/control$/i);
   if (req.method === "POST" && control && uuid(control[1])) {
