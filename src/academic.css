@@ -156,8 +156,8 @@
 .academic-question-card{display:grid;gap:10px;padding:12px;background:#fff;border:1px solid #e4ebe5;border-radius:9px}
 .academic-question-title b{font-size:10px;color:#9a783b}.academic-question-title>button{color:#a94337}
 .academic-question-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.academic-question-options>label>span{display:block;margin-bottom:5px;font-size:8px;font-weight:800;color:#718177}
-.academic-question-options>label>div{display:flex;align-items:center;gap:8px}
+.academic-option-row>span{display:block;margin-bottom:5px;font-size:8px;font-weight:800;color:#718177}
+.academic-option-row>div{display:flex;align-items:center;gap:8px}
 .academic-question-options input:not([type=radio]){height:36px;min-width:0;flex:1}
 .academic-question-options label{display:flex;align-items:center;gap:4px;font-size:8px;color:#42634e;white-space:nowrap}
 .academic-question-options input[type=radio]{accent-color:#1e6744}
