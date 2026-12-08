@@ -113,6 +113,34 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const filteredResults=useMemo(()=>results.filter(r=>(resultLevelFilter==='all'||r.level===resultLevelFilter)&&(resultSessionFilter==='all'||r.academic_session===resultSessionFilter)&&(resultSemesterFilter==='all'||r.semester===resultSemesterFilter)&&(resultCourseFilter==='all'||r.course_id===resultCourseFilter)),[results,resultLevelFilter,resultSessionFilter,resultSemesterFilter,resultCourseFilter]);
  const printLevelResults=(level:string)=>setPrintRecord({kind:'level-results',value:{level,academic_session:resultSessionFilter,semester:resultSemesterFilter,course_id:resultCourseFilter}});
 
+ const importStudentsCsv=async(e:ChangeEvent<HTMLInputElement>)=>{
+  const file=e.target.files?.[0];if(!file)return;
+  e.target.value='';setBusy(true);setStudentImportReport(null);
+  try{
+   const parsed=parseStudentCsv(await file.text());
+   if(parsed.length<2)throw new Error('CSV file is empty or contains only its header.');
+   const headers=parsed[0].map(h=>h.replace(/^\\uFEFF/,'').trim().toLowerCase().replace(/[\\s-]+/g,'_'));
+   const column=(names:string[])=>headers.findIndex(h=>names.includes(h));
+   const regCol=column(['registration_number','registration_no','reg_no','regno','matric_no','matric_number']);
+   const nameCol=column(['full_name','student_name','name']);
+   const courseCol=column(['course','course_of_study','course_code','course_name']);
+   const levelCol=column(['level','student_level']);
+   const sessionCol=column(['session','academic_session']);
+   if([regCol,nameCol,courseCol,levelCol,sessionCol].some(i=>i<0))throw new Error('Required CSV headers: registration_number, full_name, course, level, session.');
+   const get=(cells:string[],index:number)=>index<0?'':String(cells[index]||'').trim();
+   const rows=parsed.slice(1).filter(cells=>cells.some(v=>v.trim())).map(cells=>({regNo:get(cells,regCol),name:get(cells,nameCol),course:get(cells,courseCol),level:get(cells,levelCol),session:get(cells,sessionCol),academicYear:get(cells,column(['academic_year'])),photoUrl:get(cells,column(['photo_url','photo']))}));
+   if(!rows.length)throw new Error('No student data rows were found in the CSV.');
+   const result=await request('/students/import',{rows});
+   setStudentImportReport({submitted:Number(result.submitted)||rows.length,imported:Number(result.imported)||0,rejected:Number(result.rejected)||0,rowErrors:Array.isArray(result.rowErrors)?result.rowErrors:[]});
+   await loadData();announce((Number(result.imported)||0)+' student records imported; '+(Number(result.rejected)||0)+' rows need correction.');
+  }catch(err){announce(err instanceof Error?err.message:'CSV import failed.');}
+  finally{setBusy(false);}
+ };
+ const downloadStudentCsvTemplate=()=>{
+  const csv='registration_number,full_name,course,level,session,academic_year,photo_url\nRICHEST/2026/001,STUDENT FULL NAME,Community Health Extension Worker,100L,2026/2027,2026/2027,';
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const anchor=document.createElement('a');anchor.href=url;anchor.download='RICHEST-student-register-template.csv';anchor.click();URL.revokeObjectURL(url);
+ };
  const saveStudent=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
   const payload={regNo:String(f.get('regNo')||'').trim().toUpperCase(),name:String(f.get('name')||'').trim(),courseId:String(f.get('courseId')||''),courseOfStudy:courseFor(String(f.get('courseId')||''))?.name||'',level:String(f.get('level')||''),session:String(f.get('session')||''),academicYear:String(f.get('academicYear')||''),isActive:f.get('isActive')==='on'};
