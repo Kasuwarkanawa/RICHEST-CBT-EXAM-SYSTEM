@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { studentRequest, supabase } from './cloud';
+import { studentRequest } from './cloud';
 
 type Course={id:string;code:string;name:string;levels:string[]};
 type Subject={id:string;subject_code:string;subject_name:string;credit_units:number;semester:string};
@@ -30,13 +30,10 @@ export default function StudentRegistration({onBack}:Props){
  useEffect(()=>{if(!photo){setPhotoPreview('');return}const u=URL.createObjectURL(photo);setPhotoPreview(u);return()=>URL.revokeObjectURL(u)},[photo]);
  const toggle=(id:string)=>setSelected(p=>p.includes(id)?p.filter(x=>x!==id):[...p,id]);
  const submit=async(e:React.FormEvent)=>{e.preventDefault();setMessage('');if(!photo){setMessage('Select your passport photograph from Gallery.');return}if(!selected.length){setMessage('Select at least one registered subject.');return}setBusy(true);try{
-  const ext=(photo.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
-  const objectPath=registrationNumber.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'_')+'/'+crypto.randomUUID()+'.'+ext;
-  const uploaded=await supabase.storage.from('cbt-student-photos').upload(objectPath,photo,{contentType:photo.type||'image/jpeg',upsert:false});
-  if(uploaded.error)throw uploaded.error;
-  const {data}=supabase.storage.from('cbt-student-photos').getPublicUrl(objectPath);
-  const result=await studentRequest('/public/student-registration',{registrationNumber,firstName:firstName.trim(),lastName:lastName.trim(),session,academicYear,level,courseId,semester,phoneNumber,email,photoUrl:data.publicUrl,subjectIds:selected});
-  setMessage(result.message||'Registration submitted. Await admin approval.');
+  if(!['image/jpeg','image/png','image/webp'].includes(photo.type)||photo.size>3*1024*1024)throw new Error('Choose a JPG, PNG or WebP passport photo up to 3 MB.');
+  const photoBase64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'');reader.onerror=()=>reject(new Error('Could not read the selected passport photo.'));reader.readAsDataURL(photo);});
+  const result=await studentRequest('/public/student-registration',{registrationNumber,firstName:firstName.trim(),lastName:lastName.trim(),session,academicYear,level,courseId,semester,phoneNumber,email,photoMime:photo.type,photoBase64,subjectIds:selected});
+  setMessage(result.message||'Registration submitted. Await admin approval.');setPhoto(null);setSelected([]);
  }catch(err){setMessage(err instanceof Error?err.message:'Registration failed. Check your details and try again.')}finally{setBusy(false)}};
  return <main className="student-register-page"><header className="student-register-header"><button type="button" className="back-home" onClick={onBack}>← Back to Homepage</button><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><h2 className="registration-school-title">{SCHOOL}</h2><b>RICHEST STUDENT REGISTRATION</b><small>Official student subject enrolment</small></div></header><section className="student-register-card"><p className="eyebrow">SELF-SERVICE REGISTRATION</p><h1>Student Registration</h1><p className="muted">Use the registration number already issued by the College. Your information will be checked against the official student register.</p><form onSubmit={submit}>
  <div className="student-register-grid">
@@ -45,13 +42,13 @@ export default function StudentRegistration({onBack}:Props){
   <label>Registration number<input required value={registrationNumber} onChange={e=>setRegistrationNumber(e.target.value.toUpperCase())} placeholder="Enter official registration number"/></label>
   <label>Academic session<input required value={session} onChange={e=>setSession(e.target.value)} placeholder="2026/2027"/></label>
   <label>Academic year<input required value={academicYear} onChange={e=>setAcademicYear(e.target.value)} placeholder="2026/2027"/></label>
-  <label>Level<select value={level} onChange={e=>setLevel(e.target.value)}>{['100L','200L','300L'].map(x=><option key={x}>{x}</option>)}</select></label>
+  <label>Level<select value={levels.includes(level)?level:(levels[0]||'100L')} onChange={e=>setLevel(e.target.value)}>{levels.map(x=><option key={x}>{x}</option>)}</select></label>
   <label>Course of study<select required value={courseId} onChange={e=>setCourseId(e.target.value)}><option value="">Select your course</option>{courses.map(x=><option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}</select></label>
   <label>Semester<select value={semester} onChange={e=>setSemester(e.target.value)}><option>First Semester</option><option>Second Semester</option></select></label>
   <label>Phone number<input required type="tel" value={phoneNumber} onChange={e=>setPhoneNumber(e.target.value)} placeholder="080..."/></label>
   <label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="student@example.com"/></label>
  </div>
- <div className="student-photo-field"><div><b>Student passport photograph</b><small>Choose a clear photo from your phone Gallery. JPG, PNG or WEBP; maximum 3 MB.</small><input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0]||null;if(f&&f.size>3*1024*1024){setMessage('Photo must not exceed 3 MB.');e.target.value='';return}setPhoto(f)}}/></div>{photoPreview&&<img src={photoPreview} alt="Student photo preview"/>}</div>
+ <div className="student-photo-field"><div><b>Student passport photograph</b><small>Choose a clear photo from your phone Gallery. JPG, PNG or WEBP; maximum 3 MB. The photo is stored privately and is only shown to authorised school staff.</small><input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0]||null;if(f&&f.size>3*1024*1024){setMessage('Photo must not exceed 3 MB.');e.target.value='';return}setPhoto(f)}}/></div>{photoPreview&&<img src={photoPreview} alt="Student photo preview"/>}</div>
  <div className="student-subject-picker"><div><b>Subjects available for your course</b><small>Subjects appear after you select course, level, session and semester.</small></div>{subjects.length?subjects.map(x=><label key={x.id} className="student-subject-option"><input type="checkbox" checked={selected.includes(x.id)} onChange={()=>toggle(x.id)}/><span><b>{x.subject_code} — {x.subject_name}</b><small>{x.credit_units} credit units</small></span></label>):<p className="muted small">No subjects are currently listed for this selection. Contact the school if you think this is incorrect.</p>}</div>
  <button className="primary full" disabled={busy||!subjects.length}>{busy?'Submitting registration…':'Submit Student Registration'}</button>
  </form>{message&&<p className="student-register-message" role="status">{message}</p>}<p className="muted small">CBT access is enabled only after an administrator approves your registration. Initial CBT username and password will both be your registration number.</p></section></main>
