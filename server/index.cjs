@@ -381,13 +381,18 @@ const server = http.createServer(async (req, res) => {
       persistAttempts(); audit('malpractice_alert_created', { alertId: alert.id, regNo: attempt.regNo, type }); saveDb();
       return json(res, 201, { alert });
     }
-    if (req.method === 'GET' && url.pathname === '/api/candidate/lookup') {
-      const regNo = String(url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
-      const candidate = db.candidates.find(c => c.regNo === regNo &&
-        String(c.session || '').trim().toLowerCase() === String(url.searchParams.get('session') || '').trim().toLowerCase() &&
+    if ((req.method === 'GET' || req.method === 'POST') && url.pathname === '/api/candidate/lookup') {
+      const lookupBody = req.method === 'POST' ? await readBody(req) : {};
+      const regNo = String(lookupBody.registrationNumber || url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
+      const password = String(lookupBody.password || url.searchParams.get('password') || '');
+      if (!regNo || password !== regNo) return json(res, 401, { error: 'Username and password must both be your registration number.' });
+      const candidate = db.candidates.find(c => c.regNo === regNo && (
+        req.method === 'POST' ||
+        (String(c.session || '').trim().toLowerCase() === String(url.searchParams.get('session') || '').trim().toLowerCase() &&
         String(c.academicYear || '').trim().toLowerCase() === String(url.searchParams.get('academicYear') || '').trim().toLowerCase() &&
         String(c.level || '').trim().toLowerCase() === String(url.searchParams.get('level') || '').trim().toLowerCase() &&
-        String(c.courseOfStudy || c.department || '').trim().toLowerCase() === String(url.searchParams.get('courseOfStudy') || '').trim().toLowerCase());
+        String(c.courseOfStudy || c.department || '').trim().toLowerCase() === String(url.searchParams.get('courseOfStudy') || '').trim().toLowerCase())
+      ));
       if (!candidate) return json(res, 404, { error: 'Candidate details did not match the official registration record.' });
       const exams = db.exams.filter(e => e.status === 'Published' && e.assigned.includes(regNo)).map(sendCandidateExam);
       return json(res, 200, { candidate, exams });
@@ -399,6 +404,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/candidate/attempt/start') {
       const body = await readBody(req); const regNo = String(body.registrationNumber || '').trim().toUpperCase();
+      if (!regNo || String(body.password || '') !== regNo) return json(res, 401, { error: 'Username and password must both be your registration number.' });
       const identityMatches = db.candidates.some(c => c.regNo === regNo &&
         String(c.session || '').trim().toLowerCase() === String(body.session || '').trim().toLowerCase() &&
         String(c.academicYear || '').trim().toLowerCase() === String(body.academicYear || '').trim().toLowerCase() &&

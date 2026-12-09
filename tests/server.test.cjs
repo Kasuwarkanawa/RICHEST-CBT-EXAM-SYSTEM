@@ -202,7 +202,13 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     });
     assert.equal(invalidManualResult.status, 400);
 
-    const lookup = await fetch(baseUrl + '/api/candidate/lookup?registrationNumber=RICHEST%2FTEST%2F001&session=2026%2F2027&academicYear=2026&level=ND%20I&courseOfStudy=Community%20Health');
+    const wrongPasswordLookup = await fetch(baseUrl + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: 'WRONG-PASSWORD' })
+    });
+    assert.equal(wrongPasswordLookup.status, 401);
+
+    const lookup = await fetch(baseUrl + '/api/candidate/lookup?registrationNumber=RICHEST%2FTEST%2F001&password=RICHEST%2FTEST%2F001&session=2026%2F2027&academicYear=2026&level=ND%20I&courseOfStudy=Community%20Health');
     assert.equal(lookup.status, 200);
     const lookupData = await lookup.json();
     assert.equal(lookupData.exams.length, 1);
@@ -213,7 +219,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const start = await fetch(baseUrl + '/api/candidate/attempt/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
     });
     assert.equal(start.status, 201);
     const started = await start.json();
@@ -264,7 +270,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const duplicateActiveStart = await fetch(baseUrl + '/api/candidate/attempt/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
     });
     assert.equal(duplicateActiveStart.status, 409);
 
