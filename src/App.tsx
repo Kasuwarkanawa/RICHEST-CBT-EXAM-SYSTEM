@@ -5,7 +5,7 @@ const AcademicWorkspace=lazy(()=>import('./AcademicWorkspace'));
 const StudentRegistration=lazy(()=>import('./StudentRegistration'));
 const StaffRegistration=lazy(()=>import('./StaffRegistration'));
 const StudentAdminTools=lazy(()=>import('./StudentAdminTools'));
-import { GraduationCap, LayoutDashboard, ClipboardList, Users, FileText, Settings, LogOut, Plus, Search, Bell, ShieldCheck, Monitor, BookOpen, Printer, Trash2, Download, AlertTriangle, Activity, Pause, Play, Ban, XCircle, Menu } from 'lucide-react';
+import { GraduationCap, LayoutDashboard, ClipboardList, Users, FileText, Settings, LogOut, Plus, Search, Bell, ShieldCheck, Monitor, BookOpen, Printer, Trash2, Download, AlertTriangle, Activity, Pause, Play, Ban, XCircle, Menu, X } from 'lucide-react';
 
 type Tab='menu'|'overview'|'academic'|'exams'|'candidates'|'registrations'|'monitor'|'results'|'admission'|'settings';
 type Question={text:string;options:string[];answer:number;};
