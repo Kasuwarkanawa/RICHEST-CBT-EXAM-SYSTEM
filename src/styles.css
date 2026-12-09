@@ -622,3 +622,69 @@ table{max-width:100%}
 .public-value-card h2{margin:0 0 12px;color:#174b36;font:800 clamp(19px,2.3vw,27px)/1.25 Manrope,sans-serif}
 .public-value-card p{margin:0;color:#586b5e;font-size:clamp(12px,1.1vw,14px);line-height:1.9}
 @media(max-width:760px){.public-banner{padding:7px 5px}.public-banner img{height:clamp(165px,48vw,245px);min-height:165px;object-fit:contain}.public-values{width:calc(100% - 24px);grid-template-columns:1fr;gap:12px;margin:18px auto 24px}.public-value-card{padding:22px 18px}.public-value-card h2{font-size:21px}}
+
+
+/* RICHEST typography system: consistent, readable type across public homepage, login and admin dashboards. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap');
+:root{font-family:Inter,'DM Sans',Arial,sans-serif;font-size:16px;line-height:1.55}
+body{font-family:Inter,'DM Sans',Arial,sans-serif;font-size:16px;line-height:1.55}
+button,input,select,textarea{font-family:inherit}
+.public-home{font-family:Inter,'DM Sans',Arial,sans-serif;font-size:16px;line-height:1.65}
+.public-home p{font-size:15px;line-height:1.7}
+.public-home h1{font-family:Manrope,Inter,sans-serif;line-height:1.18}
+.public-home h2{font-family:Manrope,Inter,sans-serif;line-height:1.25}
+.public-home .public-top{font-size:15px}
+.public-home .public-top small{font-size:12px}
+.public-home .public-register-link,.public-home .public-admin-link{font-size:13px}
+.public-home .public-hero-copy>p:first-child,.public-home .public-value-kicker{font-size:12px}
+.public-home .public-hero-copy h1{font-size:clamp(27px,4vw,42px)}
+.public-home .public-hero-copy>p:not(:first-child){font-size:16px}
+.public-home .public-info h2,.public-home .public-security h2{font-size:21px}
+.public-home .public-info p,.public-home .public-security p,.public-home .public-value-card p{font-size:15px;line-height:1.75}
+.login-wrap{font-family:Inter,'DM Sans',Arial,sans-serif;font-size:16px}
+.login-card{width:min(100%,480px)}
+.login-card h1{font:800 clamp(30px,6vw,36px)/1.2 Manrope,Inter,sans-serif}
+.login-card h2{font:700 21px/1.3 Manrope,Inter,sans-serif}
+.login-card p,.login-card .small{font-size:14px;line-height:1.6}
+.login-card label{font-size:14px;line-height:1.45}
+.login-card input,.login-card select{font-size:15px;min-height:46px}
+.login-card .primary{font-size:15px;min-height:46px}
+.login-card .eyebrow{font-size:11px}
+.login-card .security{font-size:13px}
+.login-card .notice{font-size:13px;line-height:1.55}
+.app-shell{font-family:Inter,'DM Sans',Arial,sans-serif;font-size:15px;line-height:1.55}
+.app-shell .brand b{font:800 18px Manrope,Inter,sans-serif}
+.app-shell .brand small,.app-shell .side-label{font-size:11px}
+.app-shell .nav-item{font-size:14px;line-height:1.4}
+.app-shell .admin-chip b{font-size:14px}
+.app-shell .admin-chip small{font-size:12px}
+.app-shell .topbar h2{font:700 25px/1.25 Manrope,Inter,sans-serif}
+.app-shell .status{font-size:12px}
+.app-shell .welcome h1{font:800 clamp(24px,3vw,34px)/1.2 Manrope,Inter,sans-serif}
+.app-shell .welcome p:last-child{font-size:14px;line-height:1.6}
+.app-shell .section-head h3,.app-shell .panel h3{font:700 18px/1.3 Manrope,Inter,sans-serif}
+.app-shell .section-head p,.app-shell .panel-title p,.app-shell .checklist>p{font-size:13px;line-height:1.55}
+.app-shell .stat p{font-size:13px}
+.app-shell .stat strong{font:800 28px Manrope,Inter,sans-serif}
+.app-shell .stat small,.app-shell .quick-grid small{font-size:12px}
+.app-shell .quick-grid b{font-size:13px}
+.app-shell .check-row{font-size:13px}
+.app-shell .empty-panel p{font-size:14px;line-height:1.65}
+.app-shell table{font-size:13px}
+.app-shell th{font-size:12px}
+.app-shell td{font-size:13px}
+.app-shell .data-form label,.app-shell .select-label{font-size:13px}
+.app-shell .data-form input,.app-shell .select-label select,.app-shell .search{font-size:14px;min-height:42px}
+.app-shell .primary,.app-shell .secondary,.app-shell .danger-btn{font-size:13px}
+.app-shell footer{font-size:11px}
+@media(max-width:700px){
+ .app-shell .nav-item{font-size:13px}
+ .app-shell .topbar h2{font-size:21px}
+ .login-card{padding:30px 22px}
+ .public-home{font-size:15px}
+ .public-home p{font-size:14px}
+}
+@media(max-width:360px){
+ .login-card h1{font-size:28px}
+ .login-card label{font-size:13px}
+}
