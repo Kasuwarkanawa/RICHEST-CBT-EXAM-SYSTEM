@@ -296,7 +296,9 @@ Deno.serve(async (req: Request) => {
   }
   if (req.method === "POST" && route === "public/student-registration") {
     const b=await body(req),reg=cleanReg(b.registrationNumber),firstName=String(b.firstName||"").trim(),lastName=String(b.lastName||"").trim(),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),level=String(b.level||"").trim(),courseId=String(b.courseId||""),semester=String(b.semester||"First Semester").trim(),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),photo=String(b.photoUrl||"").trim(),ids=Array.isArray(b.subjectIds)?[...new Set(b.subjectIds.filter(uuid))]:[];
-    if(!reg||!firstName||!lastName||!session||!academicYear||!["100L","200L","300L"].includes(level)||!uuid(courseId)||!phone||!/^\S+@\S+\.\S+$/.test(email)||!photo.startsWith("http")||!ids.length)return out({error:"Enter first name, last name and complete all required fields, including at least one subject."},400);
+    const photoPrefix=reg.replace(/[^A-Z0-9_-]/g,"_")+"/";
+    const validPhotoPath=photo.startsWith(photoPrefix)&&/^[A-Z0-9_-]{1,80}\/[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/i.test(photo);
+    if(!reg||!firstName||!lastName||!session||!academicYear||!["100L","200L","300L"].includes(level)||!uuid(courseId)||!phone||!/^\S+@\S+\.\S+$/.test(email)||!validPhotoPath||!ids.length)return out({error:"Enter first name, last name and complete all required fields, including a valid passport photo."},400);
     const {data:official,error:officialError}=await db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,level,session,academic_year,is_active").eq("reg_no",reg).maybeSingle();
     if(officialError)return out({error:"Could not verify your school registration record."},500);
     if(!official||!official.is_active||official.session!==session||official.academic_year!==academicYear||official.level!==level)return out({error:"Registration number or academic details do not match an active school record. Contact the registry."},404);
@@ -557,7 +559,8 @@ Deno.serve(async (req: Request) => {
     if(forbidden(user,"students"))return out({error:"You do not have permission to review registrations."},403);
     const {data,error}=await db.from("cbt_student_registrations").select("*,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);
     if(error)return out({error:"Could not load student registrations."},500);
-    return out({registrations:data||[]});
+    const registrations=await Promise.all((data||[]).map(async (r:any)=>({...r,photo_url:await signedStudentPhoto(r.photo_url)})));
+    return out({registrations});
   }
   const registrationRoute=route.match(/^admin\/academic\/student-registrations\/([0-9a-f-]+)$/i);
   if(req.method==="PUT"&&registrationRoute&&uuid(registrationRoute[1])){
@@ -868,7 +871,7 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== course.department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const { data: enrolled, error: studentError } = await db.from("cbt_candidates").select("reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url").eq("course_of_study",course.name).eq("level",assessment.level).eq("session",assessment.academic_session).eq("is_active",true).order("reg_no").limit(2000);
     if (studentError) return out({ error: "Could not load the enrolled students for this assessment." }, 500);
-    const candidates = (enrolled || []).map((s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year, photoUrl: s.photo_url || null }));
+    const candidates = await Promise.all((enrolled || []).map(async (s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year, photoUrl: await signedStudentPhoto(s.photo_url) })));
     if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
     const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, maxAttempts:assessment.max_attempts||1, shuffleQuestions:Boolean(assessment.shuffle_questions), shuffleOptions:Boolean(assessment.shuffle_options), startsAt:assessment.starts_at||null, endsAt:assessment.ends_at||null, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
     const runtimeTargets = { legacyElectron22: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)), modernElectron: versions.some((v: string) => ["Windows 10","Windows 11"].includes(v)) };
