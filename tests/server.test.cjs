@@ -270,7 +270,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const duplicateActiveStart = await fetch(baseUrl + '/api/candidate/attempt/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
     });
     assert.equal(duplicateActiveStart.status, 409);
 
