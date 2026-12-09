@@ -46,3 +46,12 @@ body button{font-weight:900!important}
 @media(max-width:900px){.academic-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.academic-action-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.academic-bottom-grid,.academic-form-grid,.public-info{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{align-items:flex-start;gap:12px;flex-wrap:wrap}.top-actions{flex-wrap:wrap}}
 @media(max-width:600px){.public-school-title{padding:14px 14px 6px}.public-top{flex-wrap:wrap}.public-top-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.public-actions,.public-info{grid-template-columns:repeat(2,minmax(0,1fr))}.academic-kpis,.academic-action-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.academic-bottom-grid,.academic-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.academic-heading-actions{width:100%;justify-content:space-between}.academic-user-profile{flex:1}.admin-profile-bar{max-width:100%}.dashboard-school-title{font-size:18px!important}.academic-table-wrap{overflow-x:auto}.login-card{width:min(100%,560px);padding:26px 20px}.registration-school-title{font-size:17px!important}}
 @media(max-width:360px){.academic-kpis,.academic-action-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.academic-bottom-grid,.academic-form-grid{grid-template-columns:minmax(0,1fr)}.public-actions,.public-info{grid-template-columns:minmax(0,1fr)}}
+
+.public-login-tabs{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px auto;padding:16px;border:2px solid #b6c9bc;border-radius:14px;background:#fff;max-width:980px}
+.public-login-tabs button{padding:12px 16px;min-height:48px;border:2px solid #174b31;border-radius:10px;background:#f2f7f3;color:#123d2c;font-weight:900;cursor:pointer}
+.public-login-tabs button:hover{background:#123d2c;color:#fff}
+.academic-invite-result,.academic-success-panel{display:grid;gap:12px;padding:18px;margin-top:16px;border:2px solid #9bb8a4;border-radius:14px;background:#f5faf6;color:#123d2c}
+.academic-invite-result input{width:100%;min-width:0}
+.academic-success-panel{justify-items:center;text-align:center}
+.academic-success-panel svg{color:#17643a}
+@media(max-width:600px){.public-login-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}.public-login-tabs button{font-size:13px;min-width:0;padding:10px 8px}.academic-invite-result{overflow-wrap:anywhere}}
