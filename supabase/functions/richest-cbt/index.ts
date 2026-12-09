@@ -509,6 +509,38 @@ Deno.serve(async (req: Request) => {
     return out({subject:data});
   }
 
+  if(req.method==="GET"&&route==="admin/academic/student-roster-drafts"){
+    if(forbidden(user,"students"))return out({error:"You do not have permission to view student roster drafts."},403);
+    const {data,error}=await db.from("cbt_student_roster_drafts").select("*,cbt_courses(name,code)").order("source_serial",{ascending:true}).limit(1000);
+    if(error)return out({error:"Could not load draft student roster."},500);
+    const visible=await Promise.all((data||[]).map(async (r:any)=>await inCourseLevelScope(user,r.course_id,r.level)?r:null));
+    return out({records:visible.filter(Boolean)});
+  }
+  const draftRosterRoute=route.match(/^admin\/academic\/student-roster-drafts\/([0-9a-f-]+)$/i);
+  if(req.method==="PUT"&&draftRosterRoute&&uuid(draftRosterRoute[1])){
+    if(forbidden(user,"students"))return out({error:"You do not have permission to edit student roster drafts."},403);
+    const b=await body(req),id=draftRosterRoute[1];
+    const {data:current,error:readError}=await db.from("cbt_student_roster_drafts").select("*").eq("id",id).maybeSingle();
+    if(readError||!current)return out({error:"Draft student record was not found."},404);
+    const fullName=String(b.fullName??current.full_name).trim().slice(0,200);
+    const regNo=cleanReg(b.regNo??current.reg_no);
+    const address=String(b.address??current.address).trim().slice(0,240);
+    const courseId=uuid(b.courseId)?b.courseId:current.course_id;
+    const level=String(b.level??current.level);
+    const status=String(b.status??current.status);
+    if(fullName.length<2||!regNo||!["100L","200L","300L"].includes(level)||!["draft","ready","imported","needs_review"].includes(status))return out({error:"Enter a valid name, registration number, level and status."},400);
+    if(!await inCourseLevelScope(user,courseId,level))return out({error:"This student is outside your assigned course or level scope."},403);
+    const {data:course}=await db.from("cbt_courses").select("id").eq("id",courseId).maybeSingle();
+    if(!course)return out({error:"Choose a valid course."},400);
+    const {count:duplicateCount,error:duplicateError}=await db.from("cbt_student_roster_drafts").select("id",{count:"exact",head:true}).eq("reg_no",regNo).neq("id",id);
+    if(duplicateError)return out({error:"Could not validate the registration number."},500);
+    if(status==="ready"&&(duplicateCount||0)>0)return out({error:"This registration number is duplicated in the draft roster. Correct all matching records before marking it Ready."},409);
+    const {data,error}=await db.from("cbt_student_roster_drafts").update({full_name:fullName,reg_no:regNo,address,course_id:courseId,level,status,updated_at:new Date().toISOString()}).eq("id",id).select("*,cbt_courses(name,code)").single();
+    if(error)return out({error:"Could not save the draft student record."},400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_roster_draft_updated",entity_type:"student_roster_draft",entity_id:id,metadata:{regNo,level,courseId,status}});
+    return out({record:data});
+  }
+
   if(req.method==="GET"&&route==="admin/academic/student-registrations"){
     if(forbidden(user,"students"))return out({error:"You do not have permission to review registrations."},403);
     const {data,error}=await db.from("cbt_student_registrations").select("*,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);
