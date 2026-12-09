@@ -2,6 +2,7 @@ import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles.css';
+import './contrast.css';
 
 class AppErrorBoundary extends Component<{children:ReactNode},{hasError:boolean;message:string}> {
   state={hasError:false,message:''};
