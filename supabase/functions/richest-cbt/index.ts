@@ -15,9 +15,31 @@ const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), 
 const body = async (req: Request) => await req.json().catch(() => ({}));
 const cleanReg = (v: unknown) => String(v || "").trim().toUpperCase().slice(0, 80);
 const uuid = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
-const publicCandidate = (x: any) => ({
+function studentPhotoPath(value: unknown): string | null {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  let objectPath = raw;
+  if (/^https?:\\/\\//i.test(raw)) {
+    try {
+      const pathname = new URL(raw).pathname;
+      const markers = ["/storage/v1/object/public/cbt-student-photos/", "/storage/v1/object/sign/cbt-student-photos/"];
+      const marker = markers.find((x) => pathname.includes(x));
+      if (!marker) return null;
+      objectPath = decodeURIComponent(pathname.slice(pathname.indexOf(marker) + marker.length));
+    } catch { return null; }
+  }
+  if (!objectPath || objectPath.startsWith("/") || objectPath.split("/").some((part) => !part || part === "." || part === "..")) return null;
+  return objectPath;
+}
+async function signedStudentPhoto(value: unknown): Promise<string | null> {
+  const path = studentPhotoPath(value);
+  if (!path) return null;
+  const { data, error } = await db.storage.from("cbt-student-photos").createSignedUrl(path, 3600);
+  return error ? null : data?.signedUrl || null;
+}
+const publicCandidate = async (x: any) => ({
   regNo: x.reg_no, name: x.full_name, department: x.department, courseOfStudy: x.course_of_study,
-  level: x.level, session: x.session, academicYear: x.academic_year, photo: x.photo_url,
+  level: x.level, session: x.session, academicYear: x.academic_year, photo: await signedStudentPhoto(x.photo_url),
 });
 async function passwordDigest(password: string, saltHex: string) {
  const salt=Uint8Array.from(saltHex.match(/.{2}/g)||[],x=>parseInt(x,16));
@@ -344,7 +366,7 @@ Deno.serve(async (req: Request) => {
     if(!(await verifyStudentPassword(candidate,password)))return out({error:"The password is incorrect."},401);
     const { data: exams, error: examError } = await db.from("cbt_exams").select("*").eq("status", "Published").contains("assigned_reg_nos", [reg]).order("created_at", { ascending: false });
     if (examError) return out({ error: "Could not load assigned examinations." }, 500);
-    return out({ candidate: publicCandidate(candidate), exams: (exams || []).map(studentExam) });
+    return out({ candidate: await publicCandidate(candidate), exams: (exams || []).map(studentExam) });
   }
   if (req.method === "POST" && route === "student/attempt/start") {
     const b = await body(req), reg = cleanReg(b.registrationNumber);
@@ -629,7 +651,7 @@ Deno.serve(async (req: Request) => {
     const { data: profilePhoto } = profile.photo_path ? await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path, 3600) : { data: null };
     return out({
       profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, photoUrl: profilePhoto?.signedUrl || null, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
-      courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
+      courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: await Promise.all(students.map(async (x: any) => ({ ...(await publicCandidate(x)), id: x.id, isActive: x.is_active }))),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, admissionLetters, packages, adminAccounts,
       settings: {
@@ -741,7 +763,7 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await db.from("cbt_candidates").upsert(row, { onConflict: "reg_no" }).select("*").single();
     if (error) return out({ error: "Could not save student record. Check that the registration number is unique." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_student_saved", entity_type: "student", entity_id: data.id, metadata: { regNo: reg } });
-    return out({ student: { ...publicCandidate(data), id: data.id, isActive: data.is_active }, studentId: data.id });
+    return out({ student: { ...(await publicCandidate(data)), id: data.id, isActive: data.is_active }, studentId: data.id });
   }
   const studentRoute = route.match(/^admin\/academic\/students\/([^/]+)$/);
   if (studentRoute && req.method === "DELETE") {
