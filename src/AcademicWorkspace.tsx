@@ -268,7 +268,19 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const beginAdminEdit=(a:AdminAccount)=>{
   setEditingAdmin(a);setAdminEditRole(a.role);setAdminEditPermissions(PERMISSIONS.filter(p=>a.permissions?.[p]));setAdminEditLevels(a.assigned_levels||['100L','200L','300L']);setAdminEditCourseIds([...new Set((a.assignments||[]).map(x=>x.course_id))]);
  };
+ const reviewStaffAccount=async(a:AdminAccount,status:'active'|'rejected')=>{
+  const action=status==='active'?'approve':'reject';
+  if(!window.confirm((status==='active'?'Approve':'Reject')+' staff registration for '+a.display_name+' ('+a.email+')?'))return;
+  setBusy(true);
+  try{
+   await request('/admins/'+a.user_id,{status},'PUT');
+   await loadData();
+   announce(status==='active'?'Staff account approved. The staff member can now sign in.':'Staff registration rejected. The account cannot sign in.');
+  }catch(e){announce(e instanceof Error?e.message:'Staff review action failed.');}
+  finally{setBusy(false);}
+ };
  const toggleAdmin=async(a:AdminAccount)=>{
+  if(!['active','suspended'].includes(a.status))return;
   const next=a.status==='active'?'suspended':'active';
   if(!window.confirm((next==='suspended'?'Suspend ':'Reactivate ')+a.email+'?'))return;
   setBusy(true);try{await request('/admins/'+a.user_id,{status:next},'PUT');await loadData();announce('Administrator status updated.');}catch(e){announce(e instanceof Error?e.message:'Administrator status update failed.');}finally{setBusy(false);}
@@ -489,7 +501,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
       <div className="academic-permissions"><b>Permissions</b><div>{PERMISSIONS.map(p=><label key={p}><input type="checkbox" checked={adminEditPermissions.includes(p)} onChange={e=>setAdminEditPermissions(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p.replace(/_/g,' ')}</label>)}</div></div>
       <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Access</button><button type="button" className="academic-secondary-button" onClick={()=>setEditingAdmin(null)}>Cancel</button>
      </form></div>}
-     <div className="academic-admin-grid">{data.adminAccounts.map(a=><article className="academic-admin-card" key={a.user_id}><div className="academic-admin-avatar">{(a.display_name||a.email||'A').slice(0,1).toUpperCase()}</div><div className="academic-admin-main"><h3>{a.display_name||'Administrator'}</h3><p>{a.email}</p><span>{a.role .replace(/_/g,' ').toUpperCase()}</span></div><span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status}</span><div className="academic-admin-scope">{a.assigned_department||'College-wide'}{a.assigned_course_id?' • '+(courseFor(a.assigned_course_id)?.name||'Assigned course'):''}</div><div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>{a.role!=='super_admin'&&<><button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button><button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend account':'Reactivate account'}</button></>}</article>)}</div>
+     <div className="academic-admin-grid">{data.adminAccounts.map(a=><article className="academic-admin-card" key={a.user_id}><div className="academic-admin-avatar">{a.photo_url?<img src={a.photo_url} alt={a.display_name+' profile'} style={{width:'100%',height:'100%',objectFit:'cover',borderRadius:'inherit'}}/>:(a.display_name||a.email||'A').slice(0,1).toUpperCase()}</div><div className="academic-admin-main"><h3>{a.display_name||'Administrator'}</h3><p>{a.email}</p><span>{a.role.replace(/_/g,' ').toUpperCase()}</span></div><span className={'academic-status '+(a.status==='active'?'good':a.status==='pending'?'scheduled':'muted-status')}>{a.status}</span><div className="academic-admin-scope">{a.assigned_department||'College-wide'}{a.assigned_course_id?' • '+(courseFor(a.assigned_course_id)?.name||'Assigned course'):''}</div><div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>{a.role!=='super_admin'&&<><button className="academic-secondary-button" onClick={()=>void viewOfficerAudit(a)}>View activity audit</button><button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button>{a.status==='pending'&&<><button className="academic-primary" disabled={busy} onClick={()=>void reviewStaffAccount(a,'active')}>Approve staff</button><button className="academic-danger-button" disabled={busy} onClick={()=>void reviewStaffAccount(a,'rejected')}>Reject registration</button></>}{['active','suspended'].includes(a.status)&&<button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId||busy} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend account':'Reactivate account'}</button>}</>}</article>)}</div>
     </>}
    </div>}
   </>}
