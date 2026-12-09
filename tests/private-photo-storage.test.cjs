@@ -8,19 +8,20 @@ const edge = readFileSync(path.join(__dirname, '../supabase/functions/richest-cb
 const registration = readFileSync(path.join(__dirname, '../src/StudentRegistration.tsx'), 'utf8');
 
 test('student passport storage is private and removes public-read policy', () => {
-  assert.match(migration, /SET public = false/i);
-  assert.match(migration, /DROP POLICY IF EXISTS cbt_student_photos_public_read/i);
+  assert.ok(migration.includes('SET public = false'));
+  assert.ok(migration.includes('DROP POLICY IF EXISTS cbt_student_photos_public_read'));
 });
 
 test('anonymous student photo uploads are limited to the expected path, type and size', () => {
-  assert.match(migration, /file_size_limit = 3145728/i);
-  assert.match(migration, /allowed_mime_types = ARRAY\['image\/jpeg','image\/png','image\/webp'\]/i);
-  assert.match(migration, /name ~ '\^?\[A-Z0-9_\/-\]/i);
+  assert.ok(migration.includes('file_size_limit = 3145728'));
+  assert.ok(migration.includes("ARRAY['image/jpeg','image/png','image/webp']"));
+  assert.ok(migration.includes("name ~ '^[A-Z0-9_-]{1,80}/[0-9a-f-]{36}"));
 });
 
-test('student registration stores a private object path, never a public storage URL', () => {
-  assert.match(registration, /photoUrl:objectPath/);
-  assert.doesNotMatch(registration, /getPublicUrl/);
-  assert.match(edge, /createSignedUrl\(path, 3600\)/);
-  assert.match(edge, /validPhotoPath/);
+test('student registration stores a private object path and API responses use signed URLs', () => {
+  assert.ok(registration.includes('photoUrl:objectPath'));
+  assert.ok(!registration.includes('getPublicUrl'));
+  assert.ok(edge.includes('createSignedUrl(path, 3600)'));
+  assert.ok(edge.includes('validPhotoPath'));
+  assert.ok(edge.includes('photo_url:await signedStudentPhoto(r.photo_url)'));
 });
