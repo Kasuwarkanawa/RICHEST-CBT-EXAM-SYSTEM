@@ -383,3 +383,70 @@
  .academic-shell .academic-action-card b{font-size:13px}
  .academic-shell .academic-table th,.academic-shell .academic-table td{font-size:12px}
 }
+
+
+/* RICHEST Academic Workspace typography — readable, consistent hierarchy. */
+.academic-shell{font-family:'DM Sans',Arial,sans-serif;font-size:15px;line-height:1.6;color:#20372a}
+.academic-shell button,.academic-shell input,.academic-shell select,.academic-shell textarea{font-family:inherit}
+.academic-heading h1{font-family:Manrope,'DM Sans',sans-serif;font-size:clamp(27px,3vw,35px);line-height:1.2;letter-spacing:-.45px}
+.academic-heading p:last-child{font-size:14px;line-height:1.6}
+.academic-kicker{font-size:12px;letter-spacing:1.4px;font-weight:700}
+.academic-role{font-size:12px}
+.academic-nav button{font-size:14px;line-height:1.45;font-weight:700;padding:12px 15px}
+.academic-subnav button{font-size:13px;line-height:1.4;font-weight:600;padding:10px 13px}
+.academic-user-profile b{font-size:14px}
+.academic-user-profile small{font-size:12px}
+.academic-welcome span{font-size:12px;letter-spacing:1px;font-weight:700}
+.academic-welcome h2{font-family:Manrope,'DM Sans',sans-serif;font-size:clamp(25px,2.7vw,33px);line-height:1.25}
+.academic-welcome p{font-size:15px;line-height:1.7}
+.academic-overview-metrics span,.academic-level-summary small{font-size:13px;line-height:1.5}
+.academic-overview-metrics b,.academic-level-summary b{font-family:Manrope,'DM Sans',sans-serif;font-size:25px}
+.academic-overview-summary h2{font-family:Manrope,'DM Sans',sans-serif;font-size:21px}
+.academic-overview-summary p{font-size:14px}
+.academic-section-title h2{font-family:Manrope,'DM Sans',sans-serif;font-size:22px;line-height:1.3}
+.academic-section-title p{font-size:14px;line-height:1.6}
+.academic-section-title>span,.academic-section-title .academic-hint{font-size:13px}
+.academic-kpi p{font-size:13px;line-height:1.5}
+.academic-kpi strong{font-family:Manrope,'DM Sans',sans-serif;font-size:28px}
+.academic-kpi small{font-size:12px}
+.academic-action-card b{font-size:15px;line-height:1.4}
+.academic-action-card small{font-size:13px;line-height:1.6}
+.academic-action-card em{font-size:12px}
+.academic-panel h3,.academic-form-title h3{font-family:Manrope,'DM Sans',sans-serif;font-size:18px;line-height:1.35}
+.academic-field label,.academic-field span,.academic-form-grid label,.academic-permissions label{font-size:14px;line-height:1.5;font-weight:600}
+.academic-shell input,.academic-shell select,.academic-shell textarea{font-size:15px;line-height:1.45;min-height:44px}
+.academic-shell input::placeholder,.academic-shell textarea::placeholder{font-size:14px}
+.academic-primary,.academic-secondary-button,.academic-danger-button{font-size:14px;line-height:1.4;font-weight:700;min-height:42px}
+.academic-hint,.academic-admin-scope,.academic-admin-perms{font-size:13px;line-height:1.65}
+.academic-table{font-size:13px}
+.academic-table th{font-size:12px;line-height:1.4;letter-spacing:.04em}
+.academic-table td{font-size:13px;line-height:1.55}
+.academic-table td small{font-size:12px}
+.academic-student-tabs button,.academic-level-tabs button{font-size:14px;line-height:1.4}
+.academic-course-card h3,.academic-assessment-card h3,.academic-admin-main h3{font-family:Manrope,'DM Sans',sans-serif;font-size:17px;line-height:1.35}
+.academic-course-card p,.academic-assessment-card p,.academic-admin-main p{font-size:14px;line-height:1.6}
+.academic-status,.academic-level{font-size:12px}
+.academic-toast,.academic-error{font-size:14px;line-height:1.55}
+.academic-loading,.academic-offline{font-size:15px;line-height:1.65}
+@media(max-width:700px){
+ .academic-shell{font-size:14px}
+ .academic-heading h1{font-size:26px}
+ .academic-heading p:last-child{font-size:13px}
+ .academic-nav button{font-size:13px;padding:11px 12px}
+ .academic-subnav button{font-size:13px}
+ .academic-welcome h2{font-size:24px}
+ .academic-welcome p{font-size:14px}
+ .academic-section-title h2{font-size:20px}
+ .academic-kpi p{font-size:12px}
+ .academic-kpi strong{font-size:24px}
+ .academic-action-card b{font-size:14px}
+ .academic-action-card small{font-size:12px}
+ .academic-shell input,.academic-shell select,.academic-shell textarea{font-size:16px}
+ .academic-table th{font-size:11px}
+ .academic-table td{font-size:12px}
+}
+@media(max-width:380px){
+ .academic-heading h1{font-size:24px}
+ .academic-nav button{font-size:12px;padding:10px}
+ .academic-subnav button{font-size:12px}
+}
