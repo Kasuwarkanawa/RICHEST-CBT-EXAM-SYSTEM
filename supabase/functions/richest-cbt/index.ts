@@ -19,7 +19,7 @@ function studentPhotoPath(value: unknown): string | null {
   const raw = String(value || "").trim();
   if (!raw) return null;
   let objectPath = raw;
-  if (/^https?:\\/\\//i.test(raw)) {
+  if (raw.startsWith("http://") || raw.startsWith("https://")) {
     try {
       const pathname = new URL(raw).pathname;
       const markers = ["/storage/v1/object/public/cbt-student-photos/", "/storage/v1/object/sign/cbt-student-photos/"];
