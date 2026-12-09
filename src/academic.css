@@ -308,3 +308,30 @@
  .academic-document{padding:18px 12px}
  .academic-document-brand{flex-direction:column;align-items:center;text-align:center}
 }
+
+/* Explicit light-theme text colours: prevent browser/theme defaults from rendering labels black or low-contrast. */
+.academic-shell{color-scheme:light;color:#20372a}
+.academic-shell .academic-student-tabs button,
+.academic-shell .academic-level-tabs button,
+.academic-shell .academic-course-subject-filters label,
+.academic-shell .academic-course-subject-filters select{color:#294b37}
+.academic-shell .academic-student-tabs button.active,
+.academic-shell .academic-level-tabs button.active{color:#17442d}
+.academic-shell .academic-admin-card,
+.academic-shell .academic-admin-scope,
+.academic-shell .academic-admin-perms{color:#294b37}
+.academic-shell .academic-admin-main h3{color:#264b35}
+.academic-shell .academic-admin-main p{color:#53675a}
+.academic-shell .officer-assignment-box,
+.academic-shell .officer-assignment-box label,
+.academic-shell .officer-choice-grid label,
+.academic-shell .officer-level-choice label{color:#294b37}
+.academic-shell .academic-field label,
+.academic-shell .academic-form-grid label,
+.academic-shell .academic-permissions label{color:#294b37}
+.academic-shell input,
+.academic-shell select,
+.academic-shell textarea{color:#20372a}
+.academic-shell input::placeholder,
+.academic-shell textarea::placeholder{color:#748379;opacity:1}
+.academic-shell button:not(.academic-primary):not(.academic-danger-button){-webkit-text-fill-color:currentColor}
