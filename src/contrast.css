@@ -1,0 +1,48 @@
+/* RICHEST institutional high-contrast typography and responsive grid system */
+:root{font-family:'Manrope','DM Sans',Arial,sans-serif;color:#10251a;background:#f4f7f5;font-synthesis:none;text-rendering:optimizeLegibility}
+body,body *{font-weight:700!important}
+body :is(p,span,small,label,td,th,button,input,select,textarea,a,li,strong,b,em,time,summary,footer){font-size:max(14px,1em)!important;line-height:1.45}
+body :is(h1,h2,h3,h4){font-weight:900!important;line-height:1.2}
+body :is(.muted,.small,.eyebrow,.academic-kicker,.academic-section-title p,.academic-heading p,.academic-kpi small,.academic-kpi p,.academic-action-card small,.academic-course-card p,.academic-assessment-card p,.academic-admin-main p,.academic-admin-scope,.academic-help,.academic-empty,.academic-loading,.academic-search,.academic-filterbar>span,.academic-document-note,.academic-document-footer,.academic-table td small,.academic-status-row,.level-bars>div>div){color:#334b3b!important}
+body :is(input,select,textarea){color:#10251a!important;background:#fff!important;border:2px solid #8aa292!important;font-weight:800!important}
+body :is(input,select,textarea)::placeholder{color:#52685a!important;opacity:1!important;font-weight:700!important}
+body button{font-weight:900!important}
+.academic-nav button,.academic-subnav button{font-size:14px!important;font-weight:900!important;color:#173d29!important}
+.academic-nav button.active,.academic-subnav button.active{font-weight:900!important;background:#123d2c!important;color:#fff!important;outline:2px solid #b68a3b}
+.academic-status,.academic-level,.academic-grade,.academic-role,.academic-type{font-size:12px!important;font-weight:900!important;color:#123d2c!important}
+.academic-table{font-size:14px!important;min-width:900px}
+.academic-table th,.academic-table td,.academic-table td b,.academic-table td small{font-size:14px!important;color:#14291d!important;font-weight:800!important}
+.academic-table th{background:#e7efe9!important}
+.academic-kpi p,.academic-kpi small,.academic-action-card small,.academic-section-title p,.academic-heading p:last-child{font-size:14px!important}
+.academic-kpi strong{font-size:28px!important;font-weight:900!important}
+.academic-field>span,.academic-check,.academic-permissions label,.academic-question-title,.academic-question-options,.academic-assessment-meta,.academic-admin-perms small{font-size:14px!important;color:#14291d!important;font-weight:800!important}
+.academic-primary,.academic-secondary-button,.academic-danger-button,.academic-row-actions button,.academic-course-card footer button,.academic-assessment-card footer button{font-size:14px!important;font-weight:900!important;min-height:44px}
+.public-school-title{max-width:1440px;margin:0 auto;padding:18px 28px 8px;text-align:center}
+.public-school-title h2,.login-school-title,.dashboard-school-title,.registration-school-title{font-size:clamp(20px,2.5vw,30px)!important;font-weight:900!important;color:#123d2c!important;text-align:center}
+.public-school-title h2{margin:0}
+.login-school-title{line-height:1.25;margin:8px 0 18px}
+.dashboard-school-title{font-size:clamp(18px,2vw,24px)!important;text-align:left;margin:0 0 9px;max-width:950px}
+.registration-school-title{font-size:clamp(17px,2.1vw,24px)!important;text-align:left;margin:0 0 8px}
+.admin-profile-bar,.academic-user-profile{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 10px;border:1px solid #b9cabe;border-radius:12px;background:#fff}
+.admin-profile-photo,.academic-user-photo{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:#dce9df;color:#123d2c;font-size:20px!important;font-weight:900!important}
+.admin-profile-photo img,.academic-user-photo img,.avatar img{width:100%;height:100%;object-fit:cover}
+.admin-profile-copy,.academic-user-profile>span:last-child{display:grid;gap:2px;min-width:0}
+.admin-profile-copy b,.academic-user-profile b{font-size:14px!important;color:#123d2c!important;font-weight:900!important;overflow-wrap:anywhere}
+.admin-profile-copy small,.academic-user-profile small{font-size:12px!important;color:#334b3b!important;font-weight:900!important}
+.academic-user-profile{padding:5px 9px}
+.academic-user-photo{width:46px;height:46px;flex-basis:46px}
+.avatar{width:48px!important;height:48px!important;flex:0 0 48px!important;overflow:hidden}
+.academic-heading-actions{flex-wrap:wrap}
+.academic-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.academic-action-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.academic-bottom-grid,.academic-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.public-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.public-actions>*{min-width:0}
+.public-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.public-info article,.public-student-note,.public-security{color:#10251a}
+.public-footer{color:#334b3b!important}
+.login-card,.student-register-card{position:relative;isolation:isolate}
+.login-card:before,.student-register-card:before{content:"";position:absolute;inset:12px;background:url('./richest-school-logo.png') center/contain no-repeat;opacity:.045;pointer-events:none;z-index:-1}
+.login-card :is(h1,h2,p,label),.student-register-card :is(h1,h2,p,label){position:relative}
+@media(max-width:900px){.academic-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.academic-action-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.academic-bottom-grid,.academic-form-grid,.public-info{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{align-items:flex-start;gap:12px;flex-wrap:wrap}.top-actions{flex-wrap:wrap}}
+@media(max-width:600px){.public-school-title{padding:14px 14px 6px}.public-top{flex-wrap:wrap}.public-top-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.public-actions,.public-info{grid-template-columns:repeat(2,minmax(0,1fr))}.academic-kpis,.academic-action-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.academic-bottom-grid,.academic-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.academic-heading-actions{width:100%;justify-content:space-between}.academic-user-profile{flex:1}.admin-profile-bar{max-width:100%}.dashboard-school-title{font-size:18px!important}.academic-table-wrap{overflow-x:auto}.login-card{width:min(100%,560px);padding:26px 20px}.registration-school-title{font-size:17px!important}}
+@media(max-width:360px){.academic-kpis,.academic-action-grid,.academic-course-grid,.academic-assessment-grid,.academic-admin-grid,.academic-bottom-grid,.academic-form-grid{grid-template-columns:minmax(0,1fr)}.public-actions,.public-info{grid-template-columns:minmax(0,1fr)}}

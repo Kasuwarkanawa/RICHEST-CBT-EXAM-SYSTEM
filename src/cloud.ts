@@ -93,7 +93,7 @@ export async function getExamOfficerPreview(identifier: string) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Could not load officer identity.');
-  return data as { matched: boolean; fullName?: string; staffId?: string; photoUrl?: string | null; status?: string; loginEmail?: string };
+  return data as { matched: boolean; fullName?: string; staffId?: string; photoUrl?: string | null; status?: string; role?: string; loginEmail?: string };
 }
 
 export async function signInExamOfficerById(identifier: string, password: string) {
