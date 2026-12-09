@@ -4,6 +4,9 @@ import App from './App';
 import './styles.css';
 import './contrast.css';
 
+// Resolve the institutional watermark from Vite's configured deployment base.
+document.documentElement.style.setProperty('--richest-school-logo', `url("${import.meta.env.BASE_URL}richest-school-logo.png")`);
+
 class AppErrorBoundary extends Component<{children:ReactNode},{hasError:boolean;message:string}> {
   state={hasError:false,message:''};
   static getDerivedStateFromError(error:Error){return {hasError:true,message:error?.message||'Unexpected dashboard error'};}
