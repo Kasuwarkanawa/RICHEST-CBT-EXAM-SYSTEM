@@ -111,11 +111,11 @@ export default function App(){
     : await signInExamOfficerById(email.trim(),password);
    const records=await cloudRequest('/data',session.token);
    setCandidates(records.candidates||[]);setExams(records.exams||[]);setResults(records.results||[]);setGradeBands(Array.isArray(records.gradeBands)?records.gradeBands:[]);
-   sessionStorage.setItem('richest-cloud-token',session.token);setLanToken(session.token);
    const workspaceProfile=await cloudRequest('/admin/academic/bootstrap',session.token);
    const actualRole=String(workspaceProfile.profile?.role||'');
    const roleMatches=selectedLoginRole==='admin'?['super_admin','admin'].includes(actualRole):actualRole===selectedLoginRole;
    if(!roleMatches)throw new Error('This account is not authorised for the selected '+selectedLoginRole.replace(/_/g,' ')+' login tab. Select the correct role and try again.');
+   sessionStorage.setItem('richest-cloud-token',session.token);setLanToken(session.token);
    setCurrentAdminProfile(workspaceProfile.profile||null);
    setSignedIn(true);setTab(workspaceProfile.profile?.role==='exam_officer'?'monitor':'academic');setPreferLocalAdmin(false);setLanStatus('Secure cloud connected');setAdminSetupRequired(false);setPassword('');setConfirmPassword('');
    show(setup?'RICHEST CBT administrator account created.':'Secure cloud sign-in successful.');
