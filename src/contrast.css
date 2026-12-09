@@ -55,3 +55,26 @@ body button{font-weight:900!important}
 .academic-success-panel{justify-items:center;text-align:center}
 .academic-success-panel svg{color:#17643a}
 @media(max-width:600px){.public-login-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}.public-login-tabs button{font-size:13px;min-width:0;padding:10px 8px}.academic-invite-result{overflow-wrap:anywhere}}
+
+
+/* Public homepage readability fixes: preserve light text on the green hero
+   and prevent narrow two-column cards from squeezing content on phones. */
+.public-hero .eyebrow{color:#e5f1e9!important;opacity:1!important;text-shadow:none!important}
+.public-hero-copy>p:not(.eyebrow){color:#f0f6f2!important}
+.public-student-note{color:#183c2a!important}
+.public-student-note b,.public-student-note h2{color:#173f2c!important}
+.public-student-note p{color:#40594a!important}
+.public-info article{background:#fff!important;color:#183c2a!important}
+.public-info h2{color:#174b36!important}
+.public-info p{color:#40594a!important;opacity:1!important}
+.public-security .eyebrow{color:#52745f!important}
+.public-security p:not(.eyebrow){color:#40594a!important}
+.public-footer{color:#40594a!important}
+@media(max-width:600px){
+  .public-info{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}
+  .public-info article{padding:20px!important;min-width:0}
+  .public-info h2{font-size:18px!important;line-height:1.35!important}
+  .public-info p{font-size:14px!important;line-height:1.7!important;min-height:0!important}
+  .public-student-note{align-items:flex-start!important}
+  .public-student-note p{font-size:14px!important;line-height:1.7!important}
+}
