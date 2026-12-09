@@ -10,7 +10,7 @@
 - The GitHub Pages website is the public homepage and the single-admin web dashboard.
 - Students sit examinations through the RICHEST Windows CBT application, not through the public website.
 - Approved staff roles have permission-scoped web workspaces. Students use self-registration on the public website and sit examinations through the Windows CBT application; there is no separate student academic web dashboard.
-- The Windows application uses an internal, loopback-only service for local persistence. It is not a school network server and does not require LAN, Wi-Fi addresses, or a school server address.
+- The Windows application uses an internal, loopback-only service for local persistence. Its database file is encrypted with AES-256-GCM; the encryption key is protected by the operating system's secure storage. The service is not a school network server and does not require LAN, Wi-Fi addresses, or a school server address.
 - Online records use the secure RICHEST CBT cloud API. The CBT database tables are separate from the existing Result Portal tables.
 
 ## Windows installer modes
