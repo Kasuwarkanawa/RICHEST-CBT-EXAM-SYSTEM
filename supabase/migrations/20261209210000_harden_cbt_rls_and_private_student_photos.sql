@@ -44,6 +44,18 @@ AS $$
             OR p.assigned_department = COALESCE(requested_department, c.department)
           )
           AND (COALESCE(cardinality(p.assigned_levels), 0) = 0 OR requested_level = ANY(p.assigned_levels))
+          AND (
+            p.role <> 'exam_officer'
+            OR EXISTS (
+              SELECT 1 FROM public.cbt_exam_officer_assignments assignment
+              WHERE assignment.user_id = p.user_id
+                AND assignment.course_id = COALESCE(
+                  requested_course_id,
+                  (SELECT c.id FROM public.cbt_courses c WHERE c.name = requested_course_name LIMIT 1)
+                )
+                AND assignment.level = requested_level
+            )
+          )
           AND COALESCE((p.permissions ->> requested_permission)::boolean,
             CASE requested_permission
               WHEN 'students' THEN p.role = ANY(ARRAY['admin','exam_officer','cbt_coordinator','admissions_officer','lecturer','department_admin','provost'])
