@@ -16,6 +16,7 @@ GRANT SELECT (
 -- already goes through the authenticated Edge Function, so direct table reads
 -- are disabled for anon/authenticated roles.
 REVOKE SELECT ON TABLE public.cbt_exams FROM anon, authenticated;
+REVOKE SELECT (questions) ON TABLE public.cbt_exams FROM anon, authenticated;
 DROP POLICY IF EXISTS cbt_exams_admin_read ON public.cbt_exams;
 
 -- Curriculum totals are writable only by administrators who have the courses
