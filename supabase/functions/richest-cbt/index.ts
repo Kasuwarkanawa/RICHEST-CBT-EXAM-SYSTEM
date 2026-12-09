@@ -206,9 +206,9 @@ Deno.serve(async (req: Request) => {
     }
     if(!targetUserId)return out({matched:false});
     const {data:profile}=await db.from("cbt_admin_profiles").select("user_id,role,display_name,staff_id,photo_path,status").eq("user_id",targetUserId).maybeSingle();
-    if(!profile||profile.role!=="exam_officer")return out({matched:false});
+    if(!profile)return out({matched:false});
     const {data:signed}=profile.photo_path?await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path,300):{data:null};
-    return out({matched:true,fullName:profile.display_name,staffId:profile.staff_id,photoUrl:signed?.signedUrl||null,status:profile.status});
+    return out({matched:true,fullName:profile.display_name,staffId:profile.staff_id,photoUrl:signed?.signedUrl||null,status:profile.status,role:profile.role});
   }
   if (req.method === "GET" && route === "public/subjects") {
     const p=new URL(req.url).searchParams,courseId=p.get("courseId")||"",level=p.get("level")||"",session=p.get("session")||"",semester=p.get("semester")||"First Semester";
@@ -531,8 +531,9 @@ Deno.serve(async (req: Request) => {
         return { ...p, email: authData?.user?.email || "", photo_url: signed?.signedUrl || null, assignments: assignments || [] };
       }));
     }
+    const { data: profilePhoto } = profile.photo_path ? await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path, 3600) : { data: null };
     return out({
-      profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
+      profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, photoUrl: profilePhoto?.signedUrl || null, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
       courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, admissionLetters, packages, adminAccounts,
