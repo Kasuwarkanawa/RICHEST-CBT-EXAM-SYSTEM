@@ -69,3 +69,10 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 The GitHub Actions workflow runs the automated tests, builds the website, and packages the Windows installer. A successful CI build confirms packaging and test completion; it does not replace a real installation and supervised examination test on the College's Windows computers. Each Windows installer embeds its selected mode (Offline, Online, or Both) during packaging.
 
 Installer artifacts are retained by GitHub Actions for 30 days. Open the repository's Actions tab and download **RICHEST-CBT-Windows-10-11** or **RICHEST-CBT-Windows-7-8-8.1-Legacy** from the successful **Build RICHEST CBT** run.
+
+## Live environment and migration safety
+
+- The connected Supabase project currently reports 27 recorded migration versions. This repository tracks 17 versioned migration files; older history is not fully represented here.
+- The `20261209210000_harden_cbt_rls_and_private_student_photos.sql` hardening SQL has been applied directly to the live schema. Direct SQL execution does not add a row to `supabase_migrations.schema_migrations`; the live migration history therefore still needs controlled reconciliation.
+- Do not run `supabase db reset` or `supabase db push` until the remote/local migration histories have been reconciled and reviewed. The migration is idempotent, but that does not replace history reconciliation.
+- Supabase Auth's leaked-password protection remains disabled at project level. Enable it in the Supabase Dashboard under Authentication password security if available for this project.

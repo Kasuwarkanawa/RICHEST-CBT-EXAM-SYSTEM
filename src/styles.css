@@ -1096,3 +1096,6 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 }
 
 @media(max-width:700px){.topbar{flex-wrap:wrap}.topbar-heading{width:100%}.top-actions{width:100%}}
+
+.mobile-sidebar-close{display:none}
+@media(max-width:700px){.mobile-sidebar-close{display:flex;align-items:center;justify-content:center;position:absolute;top:13px;right:13px;width:38px;height:38px;border:1px solid #cbded0;border-radius:10px;background:#fff;color:#174b36;z-index:2}.app-shell>.sidebar .brand{padding-top:30px}}
