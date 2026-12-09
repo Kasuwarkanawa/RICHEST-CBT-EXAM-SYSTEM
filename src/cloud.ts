@@ -11,7 +11,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 export function subscribeAcademicChanges(accessToken: string, onChange: () => void) {
   supabase.realtime.setAuth(accessToken);
   const channel = supabase.channel('richest-academic-dashboard');
-  ['cbt_candidates','cbt_courses','cbt_assessments','cbt_assessment_scores','cbt_academic_results','cbt_admission_letters']
+  ['cbt_courses','cbt_assessments','cbt_assessment_scores','cbt_academic_results','cbt_admission_letters']
     .forEach(table => channel.on('postgres_changes', { event: '*', schema: 'public', table }, onChange));
   channel.subscribe();
   return () => { void supabase.removeChannel(channel); };
@@ -48,18 +48,66 @@ export async function signInAdmin(email: string, password: string, setup: boolea
   }
   session = await request('/auth/v1/token?grant_type=password', { email, password });
   if (!session.access_token) throw new Error('Cloud sign-in did not return a valid session.');
-  return { token: session.access_token, user: session.user };
+  return { token: session.access_token, refreshToken: session.refresh_token || '', user: session.user };
+}
+
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function refreshCloudSession(): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
+  const refreshToken = sessionStorage.getItem('richest-cloud-refresh-token') || '';
+  if (!refreshToken) return null;
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    let response: Response;
+    try {
+      response = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+        cache: 'no-store'
+      });
+    } catch {
+      return null;
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) {
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
+        sessionStorage.removeItem('richest-cloud-token');
+        sessionStorage.removeItem('richest-cloud-refresh-token');
+        window.dispatchEvent(new Event('richest:auth-expired'));
+      }
+      return null;
+    }
+    sessionStorage.setItem('richest-cloud-token', data.access_token);
+    if (data.refresh_token) sessionStorage.setItem('richest-cloud-refresh-token', data.refresh_token);
+    supabase.realtime.setAuth(data.access_token);
+    window.dispatchEvent(new CustomEvent('richest:auth-refreshed', { detail: { token: data.access_token } }));
+    return data.access_token as string;
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
 }
 
 export async function cloudRequest(path: string, token: string, body?: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST') {
-  const response = await fetch(CBT_API + path, {
-    method: body === undefined && method === 'POST' ? 'GET' : method,
-    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  const requestMethod = body === undefined && method === 'POST' ? 'GET' : method;
+  const requestBody = body === undefined ? undefined : JSON.stringify(body);
+  const send = (accessToken: string) => fetch(CBT_API + path, {
+    method: requestMethod,
+    headers: { apikey: SUPABASE_KEY, ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}), 'Content-Type': 'application/json' },
+    ...(requestBody === undefined ? {} : { body: requestBody }),
     cache: 'no-store'
   });
+  let accessToken = token || await refreshCloudSession() || '';
+  let response = await send(accessToken);
+  if (response.status === 401) {
+    const refreshed = await refreshCloudSession();
+    if (refreshed && refreshed !== accessToken) {
+      accessToken = refreshed;
+      response = await send(accessToken);
+    }
+  }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'RICHEST CBT cloud request failed.');
+  if (!response.ok) throw new Error(data.error || (response.status === 401 ? 'Your secure session has expired. Sign in again.' : 'RICHEST CBT cloud request failed.'));
   return data;
 }
 
@@ -105,7 +153,7 @@ export async function signInExamOfficerById(identifier: string, password: string
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token) throw new Error(data.error || 'Exam Officer sign-in failed.');
-  return { token: data.access_token, user: data.user };
+  return { token: data.access_token, refreshToken: data.refresh_token || '', user: data.user };
 }
 
 export async function staffRequest(path: string, payload: unknown) {

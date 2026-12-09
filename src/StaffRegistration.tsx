@@ -10,6 +10,7 @@ export default function StaffRegistration({token,onBack}:{token:string;onBack:()
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const [photo,setPhoto]=useState<File|null>(null),[preview,setPreview]=useState('');
  useEffect(()=>{let live=true;void getStaffInvite(token).then(v=>{if(live)setInvite(v)}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Registration link unavailable.')}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[token]);
+ useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
  const choosePhoto=(file?:File)=>{if(!file){setPhoto(null);setPreview('');return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>4*1024*1024){setError('Choose a JPG, PNG or WebP image up to 4 MB.');return}setPhoto(file);setPreview(URL.createObjectURL(file));setError('')};
  const submit=async(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();if(!photo){setError('Please choose your profile photo from Gallery.');return}const f=new FormData(e.currentTarget);setBusy(true);setError('');try{
   let photoBase64='';if(photo)photoBase64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'');reader.onerror=()=>reject(new Error('Could not read the selected photo.'));reader.readAsDataURL(photo)});

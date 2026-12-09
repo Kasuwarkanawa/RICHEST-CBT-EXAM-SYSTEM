@@ -15,31 +15,9 @@ const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), 
 const body = async (req: Request) => await req.json().catch(() => ({}));
 const cleanReg = (v: unknown) => String(v || "").trim().toUpperCase().slice(0, 80);
 const uuid = (v: unknown) => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
-function studentPhotoPath(value: unknown): string | null {
-  const raw = String(value || "").trim();
-  if (!raw) return null;
-  let objectPath = raw;
-  if (raw.startsWith("http://") || raw.startsWith("https://")) {
-    try {
-      const pathname = new URL(raw).pathname;
-      const markers = ["/storage/v1/object/public/cbt-student-photos/", "/storage/v1/object/sign/cbt-student-photos/"];
-      const marker = markers.find((x) => pathname.includes(x));
-      if (!marker) return null;
-      objectPath = decodeURIComponent(pathname.slice(pathname.indexOf(marker) + marker.length));
-    } catch { return null; }
-  }
-  if (!objectPath || objectPath.startsWith("/") || objectPath.split("/").some((part) => !part || part === "." || part === "..")) return null;
-  return objectPath;
-}
-async function signedStudentPhoto(value: unknown): Promise<string | null> {
-  const path = studentPhotoPath(value);
-  if (!path) return null;
-  const { data, error } = await db.storage.from("cbt-student-photos").createSignedUrl(path, 3600);
-  return error ? null : data?.signedUrl || null;
-}
-const publicCandidate = async (x: any) => ({
+const publicCandidate = (x: any) => ({
   regNo: x.reg_no, name: x.full_name, department: x.department, courseOfStudy: x.course_of_study,
-  level: x.level, session: x.session, academicYear: x.academic_year, photo: await signedStudentPhoto(x.photo_url),
+  level: x.level, session: x.session, academicYear: x.academic_year, photo: String(x.photo_url||'').startsWith('http')?x.photo_url:'',
 });
 async function passwordDigest(password: string, saltHex: string) {
  const salt=Uint8Array.from(saltHex.match(/.{2}/g)||[],x=>parseInt(x,16));
@@ -54,6 +32,29 @@ async function makeStudentPassword(password:string) {
 }
 async function verifyStudentPassword(candidate:any,password:string) {
  return Boolean(candidate.password_hash&&candidate.password_salt&&(await passwordDigest(password,candidate.password_salt))===candidate.password_hash);
+}
+function studentPhotoPath(value: unknown): string | null {
+ const raw=String(value||'').trim();
+ if(!raw)return null;
+ let objectPath=raw;
+ if(raw.startsWith('http://')||raw.startsWith('https://')){
+  try{
+   const url=new URL(raw);
+   if(url.origin!==new URL(SUPABASE_URL).origin)return null;
+   const markers=['/storage/v1/object/public/cbt-student-photos/','/storage/v1/object/sign/cbt-student-photos/'];
+   const marker=markers.find(item=>url.pathname.includes(item));
+   if(!marker)return null;
+   objectPath=decodeURIComponent(url.pathname.slice(url.pathname.indexOf(marker)+marker.length));
+  }catch{return null;}
+ }
+ if(!objectPath||objectPath.startsWith('/')||objectPath.split('/').some(part=>!part||part==='.'||part==='..'))return null;
+ return objectPath;
+}
+async function signedStudentPhoto(value:unknown):Promise<string> {
+ const objectPath=studentPhotoPath(value);
+ if(!objectPath)return '';
+ const {data,error}=await db.storage.from('cbt-student-photos').createSignedUrl(objectPath,300);
+ return error?'':data?.signedUrl||'';
 }
 async function syncOnlineCbtResult(result: any): Promise<boolean> {
   try {
@@ -295,10 +296,12 @@ Deno.serve(async (req: Request) => {
     return out({subjects:[...preferred.values()].map(({academic_session,...subject})=>subject)});
   }
   if (req.method === "POST" && route === "public/student-registration") {
-    const b=await body(req),reg=cleanReg(b.registrationNumber),firstName=String(b.firstName||"").trim(),lastName=String(b.lastName||"").trim(),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),level=String(b.level||"").trim(),courseId=String(b.courseId||""),semester=String(b.semester||"First Semester").trim(),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),photo=String(b.photoUrl||"").trim(),ids=Array.isArray(b.subjectIds)?[...new Set(b.subjectIds.filter(uuid))]:[];
-    const photoPrefix=reg.replace(/[^A-Z0-9_-]/g,"_")+"/";
-    const validPhotoPath=photo.startsWith(photoPrefix)&&/^[A-Z0-9_-]{1,80}\/[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/i.test(photo);
-    if(!reg||!firstName||!lastName||!session||!academicYear||!["100L","200L","300L"].includes(level)||!uuid(courseId)||!phone||!/^\S+@\S+\.\S+$/.test(email)||!validPhotoPath||!ids.length)return out({error:"Enter first name, last name and complete all required fields, including a valid passport photo."},400);
+    const b=await body(req),reg=cleanReg(b.registrationNumber),firstName=String(b.firstName||"").trim(),lastName=String(b.lastName||"").trim(),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),level=String(b.level||"").trim(),courseId=String(b.courseId||""),semester=String(b.semester||"First Semester").trim(),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),photoMime=String(b.photoMime||""),photoBase64=String(b.photoBase64||""),ids=Array.isArray(b.subjectIds)?[...new Set(b.subjectIds.filter(uuid))]:[];
+    if(!reg||!firstName||firstName.length>80||!lastName||lastName.length>80||!session||session.length>40||!academicYear||academicYear.length>40||!["100L","200L","300L"].includes(level)||!uuid(courseId)||phone.length<7||phone.length>40||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!["image/jpeg","image/png","image/webp"].includes(photoMime)||!photoBase64||photoBase64.length>4194304||!ids.length)return out({error:"Enter valid student details, a JPG/PNG/WebP passport photo up to 3 MB, and at least one subject."},400);
+    let photoBytes:Uint8Array;
+    try{const binary=atob(photoBase64);if(binary.length>3*1024*1024)return out({error:"Passport photo exceeds the 3 MB limit."},413);photoBytes=Uint8Array.from(binary,(c)=>c.charCodeAt(0));}catch{return out({error:"The selected passport photo could not be decoded."},400);}
+    const validImage=photoMime==="image/jpeg"?photoBytes[0]===0xff&&photoBytes[1]===0xd8&&photoBytes[2]===0xff:photoMime==="image/png"?[137,80,78,71,13,10,26,10].every((v,i)=>photoBytes[i]===v):String.fromCharCode(...photoBytes.slice(0,4))==="RIFF"&&String.fromCharCode(...photoBytes.slice(8,12))==="WEBP";
+    if(!validImage)return out({error:"The photo content does not match its selected image format."},400);
     const {data:official,error:officialError}=await db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,level,session,academic_year,is_active").eq("reg_no",reg).maybeSingle();
     if(officialError)return out({error:"Could not verify your school registration record."},500);
     if(!official||!official.is_active||official.session!==session||official.academic_year!==academicYear||official.level!==level)return out({error:"Registration number or academic details do not match an active school record. Contact the registry."},404);
@@ -313,8 +316,12 @@ Deno.serve(async (req: Request) => {
     if(selectedCodes.error||new Set((selectedCodes.data||[]).map((x:any)=>x.subject_code)).size!==ids.length)return out({error:"Duplicate curriculum subjects were selected. Refresh the subject list and try again."},400);
     const {data:existing}=await db.from("cbt_student_registrations").select("id,status").eq("reg_no",reg).eq("session",session).eq("academic_year",academicYear).maybeSingle();
     if(existing)return out({error:existing.status==="pending"?"Registration is awaiting approval.":"A registration has already been submitted for this session."},409);
-    const {error}=await db.from("cbt_student_registrations").insert({reg_no:reg,full_name:official.full_name,course_id:courseId,level,session,academic_year:academicYear,semester,phone_number:phone,email,photo_url:photo,selected_subject_ids:ids,status:"pending"});
-    if(error)return out({error:"Registration could not be submitted."},400);
+    const photoExt=photoMime==="image/jpeg"?"jpg":photoMime==="image/png"?"png":"webp";
+    const photoPath=reg.replace(/[^A-Z0-9_-]/g,"_")+"/"+crypto.randomUUID()+"."+photoExt;
+    const {error:uploadError}=await db.storage.from("cbt-student-photos").upload(photoPath,photoBytes,{contentType:photoMime,upsert:false});
+    if(uploadError)return out({error:"Passport photo could not be saved privately. Please try again."},400);
+    const {error}=await db.from("cbt_student_registrations").insert({reg_no:reg,full_name:official.full_name,course_id:courseId,level,session,academic_year:academicYear,semester,phone_number:phone,email,photo_url:photoPath,selected_subject_ids:ids,status:"pending"});
+    if(error){await db.storage.from("cbt-student-photos").remove([photoPath]);return out({error:"Registration could not be submitted."},400);}
     await db.from("cbt_audit_logs").insert({action:"student_self_registration_submitted",entity_type:"student_registration",metadata:{regNo:reg,courseId,level,session,subjectCount:ids.length}});
     return out({ok:true,status:"pending",message:"Registration submitted. Wait for administrator approval."},201);
   }
@@ -365,10 +372,11 @@ Deno.serve(async (req: Request) => {
     if(error)return out({error:"Candidate lookup failed."},500);
     if(!candidate)return out({error:"Candidate record was not found or is inactive."},404);
     if(!password)return out({error:"Enter your registration number in the password field."},401);
-    if(!(await verifyStudentPassword(candidate,password)))return out({error:"The password is incorrect."},401);
+    if(!await verifyStudentPassword(candidate,password))return out({error:"Username and password do not match the active student account."},401);
     const { data: exams, error: examError } = await db.from("cbt_exams").select("*").eq("status", "Published").contains("assigned_reg_nos", [reg]).order("created_at", { ascending: false });
     if (examError) return out({ error: "Could not load assigned examinations." }, 500);
-    return out({ candidate: await publicCandidate(candidate), exams: (exams || []).map(studentExam) });
+    const candidateView=publicCandidate(candidate);candidateView.photo=await signedStudentPhoto(String(candidate.photo_url||''));
+    return out({ candidate: candidateView, exams: (exams || []).map(studentExam) });
   }
   if (req.method === "POST" && route === "student/attempt/start") {
     const b = await body(req), reg = cleanReg(b.registrationNumber);
@@ -377,7 +385,7 @@ Deno.serve(async (req: Request) => {
     if (!candidate) return out({ error: "Candidate record was not found or is inactive." }, 404);
     const password=String(b.password||"");
     if(!password)return out({error:"Enter your registration number in the password field."},401);
-    if(!(await verifyStudentPassword(candidate,password)))return out({error:"The password is incorrect."},401);
+    if(!await verifyStudentPassword(candidate,password))return out({error:"Username and password do not match the active student account."},401);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
     if (!exam || !Array.isArray(exam.questions) || exam.questions.length < 1) return out({ error: "This examination is unavailable or has no questions." }, 404);
     const scheduleNow=Date.now();
@@ -495,10 +503,11 @@ Deno.serve(async (req: Request) => {
   }
 
   if(req.method==="GET"&&route==="admin/academic/subjects"){
-    if(forbidden(user,"courses")&&forbidden(user,"assessments"))return out({error:"You do not have permission to view subjects."},403);
+    if(forbidden(user,"courses")&&forbidden(user,"assessments")&&forbidden(user,"students")&&forbidden(user,"admissions"))return out({error:"You do not have permission to view subjects."},403);
     const {data,error}=await db.from("cbt_subjects").select("*,cbt_courses(name,code)").order("academic_session",{ascending:false}).order("subject_code");
     if(error)return out({error:"Could not load subject catalogue."},500);
-    return out({subjects:data||[]});
+    const visible=await Promise.all((data||[]).map(async(subject:any)=>await inCourseLevelScope(user,subject.course_id,subject.level)?subject:null));
+    return out({subjects:visible.filter(Boolean)});
   }
   if(req.method==="POST"&&route==="admin/academic/subjects"){
     if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
@@ -536,6 +545,7 @@ Deno.serve(async (req: Request) => {
     const b=await body(req),id=draftRosterRoute[1];
     const {data:current,error:readError}=await db.from("cbt_student_roster_drafts").select("*").eq("id",id).maybeSingle();
     if(readError||!current)return out({error:"Draft student record was not found."},404);
+    if(!await inCourseLevelScope(user,current.course_id,current.level))return out({error:"This draft record is outside your assigned course or level scope."},403);
     const fullName=String(b.fullName??current.full_name).trim().slice(0,200);
     const regNo=cleanReg(b.regNo??current.reg_no);
     const address=String(b.address??current.address).trim().slice(0,240);
@@ -559,7 +569,8 @@ Deno.serve(async (req: Request) => {
     if(forbidden(user,"students"))return out({error:"You do not have permission to review registrations."},403);
     const {data,error}=await db.from("cbt_student_registrations").select("*,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);
     if(error)return out({error:"Could not load student registrations."},500);
-    const registrations=await Promise.all((data||[]).map(async (r:any)=>({...r,photo_url:await signedStudentPhoto(r.photo_url)})));
+    const scoped=await Promise.all((data||[]).map(async(r:any)=>await inCourseLevelScope(user,r.course_id,r.level)?r:null));
+    const registrations=await Promise.all(scoped.filter(Boolean).map(async(r:any)=>({...r,photo_url:await signedStudentPhoto(String(r.photo_url||''))})));
     return out({registrations});
   }
   const registrationRoute=route.match(/^admin\/academic\/student-registrations\/([0-9a-f-]+)$/i);
@@ -568,6 +579,7 @@ Deno.serve(async (req: Request) => {
     const b=await body(req),id=registrationRoute[1];
     const {data:request,error:requestError}=await db.from("cbt_student_registrations").select("*").eq("id",id).maybeSingle();
     if(requestError||!request)return out({error:"Registration request not found."},404);
+    if(!await inCourseLevelScope(user,request.course_id,request.level))return out({error:"This registration is outside your assigned course or level scope."},403);
     if(!["approved","rejected"].includes(String(b.status)))return out({error:"Choose approve or reject."},400);
     const now=new Date().toISOString();
     if(b.status==="approved"){
@@ -654,7 +666,7 @@ Deno.serve(async (req: Request) => {
     const { data: profilePhoto } = profile.photo_path ? await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path, 3600) : { data: null };
     return out({
       profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, photoUrl: profilePhoto?.signedUrl || null, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
-      courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: await Promise.all(students.map(async (x: any) => ({ ...(await publicCandidate(x)), id: x.id, isActive: x.is_active }))),
+      courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, admissionLetters, packages, adminAccounts,
       settings: {
@@ -766,7 +778,7 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await db.from("cbt_candidates").upsert(row, { onConflict: "reg_no" }).select("*").single();
     if (error) return out({ error: "Could not save student record. Check that the registration number is unique." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_student_saved", entity_type: "student", entity_id: data.id, metadata: { regNo: reg } });
-    return out({ student: { ...(await publicCandidate(data)), id: data.id, isActive: data.is_active }, studentId: data.id });
+    return out({ student: { ...publicCandidate(data), id: data.id, isActive: data.is_active }, studentId: data.id });
   }
   const studentRoute = route.match(/^admin\/academic\/students\/([^/]+)$/);
   if (studentRoute && req.method === "DELETE") {
@@ -871,7 +883,7 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== course.department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const { data: enrolled, error: studentError } = await db.from("cbt_candidates").select("reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url").eq("course_of_study",course.name).eq("level",assessment.level).eq("session",assessment.academic_session).eq("is_active",true).order("reg_no").limit(2000);
     if (studentError) return out({ error: "Could not load the enrolled students for this assessment." }, 500);
-    const candidates = await Promise.all((enrolled || []).map(async (s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year, photoUrl: await signedStudentPhoto(s.photo_url) })));
+    const candidates = (enrolled || []).map((s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year, photoUrl: s.photo_url || null }));
     if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
     const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, maxAttempts:assessment.max_attempts||1, shuffleQuestions:Boolean(assessment.shuffle_questions), shuffleOptions:Boolean(assessment.shuffle_options), startsAt:assessment.starts_at||null, endsAt:assessment.ends_at||null, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
     const runtimeTargets = { legacyElectron22: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)), modernElectron: versions.some((v: string) => ["Windows 10","Windows 11"].includes(v)) };
@@ -887,8 +899,8 @@ Deno.serve(async (req: Request) => {
       if (cloudExamError) return out({ error: "Could not publish this approved assessment to the secure online CBT service." }, 400);
     }
     const payload = b.mode === "online"
-      ? { format: "RICHEST_CBT_ONLINE_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, examId: exam.id, assignedStudentCount: candidates.length, delivery: "secure-cloud" }
-      : { format: "RICHEST_CBT_EXAM_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, exam, candidates };
+      ? { format: "RICHEST_CBT_ONLINE_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, examId: exam.id, assignedStudentCount: candidates.length, delivery: "secure-cloud" }
+      : { format: "RICHEST_CBT_EXAM_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, exam, candidates };
     const { data: saved, error: saveError } = await db.from("cbt_packages").insert({ assessment_id: assessment.id, windows_versions: versions, mode: b.mode, package_payload: payload, created_by: user.id, approved_by: assessment.cbt_approved_by }).select("id,assessment_id,windows_versions,mode,status,created_at").single();
     if (saveError) return out({ error: "Could not save the generated CBT package." }, 400);
     await db.from("cbt_assessments").update({ cbt_package_status: "generated", updated_at: new Date().toISOString() }).eq("id",assessment.id);
@@ -1135,12 +1147,10 @@ Deno.serve(async (req: Request) => {
     if (candidates.length && forbidden(user, "students")) return out({ error: "You do not have permission to update student records." }, 403);
     if (exams.length && forbidden(user, "assessments")) return out({ error: "You do not have permission to update examinations." }, 403);
     if (Array.isArray(b.gradeBands) && b.gradeBands.length > 0 && user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can change grade settings." }, 403);
-    const cs = candidates.map((x: any) => ({
-      reg_no: cleanReg(x.regNo), full_name: String(x.name || "").slice(0, 200),
-      department: String(x.department || "").slice(0, 160), course_of_study: String(x.courseOfStudy || x.department || "").slice(0, 160),
-      level: String(x.level || "").slice(0, 80), session: String(x.session || "").slice(0, 80),
-      academic_year: String(x.academicYear || "").slice(0, 80), photo_url: String(x.photo || ""),
-    })).filter((x: any) => x.reg_no && x.full_name);
+    const cs = [...new Map(candidates.map((x: any) => {
+      const candidate={reg_no:cleanReg(x.regNo),full_name:String(x.name||"").slice(0,200),department:String(x.department||"").slice(0,160),course_of_study:String(x.courseOfStudy||x.department||"").slice(0,160),level:String(x.level||"").slice(0,80),session:String(x.session||"").slice(0,80),academic_year:String(x.academicYear||"").slice(0,80)};
+      return [candidate.reg_no,candidate] as const;
+    }).filter(([regNo,candidate])=>regNo&&candidate.full_name)].map(([,candidate])=>candidate);
     const es = exams.filter((x: any) => uuid(x.id)).map((x: any) => ({
       id: x.id, title: String(x.title || "").slice(0, 200), course: String(x.course || "").slice(0, 160),
       kind: x.kind === "Test" ? "Test" : "Examination", duration_minutes: Math.max(1, Math.min(600, Number(x.duration) || 1)),
@@ -1149,7 +1159,20 @@ Deno.serve(async (req: Request) => {
     })).filter((x: any) => x.title && x.course);
     for (const candidate of cs) if (!await inStudentScope(user,candidate)) return out({ error: "One or more student records are outside this administrator's assigned scope." }, 403);
     for (const exam of es) if (!await inCourseScope(user,exam.course)) return out({ error: "One or more examinations are outside this administrator's assigned scope." }, 403);
-    if (cs.length) { const { error } = await db.from("cbt_candidates").upsert(cs, { onConflict: "reg_no" }); if (error) return out({ error: "Candidate cloud sync failed." }, 400); }
+    if (cs.length) {
+      const {data:existingCredentials,error:credentialReadError}=await db.from("cbt_candidates").select("reg_no,password_hash,password_salt").in("reg_no",cs.map((x:any)=>x.reg_no));
+      if(credentialReadError)return out({error:"Could not verify candidate account credentials."},500);
+      const credentials=new Map((existingCredentials||[]).map((x:any)=>[x.reg_no,x]));
+      const safeCandidates=await Promise.all(cs.map(async(candidate:any)=>{
+        const existing:any=credentials.get(candidate.reg_no);
+        const initial=existing?.password_hash&&existing?.password_salt
+          ? {hash:existing.password_hash,salt:existing.password_salt}
+          : await makeStudentPassword(candidate.reg_no);
+        return {...candidate,password_hash:initial.hash,password_salt:initial.salt};
+      }));
+      const { error } = await db.from("cbt_candidates").upsert(safeCandidates, { onConflict: "reg_no" });
+      if (error) return out({ error: "Candidate cloud sync failed." }, 400);
+    }
     if (es.length) { const { error } = await db.from("cbt_exams").upsert(es, { onConflict: "id" }); if (error) return out({ error: "Examination cloud sync failed." }, 400); }
     if (Array.isArray(b.gradeBands) && user.cbtProfile.role === "super_admin") {
       const bands = b.gradeBands.filter((x: any) => ["A","B","C","D","E","F"].includes(x.grade) && Number.isFinite(Number(x.minimum)) && Number(x.minimum) >= 0 && Number(x.minimum) <= 100);
