@@ -183,7 +183,7 @@ Deno.serve(async (req: Request) => {
   }
   if (req.method === "POST" && route === "public/staff-register") {
     const b=await body(req),token=String(b.token||"").trim(),email=String(b.email||"").trim().toLowerCase(),password=String(b.password||""),displayName=String(b.displayName||"").trim(),phone=String(b.phone||"").trim(),staffId=String(b.staffId||"").trim().toUpperCase();
-    if(token.length<32||token.length>160||!/^\\S+@\\S+\\.\\S+$/.test(email)||password.length<12||displayName.length<3||displayName.length>160)return out({error:"Enter your full name, valid email and a password of at least 12 characters."},400);
+    if(token.length<32||token.length>160||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||displayName.length<3||displayName.length>160)return out({error:"Enter your full name, valid email and a password of at least 12 characters."},400);
     const {data:invite}=await db.from("cbt_staff_invites").select("*").eq("token_hash",await hashAccessToken(token)).maybeSingle();
     if(!invite||invite.used_at||invite.revoked_at||new Date(invite.expires_at).getTime()<=Date.now())return out({error:"This staff registration link is invalid, expired, or already used."},410);
     const roles=["cbt_coordinator","admissions_officer","lecturer","department_admin","provost"];
