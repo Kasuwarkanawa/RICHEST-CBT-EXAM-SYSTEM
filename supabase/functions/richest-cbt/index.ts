@@ -215,6 +215,9 @@ Deno.serve(async (req: Request) => {
       await db.from("cbt_audit_logs").insert({actor_id:created.user.id,action:"staff_self_registration_submitted",entity_type:"staff_profile",metadata:{role:invite.role,staffId:staffId||null}});
       return out({ok:true,status:"pending",message:"Your staff registration has been submitted. You can log in after the Super Admin approves your account."},201);
     }catch(error){
+      // Roll back every resource created during an incomplete registration.
+      await db.from("cbt_admin_profiles").delete().eq("user_id",created.user.id);
+      if(photoPath)await db.storage.from("officer-avatars").remove([photoPath]);
       await db.auth.admin.deleteUser(created.user.id);
       return out({error:error instanceof Error?error.message:"Staff registration failed."},400);
     }
