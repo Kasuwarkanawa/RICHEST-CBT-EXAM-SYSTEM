@@ -1052,3 +1052,45 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .app-shell>.sidebar{transition:none}
  .dashboard-menu-card{transition:none}
 }
+
+/* Public homepage responsive header and hero: keep the crest, title and actions in separate tracks. */
+.public-home{width:100%;max-width:100%;overflow-x:clip}
+.public-top{width:100%;min-width:0;gap:clamp(9px,1.5vw,18px)}
+.public-top>img{flex:0 0 auto}
+.public-top>div{min-width:0;flex:1 1 180px}
+.public-top>div b,.public-top>div small{overflow-wrap:anywhere}
+.public-top-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;max-width:100%;flex-wrap:wrap}
+.public-register-link,.public-admin-link{min-height:42px;display:inline-flex;align-items:center;justify-content:center;white-space:normal;text-align:center;line-height:1.25}
+.public-hero{width:calc(100% - 48px);min-width:0;min-height:0;align-items:center;gap:clamp(18px,4vw,48px)}
+.public-hero-copy{min-width:0;flex:1 1 420px}
+.public-hero-copy h1,.public-hero-copy p{overflow-wrap:anywhere}
+.public-hero-mark{flex:0 0 clamp(100px,15vw,190px);width:clamp(100px,15vw,190px);height:clamp(100px,15vw,190px)}
+.public-values,.public-info,.public-security{min-width:0;max-width:100%}
+@media(max-width:760px){
+ .public-top{height:auto;min-height:0;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:9px 12px}
+ .public-top>img{width:46px;height:46px;flex-basis:46px}
+ .public-top>div{flex:1 1 150px;min-width:0}
+ .public-top>div b{font-size:17px;letter-spacing:1px}
+ .public-top>div small{font-size:8px;letter-spacing:.35px;line-height:1.4}
+ .public-top-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .public-register-link,.public-admin-link{width:100%;min-width:0;min-height:42px;padding:10px 9px;font-size:12px}
+ .public-banner{padding:8px 10px}
+ .public-banner img{width:100%;height:auto;max-height:160px;object-fit:contain}
+ .public-hero{width:calc(100% - 24px);display:flex;flex-direction:row;align-items:center;gap:14px;margin:16px 12px 20px;padding:24px 17px;border-radius:15px}
+ .public-hero-copy{flex:1 1 auto}
+ .public-hero h1{font-size:clamp(24px,6vw,31px);line-height:1.18;letter-spacing:-.5px}
+ .public-hero-copy>p:not(.eyebrow){font-size:13px;line-height:1.65}
+ .public-hero-mark{flex:0 0 84px;width:84px;height:84px;padding:6px}
+ .public-actions{gap:8px}
+ .public-actions>*{flex:1 1 150px;max-width:100%;text-align:center}
+}
+@media(max-width:430px){
+ .public-top>div b{font-size:16px}
+ .public-top>div small{font-size:7px}
+ .public-hero{display:block;padding:22px 17px}
+ .public-hero-mark{display:none}
+ .public-hero h1{font-size:26px}
+ .public-hero-copy>p:not(.eyebrow){font-size:13px}
+ .public-actions{display:grid;grid-template-columns:1fr;gap:9px}
+ .public-actions>*{width:100%;min-height:44px}
+}
