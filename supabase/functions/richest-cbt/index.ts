@@ -1162,7 +1162,7 @@ Deno.serve(async (req: Request) => {
     if (cs.length) {
       const {data:existingCredentials,error:credentialReadError}=await db.from("cbt_candidates").select("reg_no,password_hash,password_salt").in("reg_no",cs.map((x:any)=>x.reg_no));
       if(credentialReadError)return out({error:"Could not verify candidate account credentials."},500);
-      const credentials=new Map((existingCredentials||[]).map((x:any)=>[x.reg_no,x]));
+      const credentials=new Map<string,any>((existingCredentials||[]).map((x:any)=>[String(x.reg_no),x] as [string,any]));
       const safeCandidates=await Promise.all(cs.map(async(candidate:any)=>{
         const existing:any=credentials.get(candidate.reg_no);
         const initial=existing?.password_hash&&existing?.password_salt
