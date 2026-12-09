@@ -30,8 +30,6 @@ export default function App(){
  const [staffInviteToken]=useState(()=>new URLSearchParams(window.location.search).get('staffInvite')||'');
  const [officerPreview,setOfficerPreview]=useState<{matched:boolean;fullName?:string;staffId?:string;photoUrl?:string|null;status?:string;role?:string;loginEmail?:string}|null>(null);
  const [currentAdminProfile,setCurrentAdminProfile]=useState<{role:string;displayName:string;email:string;photoUrl?:string|null;permissions?:Record<string,boolean>}|null>(null);
- const visibleNav=useMemo(()=>nav.filter(item=>(NAV_PERMISSIONS[item.id]||[]).some(key=>canProfileUse(currentAdminProfile,localAdminMode,key))),[currentAdminProfile,localAdminMode]);
- const currentAdminPermissions=useMemo(()=>Object.fromEntries(['students','courses','assessments','results','admissions','admins','settings','cbt'].map(key=>[key,canProfileUse(currentAdminProfile,localAdminMode,key)])),[currentAdminProfile,localAdminMode]);
  const [studentRegistration,setStudentRegistration]=useState(()=>new URLSearchParams(window.location.search).get('register')==='student'||window.location.hash==='#student-registration');
  const [confirmPassword,setConfirmPassword]=useState('');
  const [adminSetupRequired,setAdminSetupRequired]=useState(false);
@@ -39,6 +37,9 @@ export default function App(){
  const [lanStatus,setLanStatus]=useState('Checking secure connection');
  const [lanToken,setLanToken]=useState<string>(()=>sessionStorage.getItem('richest-cloud-token')||'');
  const [lanBusy,setLanBusy]=useState(false),[localAdminMode,setLocalAdminMode]=useState(false),[localAdminSetupRequired,setLocalAdminSetupRequired]=useState(false),[cloudAvailable,setCloudAvailable]=useState(false),[preferLocalAdmin,setPreferLocalAdmin]=useState(BUILD_MODE==='offline');
+ const visibleNav=useMemo(()=>nav.filter(item=>(NAV_PERMISSIONS[item.id]||[]).some(key=>canProfileUse(currentAdminProfile,localAdminMode,key))),[currentAdminProfile,localAdminMode]);
+ const currentAdminPermissions=useMemo(()=>Object.fromEntries(['students','courses','assessments','results','admissions','admins','settings','cbt'].map(key=>[key,canProfileUse(currentAdminProfile,localAdminMode,key)])),[currentAdminProfile,localAdminMode]);
+
  useEffect(()=>{
   const identifier=email.trim();
   if(!identifier){setOfficerPreview(null);return;}
