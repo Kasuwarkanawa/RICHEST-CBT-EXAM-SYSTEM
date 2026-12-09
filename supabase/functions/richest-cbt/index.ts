@@ -989,7 +989,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "POST" && route === "admin/academic/admins") {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can create administrator accounts." }, 403);
     const b = await body(req), email = String(b.email || "").trim().toLowerCase(), password = String(b.password || "");
-    const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"];
+    const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin","provost"];
     if (!email.includes("@") || password.length < 12 || !roles.includes(b.role)) return out({ error: "Enter a valid email, a password of at least 12 characters and an allowed administrator role." }, 400);
     const officerLevels = Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : [];
     const assignedPairs = Array.isArray(b.assignments) ? b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)&&officerLevels.includes(x.level)) : [];
@@ -1019,8 +1019,8 @@ Deno.serve(async (req: Request) => {
     const b = await body(req), targetId = adminRoute[1];
     if (targetId === user.id && b.status === "suspended") return out({ error: "You cannot suspend your own active Super Admin account." }, 400);
     const patch: any = {};
-    if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"].includes(b.role)) patch.role = b.role;
-    if (b.status !== undefined && ["active","pending","suspended"].includes(b.status)) patch.status = b.status;
+    if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin","provost"].includes(b.role)) patch.role = b.role;
+    if (b.status !== undefined && ["active","pending","suspended","rejected"].includes(b.status)) patch.status = b.status;
     if (b.displayName !== undefined) patch.display_name = String(b.displayName).slice(0,160);
     if (b.assignedDepartment !== undefined) patch.assigned_department = String(b.assignedDepartment).slice(0,160);
     if (b.assignedCourseId !== undefined) patch.assigned_course_id = uuid(b.assignedCourseId) ? b.assignedCourseId : null;
