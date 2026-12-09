@@ -49,7 +49,7 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 
 ## Database migration history
 
-- The connected Supabase project already contains historical migrations that are not all represented by the SQL files in this repository. The current live history contains 25 applied versions, while this checkout contains 14 checked-in migration files before the new hardening migration.
+- The connected Supabase project already contains historical migrations that are not all represented by the SQL files in this repository. The current live history contains 25 applied versions, while this checkout contains 15 historical migration files before this change and 16 after it.
 - Do not run a database reset or assume this repository alone can recreate the current production schema. Reconcile the historical migration baseline with `supabase db pull` and review it before creating a fresh environment.
 - CBT schema changes in this repository are restricted to `cbt_*` tables and the `cbt-student-photos` bucket. Existing Result Portal tables are not changed by the CBT hardening migration.
 
