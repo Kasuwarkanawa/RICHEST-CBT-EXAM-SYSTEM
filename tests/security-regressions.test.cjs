@@ -13,11 +13,13 @@ test("student login and attempt start verify salted PBKDF2 password hashes", () 
 test("candidate password hash and salt are not selectable via PostgREST", () => {
   assert.match(migration, /REVOKE SELECT ON TABLE public\.cbt_candidates FROM anon, authenticated/i);
   assert.match(migration, /GRANT SELECT \([\s\S]*?email[\s\S]*?\) ON TABLE public\.cbt_candidates TO authenticated/i);
-  assert.doesNotMatch(migration, /password_hash|password_salt/i);
+  assert.match(migration, /REVOKE SELECT \\(password_hash, password_salt\\)/i);
+  assert.doesNotMatch(migration, /GRANT SELECT \\([\\s\\S]*?password_hash|password_salt/i);
 });
 
 test("exam answer JSON is not directly selectable by anon or authenticated roles", () => {
   assert.match(migration, /REVOKE SELECT ON TABLE public\.cbt_exams FROM anon, authenticated/i);
+  assert.match(migration, /REVOKE SELECT \\(questions\\) ON TABLE public\\.cbt_exams/i);
   assert.match(migration, /DROP POLICY IF EXISTS cbt_exams_admin_read/i);
 });
 
