@@ -335,3 +335,51 @@
 .academic-shell input::placeholder,
 .academic-shell textarea::placeholder{color:#748379;opacity:1}
 .academic-shell button:not(.academic-primary):not(.academic-danger-button){-webkit-text-fill-color:currentColor}
+
+
+/* RICHEST academic dashboards: increase interface typography without changing print templates. */
+@media screen{
+ .academic-shell{font-family:Inter,'DM Sans',Arial,sans-serif;font-size:14px;line-height:1.6}
+ .academic-shell .academic-heading h1{font-size:clamp(25px,2.8vw,33px);line-height:1.2}
+ .academic-shell .academic-heading p:last-child{font-size:13px;line-height:1.6}
+ .academic-shell .academic-kicker{font-size:11px;letter-spacing:1.4px}
+ .academic-shell .academic-role{font-size:11px}
+ .academic-shell .academic-nav button{font-size:13px;line-height:1.4}
+ .academic-shell .academic-subnav button{font-size:12px}
+ .academic-shell .academic-welcome span{font-size:11px}
+ .academic-shell .academic-welcome h2{font-size:clamp(23px,2.6vw,31px)}
+ .academic-shell .academic-welcome p{font-size:14px;line-height:1.7}
+ .academic-shell .academic-kpi p{font-size:12px;line-height:1.5}
+ .academic-shell .academic-kpi small{font-size:11px}
+ .academic-shell .academic-section-title h2{font-size:19px}
+ .academic-shell .academic-section-title p{font-size:13px}
+ .academic-shell .academic-section-title>span{font-size:11px}
+ .academic-shell .academic-action-card b{font-size:14px}
+ .academic-shell .academic-action-card small{font-size:12px;line-height:1.6}
+ .academic-shell .academic-action-card em{font-size:11px}
+ .academic-shell .academic-panel h3{font-size:16px}
+ .academic-shell .academic-primary,.academic-shell .academic-secondary-button,.academic-shell .academic-danger-button{font-size:13px;min-height:40px}
+ .academic-shell .academic-toast,.academic-shell .academic-error{font-size:13px;line-height:1.55}
+ .academic-shell .academic-field label,.academic-shell .academic-form-grid label,.academic-shell .academic-permissions label{font-size:13px;line-height:1.5}
+ .academic-shell input,.academic-shell select,.academic-shell textarea{font-size:14px;min-height:40px}
+ .academic-shell input::placeholder,.academic-shell textarea::placeholder{font-size:13px}
+ .academic-shell .academic-table{font-size:13px}
+ .academic-shell .academic-table th,.academic-shell .academic-table td{font-size:12px;line-height:1.5}
+ .academic-shell .academic-student-tabs button,.academic-shell .academic-level-tabs button{font-size:13px}
+ .academic-shell .academic-course-subject-filters label{font-size:13px}
+ .academic-shell .academic-admin-main h3{font-size:15px}
+ .academic-shell .academic-admin-main p,.academic-shell .academic-admin-scope,.academic-shell .academic-admin-perms{font-size:12px;line-height:1.6}
+ .academic-shell .academic-hint{font-size:12px;line-height:1.6}
+ .academic-shell .academic-import-report>span{font-size:13px}
+ .academic-shell .academic-import-errors{font-size:12px}
+}
+@media screen and (max-width:700px){
+ .academic-shell{font-size:14px}
+ .academic-shell .academic-nav button{font-size:12px;padding:11px 12px}
+ .academic-shell .academic-subnav button{font-size:12px}
+ .academic-shell .academic-heading h1{font-size:24px}
+ .academic-shell .academic-welcome h2{font-size:23px}
+ .academic-shell .academic-kpi p{font-size:12px}
+ .academic-shell .academic-action-card b{font-size:13px}
+ .academic-shell .academic-table th,.academic-shell .academic-table td{font-size:12px}
+}
