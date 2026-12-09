@@ -784,3 +784,128 @@ input,select,textarea{font-size:15px;line-height:1.45}
  .public-register-link,.public-admin-link{font-size:11px;padding:7px 8px}
  .login-card{padding:23px 17px}
 }
+
+
+/* RICHEST unified colour system: forest green, emerald, warm gold, teal and soft ivory. */
+:root{
+ --richest-forest:#123d2c;
+ --richest-forest-deep:#0b2e21;
+ --richest-green:#174b36;
+ --richest-emerald:#28764f;
+ --richest-emerald-soft:#e7f3eb;
+ --richest-gold:#c5a45b;
+ --richest-gold-deep:#94712d;
+ --richest-gold-soft:#fbf4e5;
+ --richest-teal:#287d78;
+ --richest-teal-soft:#e6f3f1;
+ --richest-ink:#20372c;
+ --richest-muted:#718278;
+ --richest-line:#dce8df;
+ --richest-surface:#ffffff;
+ --richest-canvas:#f3f7f3;
+ --richest-danger:#b84d43;
+ --richest-danger-soft:#fff0ed;
+ --richest-info:#4777a8;
+ --richest-info-soft:#eaf2fa;
+ color-scheme:light;
+}
+body{background:var(--richest-canvas);color:var(--richest-ink)}
+a{color:var(--richest-emerald)}
+:focus-visible{outline:3px solid #c5a45b99;outline-offset:2px}
+
+/* Public homepage: green identity with gold highlights and teal information accents. */
+.public-home{background:var(--richest-canvas);color:var(--richest-ink)}
+.public-top{background:linear-gradient(110deg,var(--richest-forest-deep),var(--richest-green))}
+.public-top .public-register-link{background:var(--richest-gold);border-color:var(--richest-gold);color:#172f22}
+.public-top .public-admin-link{border-color:#b7d3c2;color:#f7fbf8}
+.public-hero{background:linear-gradient(120deg,#103b2a 0%,#1c6041 68%,#287d78 100%);color:#fff}
+.public-hero .eyebrow,.public-value-kicker{color:var(--richest-gold)}
+.public-hero h1{color:#fff}
+.public-hero-copy>p:not(.eyebrow){color:#e0eee5}
+.public-banner{background:var(--richest-forest)}
+.public-values{background:transparent}
+.public-value-card{background:var(--richest-surface);border:1px solid var(--richest-line);border-top:4px solid var(--richest-emerald);box-shadow:0 10px 28px #123d2c0a}
+.public-value-card:nth-child(2){border-top-color:var(--richest-gold)}
+.public-value-card:nth-child(3){border-top-color:var(--richest-teal)}
+.public-value-card h2{color:var(--richest-green)}
+.public-value-card p{color:#596c60}
+.public-info,.public-security{background:var(--richest-surface);border-color:var(--richest-line)}
+.public-info h2,.public-security h2{color:var(--richest-green)}
+.public-info .icon,.public-security .icon{color:var(--richest-teal)}
+.public-footer{background:var(--richest-forest-deep);color:#e2eee6}
+.public-footer a{color:#e5c982}
+
+/* Shared form surfaces: login, student registration and staff registration. */
+.login-wrap{background:radial-gradient(ellipse at 15% 12%,#dcebe2 0,transparent 38%),radial-gradient(ellipse at 90% 85%,#f6ecd5 0,transparent 32%),var(--richest-canvas)}
+.login-card,.student-register-card{background:var(--richest-surface);border:1px solid var(--richest-line);border-top:4px solid var(--richest-gold);box-shadow:0 22px 60px #123d2c12}
+.login-card h1,.login-card h2,.login-school-title,.registration-school-title{color:var(--richest-green)}
+.login-card .crest,.login-card .brand-icon{background:linear-gradient(145deg,var(--richest-forest),var(--richest-emerald))}
+.login-card .primary,.login-card button.primary{background:linear-gradient(100deg,var(--richest-forest),var(--richest-emerald));color:#fff;border:1px solid var(--richest-emerald)}
+.login-card .primary:hover,.login-card button.primary:hover{background:var(--richest-forest-deep)}
+.login-card input,.login-card select,.student-register-grid input,.student-register-grid select,.student-register-grid textarea{background:#fbfdfb;border:1px solid #d4e2d8;color:var(--richest-ink)}
+.login-card input:focus,.login-card select:focus,.student-register-grid input:focus,.student-register-grid select:focus{border-color:var(--richest-emerald);box-shadow:0 0 0 3px #28764f1a;outline:0}
+.login-card .notice,.academic-error{background:var(--richest-gold-soft);border:1px solid #ead9ad;color:#775b24}
+.login-card .security{color:var(--richest-emerald)}
+.back-home{color:var(--richest-emerald);background:transparent}
+.school-banner-login{background:var(--richest-forest)}
+.school-banner-login img{display:block}
+.school-logo-login{border:2px solid var(--richest-gold);border-radius:50%;background:#fff}
+.student-register-page{min-height:100vh;background:linear-gradient(145deg,#eef5ef,#f8f5eb 65%,#e8f3f1);color:var(--richest-ink)}
+.student-register-header{background:linear-gradient(105deg,var(--richest-forest-deep),var(--richest-green) 72%,var(--richest-teal));color:#fff;border-bottom:4px solid var(--richest-gold)}
+.student-register-header h2,.student-register-header b{color:#fff}
+.student-register-header small{color:#e1eee5}
+.student-register-header img{border:2px solid var(--richest-gold);border-radius:50%;background:#fff}
+.student-register-card{border-radius:20px}
+.student-register-card h1{color:var(--richest-green)}
+.student-register-card .eyebrow{color:var(--richest-gold-deep)}
+.student-register-grid label,.student-photo-field b,.student-subject-picker b{color:#315541}
+.student-photo-field,.student-subject-picker{background:#f5f9f5;border:1px solid var(--richest-line);border-radius:12px}
+.student-register-card button[type=submit],.student-register-card .primary{background:linear-gradient(100deg,var(--richest-forest),var(--richest-emerald));color:#fff;border:0}
+.student-register-card button[type=submit]:hover{filter:brightness(.94)}
+.student-subject-picker input[type=checkbox]{accent-color:var(--richest-emerald)}
+.student-register-card [role=alert]{background:var(--richest-danger-soft);border:1px solid #f0c9c3;color:var(--richest-danger)}
+.student-register-card [role=status]{background:var(--richest-emerald-soft);border:1px solid #cde3d3;color:var(--richest-green)}
+
+/* Main dashboard: deep green navigation, gold active marker, coloured metric families. */
+.app-shell{background:var(--richest-canvas);color:var(--richest-ink)}
+.sidebar{background:linear-gradient(180deg,var(--richest-forest-deep),var(--richest-forest) 72%,#174b36);color:#e4efe8;border-right:1px solid #ffffff12}
+.brand-icon{background:linear-gradient(145deg,var(--richest-gold),#e0c783);color:var(--richest-forest-deep)}
+.nav-item{color:#c9dbcf}
+.nav-item:hover{background:#ffffff12;color:#fff}
+.nav-item.active{background:#ffffff19;color:#fff;box-shadow:inset 3px 0 0 var(--richest-gold)}
+.admin-chip{border-color:#ffffff24}
+.avatar{background:var(--richest-gold-soft);color:var(--richest-forest)}
+.main{background:transparent}
+.topbar h2,.section-head h3,.panel h3{color:var(--richest-green)}
+.status{background:var(--richest-emerald-soft);color:var(--richest-green)}
+.status i{background:var(--richest-emerald)}
+.welcome{background:linear-gradient(110deg,var(--richest-forest-deep),var(--richest-green) 66%,var(--richest-teal))}
+.welcome .eyebrow{color:#e5ca83}
+.welcome-art{color:#f0d99f;border-color:#ffffff35;background:#ffffff12}
+.stat,.panel{background:var(--richest-surface);border-color:var(--richest-line);box-shadow:0 5px 18px #123d2c08}
+.stat-icon.green{background:var(--richest-emerald-soft);color:var(--richest-emerald)}
+.stat-icon.blue{background:var(--richest-info-soft);color:var(--richest-info)}
+.stat-icon.amber{background:var(--richest-gold-soft);color:var(--richest-gold-deep)}
+.stat-icon.violet{background:#f1edfa;color:#7559a7}
+.quick-grid button{background:#f8fbf8;border-color:var(--richest-line);color:var(--richest-emerald)}
+.quick-grid button:hover{background:var(--richest-emerald-soft);border-color:#b9d6c1}
+.data-form input,.data-form select,.data-form textarea,.select-label select,.search,.question-form input,.question-form textarea,.question-form select{border-color:#d4e2d8;background:#fff;color:var(--richest-ink)}
+.data-form input:focus,.data-form select:focus,.data-form textarea:focus,.select-label select:focus,.search:focus,.question-form input:focus,.question-form textarea:focus,.question-form select:focus{outline:0;border-color:var(--richest-emerald);box-shadow:0 0 0 3px #28764f18}
+.primary,.app-shell .primary{background:linear-gradient(100deg,var(--richest-forest),var(--richest-emerald));color:#fff;border:1px solid var(--richest-emerald)}
+.primary:hover,.app-shell .primary:hover{filter:brightness(.94)}
+.secondary{background:var(--richest-teal-soft);border-color:#c9e1dd;color:#21645f}
+.danger-btn{background:var(--richest-danger-soft);color:var(--richest-danger)}
+table th{background:#edf4ee;color:#476453}
+table td{border-color:#e8eee9}
+table tr:hover td{background:#f8fbf8}
+.toast{background:var(--richest-emerald-soft);border-color:#c9e3d0;color:var(--richest-green)}
+.settings-card,.exam-editor{background:#f5f9f5;border-color:var(--richest-line)}
+.document-tag{background:var(--richest-gold-soft);border-color:#eadbb5;color:var(--richest-gold-deep)}
+.letter-rule{background:linear-gradient(90deg,var(--richest-forest) 0 76%,var(--richest-gold) 76%)}
+.letter-brand h2,.letter-heading{color:var(--richest-green)}
+.letter-crest{border-color:var(--richest-gold);color:var(--richest-green)}
+@media(max-width:700px){
+ .sidebar{background:linear-gradient(100deg,var(--richest-forest-deep),var(--richest-forest))}
+ .nav-item.active{box-shadow:inset 0 -3px 0 var(--richest-gold)}
+ .student-register-header{background:linear-gradient(120deg,var(--richest-forest-deep),var(--richest-green))}
+}

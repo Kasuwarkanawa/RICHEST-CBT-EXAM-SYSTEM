@@ -450,3 +450,53 @@
  .academic-nav button{font-size:12px;padding:10px}
  .academic-subnav button{font-size:12px}
 }
+
+
+/* Shared palette tokens for every Academic Workspace and staff dashboard view. */
+.academic-shell{color:var(--richest-ink)}
+.academic-heading h1,.academic-section-title h2,.academic-panel h3,.academic-form-title h3{color:var(--richest-green)}
+.academic-kicker{color:var(--richest-gold-deep)}
+.academic-role{background:var(--richest-gold-soft);border-color:#eadbb5;color:var(--richest-gold-deep)}
+.academic-nav{background:#e7f0e9;border-color:#d4e3d8}
+.academic-nav button{color:#536e5e}
+.academic-nav button:hover{background:#d9e9dd;color:var(--richest-green)}
+.academic-nav button.active{background:linear-gradient(100deg,var(--richest-forest),var(--richest-emerald));color:#fff;box-shadow:0 4px 12px #174b3625}
+.academic-subnav{background:#fff;border-color:var(--richest-line)}
+.academic-subnav button{background:#f3f8f4;color:#496755}
+.academic-subnav button.active{background:var(--richest-gold-soft);border-color:#eadbb5;color:var(--richest-gold-deep)}
+.academic-welcome{background:linear-gradient(110deg,var(--richest-forest-deep),var(--richest-green) 65%,var(--richest-teal))}
+.academic-welcome span{color:#e5ca83}
+.academic-welcome-mark{color:#f0d99f;border-color:#ffffff45;background:#ffffff12}
+.academic-kpi,.academic-panel,.academic-action-card{background:#fff;border-color:var(--richest-line)}
+.academic-kpi-icon.green{background:var(--richest-emerald-soft);color:var(--richest-emerald)}
+.academic-kpi-icon.blue{background:var(--richest-info-soft);color:var(--richest-info)}
+.academic-kpi-icon.amber,.academic-kpi-icon.gold{background:var(--richest-gold-soft);color:var(--richest-gold-deep)}
+.academic-kpi-icon.slate{background:#edf2f0;color:#5b7064}
+.academic-kpi-icon.violet{background:#f1edfa;color:#7559a7}
+.academic-action-card{color:var(--richest-green)}
+.academic-action-card>span{background:var(--richest-emerald-soft);color:var(--richest-emerald)}
+.academic-action-card:nth-child(3n+2)>span{background:var(--richest-gold-soft);color:var(--richest-gold-deep)}
+.academic-action-card:nth-child(3n)>span{background:var(--richest-teal-soft);color:var(--richest-teal)}
+.academic-action-card:hover{border-color:#b8d4c1;box-shadow:0 12px 25px #153d2812}
+.academic-action-card b,.academic-course-card h3,.academic-assessment-card h3{color:var(--richest-green)}
+.academic-primary{background:linear-gradient(100deg,var(--richest-forest),var(--richest-emerald));border-color:var(--richest-emerald);color:#fff}
+.academic-primary:hover{filter:brightness(.94)}
+.academic-secondary-button{background:var(--richest-teal-soft);border-color:#c9e1dd;color:#21645f}
+.academic-danger-button{background:var(--richest-danger-soft);border-color:#f0d1cc;color:var(--richest-danger)}
+.academic-shell input,.academic-shell select,.academic-shell textarea{background:#fff;border-color:#d4e2d8;color:var(--richest-ink)}
+.academic-shell input:focus,.academic-shell select:focus,.academic-shell textarea:focus{outline:0;border-color:var(--richest-emerald);box-shadow:0 0 0 3px #28764f18}
+.academic-table th{background:#edf4ee;color:#476453}
+.academic-table td{border-color:#e8eee9}
+.academic-table tr:hover td{background:#f8fbf8}
+.academic-toast,.academic-success-panel{background:var(--richest-emerald-soft);border-color:#c9e3d0;color:var(--richest-green)}
+.academic-error{background:var(--richest-danger-soft);border-color:#f0c9c3;color:var(--richest-danger)}
+.academic-loading,.academic-offline{background:#f6f9f6;color:var(--richest-green)}
+.academic-form-grid label,.academic-field label,.academic-permissions label{color:#315541}
+.academic-form-grid input,.academic-form-grid select,.academic-form-grid textarea{border-color:#d4e2d8;background:#fff}
+.academic-form-grid input:focus,.academic-form-grid select:focus,.academic-form-grid textarea:focus{outline:0;border-color:var(--richest-emerald);box-shadow:0 0 0 3px #28764f18}
+.academic-level-tabs button.active,.academic-student-tabs button.active{background:var(--richest-emerald-soft);border-color:#bdd8c5;color:var(--richest-green)}
+.academic-status{background:var(--richest-gold-soft);color:var(--richest-gold-deep)}
+@media(max-width:700px){
+ .academic-nav{background:#e7f0e9}
+ .academic-nav button.active{background:linear-gradient(100deg,var(--richest-forest),var(--richest-emerald))}
+}
