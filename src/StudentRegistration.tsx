@@ -25,6 +25,7 @@ export default function StudentRegistration({onBack}:Props){
  const [message,setMessage]=useState('');
  const course=courses.find(x=>x.id===courseId);
  const levels=useMemo(()=>course?.levels?.length?course.levels:['100L','200L','300L'],[course]);
+ useEffect(()=>{if(!levels.includes(level))setLevel(levels[0]||'100L')},[levels,level]);
  useEffect(()=>{let live=true;void studentRequest('/public/courses').then(x=>{if(live)setCourses(x.courses||[])}).catch(e=>{if(live)setMessage(e.message||'Could not load courses.')});return()=>{live=false}},[]);
  useEffect(()=>{setSelected([]);setSubjects([]);if(!courseId||!session.trim())return;let live=true;void studentRequest('/public/subjects?'+new URLSearchParams({courseId,level,session,semester}).toString()).then(x=>{if(live)setSubjects(x.subjects||[])}).catch(e=>{if(live)setMessage(e.message||'Could not load subjects.')});return()=>{live=false}},[courseId,level,session,semester]);
  useEffect(()=>{if(!photo){setPhotoPreview('');return}const u=URL.createObjectURL(photo);setPhotoPreview(u);return()=>URL.revokeObjectURL(u)},[photo]);
@@ -45,7 +46,7 @@ export default function StudentRegistration({onBack}:Props){
   <label>Registration number<input required value={registrationNumber} onChange={e=>setRegistrationNumber(e.target.value.toUpperCase())} placeholder="Enter official registration number"/></label>
   <label>Academic session<input required value={session} onChange={e=>setSession(e.target.value)} placeholder="2026/2027"/></label>
   <label>Academic year<input required value={academicYear} onChange={e=>setAcademicYear(e.target.value)} placeholder="2026/2027"/></label>
-  <label>Level<select value={level} onChange={e=>setLevel(e.target.value)}>{['100L','200L','300L'].map(x=><option key={x}>{x}</option>)}</select></label>
+  <label>Level<select value={level} onChange={e=>setLevel(e.target.value)}>{levels.map(x=><option key={x}>{x}</option>)}</select></label>
   <label>Course of study<select required value={courseId} onChange={e=>setCourseId(e.target.value)}><option value="">Select your course</option>{courses.map(x=><option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}</select></label>
   <label>Semester<select value={semester} onChange={e=>setSemester(e.target.value)}><option>First Semester</option><option>Second Semester</option></select></label>
   <label>Phone number<input required type="tel" value={phoneNumber} onChange={e=>setPhoneNumber(e.target.value)} placeholder="080..."/></label>
