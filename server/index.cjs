@@ -12,7 +12,7 @@ let ADMIN_HASH = process.env.RICHEST_ADMIN_PASSWORD_HASH || '';
 const ADMIN_CONFIG_FILE = process.env.RICHEST_ADMIN_CONFIG_FILE || '';
 const DATA_DIR = path.resolve(process.env.RICHEST_DATA_DIR || path.join(process.cwd(), 'richest-data'));
 const DB_FILE = path.join(DATA_DIR, 'database.json');
-const SCHOOL = 'HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
+const SCHOOL = 'HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO';
 const sessions = new Map();
 const attempts = new Map();
 const loginFailures = new Map();
@@ -23,9 +23,42 @@ const MAX_BODY = 25 * 1024 * 1024;
 const ALLOWED_ORIGINS = new Set(String(process.env.RICHEST_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean));
 const DEPLOYMENT_MODE = ['offline', 'online', 'both'].includes(process.env.RICHEST_MODE) ? process.env.RICHEST_MODE : 'both';
 
+const DB_ENCRYPTION_FORMAT = 'RICHEST_CBT_AES_256_GCM';
+const DB_ENCRYPTION_KEY = Buffer.from(process.env.RICHEST_DB_ENCRYPTION_KEY || '', 'base64');
+const REQUIRE_DB_ENCRYPTION = process.env.RICHEST_REQUIRE_ENCRYPTION === '1';
+if (REQUIRE_DB_ENCRYPTION && DB_ENCRYPTION_KEY.length !== 32) {
+  throw new Error('The protected local database key is missing or invalid. The local CBT database was not opened.');
+}
+let needsEncryptionMigration = false;
+function emptyDatabase() {
+  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [] };
+}
 function readDb() {
-  try { return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
-  catch { return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [] }; }
+  if (!fs.existsSync(DB_FILE)) return emptyDatabase();
+  let parsed;
+  try { parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
+  catch { throw new Error('The local CBT database is unreadable or corrupted. The original file has been preserved; contact the system administrator.'); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('The local CBT database has an invalid structure. The original file has been preserved.');
+  }
+  if (parsed.format === DB_ENCRYPTION_FORMAT) {
+    if (DB_ENCRYPTION_KEY.length !== 32 || parsed.version !== 1) throw new Error('The encrypted CBT database cannot be opened with this installation key.');
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', DB_ENCRYPTION_KEY, Buffer.from(parsed.iv, 'base64'));
+      decipher.setAuthTag(Buffer.from(parsed.tag, 'base64'));
+      const clear = Buffer.concat([decipher.update(Buffer.from(parsed.ciphertext, 'base64')), decipher.final()]);
+      const data = JSON.parse(clear.toString('utf8'));
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid decrypted data.');
+      return data;
+    } catch {
+      throw new Error('The CBT database could not be authenticated or decrypted. The original encrypted file has been preserved.');
+    }
+  }
+  if (REQUIRE_DB_ENCRYPTION && DB_ENCRYPTION_KEY.length !== 32) {
+    throw new Error('Local CBT data encryption is required but no valid encryption key was supplied.');
+  }
+  if (DB_ENCRYPTION_KEY.length === 32) needsEncryptionMigration = true;
+  return parsed;
 }
 let db = readDb();
 if (!Array.isArray(db.attempts)) db.attempts = [];
@@ -35,9 +68,22 @@ for (const savedAttempt of db.attempts) {
   if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
 }
 function saveDb() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const temp = DB_FILE + '.tmp';
-  fs.writeFileSync(temp, JSON.stringify(db, null, 2), { mode: 0o600 });
+  let contents = JSON.stringify(db, null, 2);
+  if (DB_ENCRYPTION_KEY.length === 32) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', DB_ENCRYPTION_KEY, iv);
+    const ciphertext = Buffer.concat([cipher.update(contents, 'utf8'), cipher.final()]);
+    contents = JSON.stringify({
+      format: DB_ENCRYPTION_FORMAT, version: 1,
+      iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'),
+      ciphertext: ciphertext.toString('base64')
+    });
+  } else if (REQUIRE_DB_ENCRYPTION) {
+    throw new Error('Refusing to write unencrypted CBT data.');
+  }
+  fs.writeFileSync(temp, contents, { mode: 0o600 });
   fs.renameSync(temp, DB_FILE);
 }
 function persistAttempts() {
@@ -74,6 +120,7 @@ function readBody(req) {
     req.on('error', reject);
   });
 }
+if (needsEncryptionMigration) saveDb();
 for (const savedAttempt of attempts.values()) scheduleAttempt(savedAttempt);
 function passwordMatches(password) {
   // Format: scrypt:<salt hex>:<derived-key hex>. No plaintext password is stored.
