@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap, LayoutDashboard, Plus, Printer, RefreshCw, Search, ShieldCheck, Users, X, CheckCircle2, PauseCircle, Ban, Building2, Award, Download } from 'lucide-react';
 import { cloudRequest, subscribeAcademicChanges, uploadOfficerAvatar } from './cloud';
@@ -24,7 +24,7 @@ const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
 function parseStudentCsv(source:string):string[][]{const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&source[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;}
 
 export default function AcademicWorkspace({token,localAdminMode=false}:{token:string;localAdminMode?:boolean}){
- const [section,setSection]=useState<Section>('overview');
+ const [section,setSection]=useState<Section>(()=>{const saved=sessionStorage.getItem('richest-academic-section') as Section|null;return saved&&['overview','students','courses','assessments','packages','results','admissions','officers','admins','settings'].includes(saved)?saved:'overview';});
  const [data,setData]=useState<WorkspaceData>(emptyData);
  const [departments,setDepartments]=useState<string[]>([]);
  const [subjects,setSubjects]=useState<SubjectRecord[]>([]);
@@ -51,7 +51,8 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [packageMode,setPackageMode]=useState<'online'|'offline'|'both'>('both');
  const [questionDrafts,setQuestionDrafts]=useState<{text:string;options:string[];answer:number}[]>([{text:'',options:['','','','',''],answer:0}]);
  const [selectedResults,setSelectedResults]=useState<string[]>([]);
- const [openMenu,setOpenMenu]=useState<string|null>('dashboard');
+ const [openMenu,setOpenMenu]=useState<string|null>(()=>sessionStorage.getItem('richest-academic-menu')||'dashboard');
+ const realtimeRefreshTimer=useRef<number|null>(null);
  const [resultLevelFilter,setResultLevelFilter]=useState('all');
  const [resultSessionFilter,setResultSessionFilter]=useState('all');
  const [resultSemesterFilter,setResultSemesterFilter]=useState('all');
@@ -76,9 +77,9 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [staffInviteBusy,setStaffInviteBusy]=useState(false);
 
 
- const loadData=useCallback(async()=>{
+ const loadData=useCallback(async(showLoading=false)=>{
   if(!token||localAdminMode)return;
-  setLoading(true);setError('');
+  if(showLoading)setLoading(true);setError('');
   try{
    const result=await cloudRequest('/admin/academic/bootstrap',token);
    const permissions=result.permissions||{};
@@ -92,14 +93,19 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
    setSubjects(Array.isArray(subjectResult.subjects)?subjectResult.subjects:[]);
    setStudentRegistrations(Array.isArray(registrationResult.registrations)?registrationResult.registrations:[]);
   }catch(e){setError(e instanceof Error?e.message:'Could not load the academic workspace.');}
-  finally{setLoading(false);}
+  finally{if(showLoading)setLoading(false);}
  },[token,localAdminMode]);
 
+ useEffect(()=>{sessionStorage.setItem('richest-academic-section',section);},[section]);
+ useEffect(()=>{if(openMenu)sessionStorage.setItem('richest-academic-menu',openMenu);},[openMenu]);
  useEffect(()=>{
   if(!token||localAdminMode){setLoading(false);return;}
-  void loadData();
-  const stop=subscribeAcademicChanges(token,()=>void loadData());
-  return stop;
+  void loadData(true);
+  const stop=subscribeAcademicChanges(token,()=>{
+   if(realtimeRefreshTimer.current!==null)window.clearTimeout(realtimeRefreshTimer.current);
+   realtimeRefreshTimer.current=window.setTimeout(()=>{realtimeRefreshTimer.current=null;void loadData(false);},700);
+  });
+  return ()=>{if(realtimeRefreshTimer.current!==null){window.clearTimeout(realtimeRefreshTimer.current);realtimeRefreshTimer.current=null;}stop();};
  },[token,localAdminMode,loadData]);
 
  const request=async(path:string,body?:unknown,method:'POST'|'PUT'|'DELETE'='POST')=>cloudRequest('/admin/academic'+path,token,body,method);
@@ -313,7 +319,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   <nav className="academic-nav" aria-label="Administrator sections">{menuGroups.map(group=><button type="button" key={group.id} className={group.items.some(item=>item.id===section)?'active':''} aria-expanded={openMenu===group.id} onClick={()=>setOpenMenu(openMenu===group.id?null:group.id)}><group.icon size={16}/><span>{group.label}</span><span className="academic-tab-caret">⌄</span></button>)}</nav>
   {activeMenu&&<div className="academic-subnav" role="group" aria-label={activeMenu.label+' menu'}>{activeMenu.items.map(item=><button type="button" key={item.id} className={section===item.id?'active':''} onClick={()=>{setSection(item.id);setOpenMenu(activeMenu.id);}}><item.icon size={15}/>{item.label}</button>)}</div>}
   {notice&&<div className="academic-toast"><CheckCircle2 size={16}/>{notice}<button onClick={()=>setNotice('')}><X size={14}/></button></div>}
-  {error&&<div className="academic-error"><Ban size={16}/>{error}<button onClick={()=>void loadData()}>Retry</button></div>}
+  {error&&<div className="academic-error"><Ban size={16}/>{error}<button onClick={()=>void loadData(true)}>Retry</button></div>}
   {loading?<div className="academic-loading"><RefreshCw className="spin" size={24}/> Loading secure academic records…</div>:<>
    {section==='overview'&&<div className="academic-content">
     <div className="academic-welcome"><div><span>ACADEMIC SESSION MANAGEMENT</span><h2>Institutional Academic Control Centre</h2><p>Manage student records, paper assessments, Windows CBT examinations, official results and admission documents from the tabs above.</p></div><div className="academic-welcome-mark"><GraduationCap size={48}/></div></div>
