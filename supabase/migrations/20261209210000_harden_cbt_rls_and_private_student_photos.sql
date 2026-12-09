@@ -122,6 +122,7 @@ USING (cbt_private.cbt_profile_can_access_course_level(course_id, NULL, NULL, en
 
 -- Curriculum totals are served through the authenticated Edge Function.
 DROP POLICY IF EXISTS "Admins manage curriculum semester totals" ON public.cbt_curriculum_semester_totals;
+DROP POLICY IF EXISTS cbt_curriculum_totals_scoped_admin ON public.cbt_curriculum_semester_totals;
 REVOKE ALL ON TABLE public.cbt_curriculum_semester_totals FROM anon, authenticated;
 
 -- Passport images are private; the service-role Edge Function uploads and signs short-lived read URLs.
