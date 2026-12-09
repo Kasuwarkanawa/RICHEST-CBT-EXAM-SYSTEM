@@ -469,7 +469,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if(req.method==="GET"&&route==="admin/academic/subjects"){
-    if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
+    if(forbidden(user,"courses")&&forbidden(user,"assessments"))return out({error:"You do not have permission to view subjects."},403);
     const {data,error}=await db.from("cbt_subjects").select("*,cbt_courses(name,code)").order("academic_session",{ascending:false}).order("subject_code");
     if(error)return out({error:"Could not load subject catalogue."},500);
     return out({subjects:data||[]});
