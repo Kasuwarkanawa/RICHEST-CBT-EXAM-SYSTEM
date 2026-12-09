@@ -18,7 +18,7 @@ type WorkspaceData = { profile:any; courses:Course[]; students:Student[]; assess
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)';
 const LEVELS=['100L','200L','300L'];
 const PERMISSIONS=['students','courses','assessments','results','admissions','admins','settings','cbt'];
-const ROLE_DEFAULTS:Record<string,string[]>={admin:['students','courses','assessments','results','admissions','cbt'],exam_officer:['students','assessments','results','cbt'],cbt_coordinator:['students','assessments','results','cbt'],admissions_officer:['students','admissions'],lecturer:['students','assessments','results'],department_admin:['students','courses','assessments','results','admissions']};
+const ROLE_DEFAULTS:Record<string,string[]>={admin:['students','courses','assessments','results','admissions','cbt'],exam_officer:['students','assessments','results','cbt'],cbt_coordinator:['students','assessments','results','cbt'],admissions_officer:['students','admissions'],lecturer:['students','assessments','results'],department_admin:['students','courses','assessments','results','admissions'],provost:[]};
 const emptyData:WorkspaceData={profile:{},courses:[],students:[],assessments:[],scores:[],academicResults:[],admissionLetters:[],packages:[],adminAccounts:[],adminCount:0,permissions:{},settings:{gradeBands:[],admissionTemplate:{}}};
 const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
 function parseStudentCsv(source:string):string[][]{const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&source[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;}
@@ -71,6 +71,9 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const [officerAuditTarget,setOfficerAuditTarget]=useState<AdminAccount|null>(null);
  const [officerAuditLogs,setOfficerAuditLogs]=useState<any[]>([]);
  const [officerAuditLoading,setOfficerAuditLoading]=useState(false);
+ const [staffInviteRole,setStaffInviteRole]=useState('cbt_coordinator');
+ const [staffInviteUrl,setStaffInviteUrl]=useState('');
+ const [staffInviteBusy,setStaffInviteBusy]=useState(false);
 
 
  const loadData=useCallback(async()=>{
@@ -207,6 +210,17 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   const payload={email:String(f.get('email')||''),password:String(f.get('password')||''),role:adminRole,displayName:String(f.get('displayName')||''),assignedDepartment:String(f.get('assignedDepartment')||''),assignedCourseId:String(f.get('assignedCourseId')||'')||null,permissions};
   setBusy(true);try{await request('/admins',payload);await loadData();form.reset();announce('Administrator account created.');}catch(e){announce(e instanceof Error?e.message:'Administrator account could not be created.');}finally{setBusy(false);}
  };
+ const generateStaffInvite=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);
+  setStaffInviteBusy(true);setStaffInviteUrl('');
+  try{
+   const result=await request('/staff-invites',{role:staffInviteRole,assignedDepartment:String(f.get('inviteDepartment')||''),assignedCourseId:String(f.get('inviteCourseId')||'')||null,assignedLevels:LEVELS,validDays:Number(f.get('validDays')||7)});
+   const token=String(result.invite?.token||'');if(!token)throw new Error('The server did not return a registration token.');
+   const url=window.location.origin+window.location.pathname+'?staffInvite='+encodeURIComponent(token);
+   setStaffInviteUrl(url);announce('Single-use staff registration link generated. Copy and send it to the intended staff member.');
+  }catch(e){announce(e instanceof Error?e.message:'Could not generate staff registration link.');}
+  finally{setStaffInviteBusy(false);}
+ };
  const createExamOfficer=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
   if(!officerCourseIds.length||!officerLevels.length){announce('Assign at least one Health Science course and one level to this Exam Officer.');return;}
@@ -257,7 +271,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   {id:'overview',label:'Overview',icon:LayoutDashboard},{id:'students',label:'Students',icon:Users,permission:'students'},
   {id:'courses',label:'Courses',icon:BookOpen,permission:'courses'},{id:'assessments',label:'Classwork & Exams',icon:ClipboardCheck,permission:'assessments'},{id:'packages',label:'CBT Packages',icon:Download,permission:'cbt'},
   {id:'results',label:'Results',icon:Award,permission:'results'},{id:'admissions',label:'Admissions',icon:FileBadge,permission:'admissions'},
-  {id:'officers',label:'Exam Officers',icon:ShieldCheck,permission:'admins'},{id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'},{id:'settings',label:'System Settings',icon:Building2,permission:'settings'}
+  {id:'officers',label:'Staff Management',icon:ShieldCheck,permission:'admins'},{id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'},{id:'settings',label:'System Settings',icon:Building2,permission:'settings'}
  ];
  const availableSections=sectionItems.filter(x=>!x.permission||can(x.permission));
  const menuGroups=[
@@ -408,8 +422,18 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
     </>}
    </div>}
    {section==='officers'&&<div className="academic-content">
-    {data.profile?.role!=='super_admin'?<div className="academic-empty-card">Only the Super Admin can register and manage Exam Officers.</div>:<>
-     <div className="academic-section-title"><div><h2>Exam Officer Command & Access</h2><p>Register officers, upload profile photos, assign course/level scope and review activity logs.</p></div><span className="academic-role"><ShieldCheck size={14}/> SUPER ADMIN</span></div>
+    {data.profile?.role!=='super_admin'?<div className="academic-empty-card">Only the Super Admin can generate staff registration links and manage staff accounts.</div>:<>
+     <div className="academic-section-title"><div><h2>Staff Management</h2><p>Generate role-specific registration links, approve or reject staff accounts, suspend access and review activity logs.</p></div><span className="academic-role"><ShieldCheck size={14}/> SUPER ADMIN</span></div>
+     <div className="academic-form-panel"><h3>Generate Staff Registration Link</h3><p>Generate a single-use link for the selected role. Staff complete their own profile, email, password and photo; every new account starts as Pending Approval.</p>
+      <form className="academic-form-grid" onSubmit={generateStaffInvite}>
+       <Field label="Staff Role"><select value={staffInviteRole} onChange={e=>setStaffInviteRole(e.target.value)}><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer</option><option value="department_admin">Department Admin</option><option value="provost">Provost</option></select></Field>
+       <Field label="Department (optional)"><input name="inviteDepartment" placeholder="Department name"/></Field>
+       <Field label="Course scope (optional)"><select name="inviteCourseId"><option value="">No single course restriction</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+       <Field label="Link validity"><select name="validDays" defaultValue="7"><option value="1">1 day</option><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></Field>
+       <button className="academic-primary" disabled={staffInviteBusy}><Plus size={15}/>{staffInviteBusy?'Generating…':'Generate Registration Link'}</button>
+      </form>
+      {staffInviteUrl&&<div className="academic-invite-result"><b>New staff registration link</b><input readOnly value={staffInviteUrl}/><button className="academic-secondary-button" type="button" onClick={()=>{void navigator.clipboard.writeText(staffInviteUrl);announce('Registration link copied.');}}>Copy Link</button><small>Send this link only to the intended staff member. It can be used once and expires automatically.</small></div>}
+     </div>
      <div className="academic-form-panel officer-registration-panel"><h3>Register Exam Officer</h3>
       <form className="academic-form-grid" onSubmit={createExamOfficer}>
        <Field label="Officer Full Name"><input name="displayName" required placeholder="Full legal name"/></Field>
@@ -425,16 +449,16 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
        <button className="academic-primary" disabled={busy||!officerCourseIds.length||!officerLevels.length}><Plus size={15}/> Register Exam Officer</button>
       </form>
      </div>
-     <div className="academic-section-title officer-list-title"><div><h2>Registered Exam Officers</h2><p>Officer identity, account status, assigned scope and audit access.</p></div><span>{data.adminAccounts.filter(a=>a.role==='exam_officer').length} officers</span></div>
-     <div className="academic-admin-grid officer-admin-grid">{data.adminAccounts.filter(a=>a.role==='exam_officer').map(a=><article className="academic-admin-card officer-admin-card" key={a.user_id}>
+     <div className="academic-section-title officer-list-title"><div><h2>Registered Staff Accounts</h2><p>Staff identity, role, approval status, assigned scope and audit access.</p></div><span>{data.adminAccounts.filter(a=>a.role!=='super_admin').length} staff members</span></div>
+     <div className="academic-admin-grid officer-admin-grid">{data.adminAccounts.filter(a=>a.role!=='super_admin').map(a=><article className="academic-admin-card officer-admin-card" key={a.user_id}>
       <div className="officer-avatar">{a.photo_url?<img src={a.photo_url} alt={a.display_name}/>:<Users size={21}/>}</div>
-      <div className="academic-admin-main"><h3>{a.display_name||'Exam Officer'}</h3><p>{a.email}</p><span>{a.staff_id||'NO STAFF ID'}</span></div>
-      <span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status==='active'?'ACTIVE':a.status==='pending'?'PENDING APPROVAL':'SUSPENDED'}</span>
+      <div className="academic-admin-main"><h3>{a.display_name||'Staff Member'}</h3><p>{a.email}</p><span>{a.role.replace(/_/g,' ').toUpperCase()} · {a.staff_id||'NO STAFF ID'}</span></div>
+      <span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status==='active'?'ACTIVE':a.status==='pending'?'PENDING APPROVAL':a.status==='rejected'?'REJECTED':'SUSPENDED'}</span>
       <div className="academic-admin-scope"><b>{a.phone||'Phone not set'}</b><br/>{(a.assignments||[]).map(x=>(courseFor(x.course_id)?.code||'Course')+' '+x.level).join(' · ')||a.assigned_department||'No course assignment'}<br/>Levels: {(a.assigned_levels||[]).join(', ')||'100L–300L'}</div>
       <div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>
       <button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button>
       <button className="academic-secondary-button" onClick={()=>void viewOfficerAudit(a)}>View activity audit</button>
-      <button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend Officer':a.status==='pending'?'Approve / Activate':'Reinstate Officer'}</button>
+      <button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend Staff':a.status==='pending'?'Approve Staff':a.status==='rejected'?'Rejected':'Reinstate Staff'}</button>{a.status==='pending'&&<button className="academic-danger-button" onClick={()=>void request('/admins/'+a.user_id,{status:'rejected'},'PUT').then(()=>loadData()).then(()=>announce('Staff application rejected.')).catch(e=>announce(e instanceof Error?e.message:'Rejection failed.'))}>Reject Application</button>}
      </article>)}</div>
     </>}
    </div>}
@@ -451,7 +475,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
      {editingAdmin&&<div className="academic-form-panel"><div className="academic-form-title"><h3>Edit administrator access — {editingAdmin.email}</h3><button onClick={()=>setEditingAdmin(null)} type="button"><X size={17}/></button></div><form className="academic-form-grid" onSubmit={saveAdminEdit}>
       <Field label="Administrator Name"><input name="displayName" defaultValue={editingAdmin.display_name}/></Field>
       {editingAdmin.role==='exam_officer'&&<><Field label="Staff / Officer ID"><input name="staffId" defaultValue={editingAdmin.staff_id||''}/></Field><Field label="Phone Number"><input name="phone" defaultValue={editingAdmin.phone||''}/></Field></>}
-      <Field label="Role"><select value={adminEditRole} onChange={e=>{setAdminEditRole(e.target.value);setAdminEditPermissions(ROLE_DEFAULTS[e.target.value]||[]);}}><option value="admin">Admin</option><option value="exam_officer">Exam Officer</option><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer / Department Admin</option></select></Field>
+      <Field label="Role"><select value={adminEditRole} onChange={e=>{setAdminEditRole(e.target.value);setAdminEditPermissions(ROLE_DEFAULTS[e.target.value]||[]);}}><option value="admin">Admin</option><option value="exam_officer">Exam Officer</option><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer</option><option value="department_admin">Department Admin</option><option value="provost">Provost</option></select></Field>
       <Field label="Assigned Department"><input name="assignedDepartment" defaultValue={editingAdmin.assigned_department}/></Field>
       <Field label="Assigned Course"><select name="assignedCourseId" defaultValue={editingAdmin.assigned_course_id||''}><option value="">All / no specific course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       <Field label="Account Status"><select name="status" defaultValue={editingAdmin.status}><option value="pending">Pending approval</option><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
