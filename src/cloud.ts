@@ -11,7 +11,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 export function subscribeAcademicChanges(accessToken: string, onChange: () => void) {
   supabase.realtime.setAuth(accessToken);
   const channel = supabase.channel('richest-academic-dashboard');
-  ['cbt_candidates','cbt_courses','cbt_assessments','cbt_assessment_scores','cbt_academic_results','cbt_admission_letters']
+  ['cbt_courses','cbt_assessments','cbt_assessment_scores','cbt_academic_results','cbt_admission_letters']
     .forEach(table => channel.on('postgres_changes', { event: '*', schema: 'public', table }, onChange));
   channel.subscribe();
   return () => { void supabase.removeChannel(channel); };
