@@ -251,7 +251,7 @@ Deno.serve(async (req: Request) => {
     }
     if(!targetUserId)return out({matched:false});
     const {data:profile}=await db.from("cbt_admin_profiles").select("user_id,role,display_name,staff_id,photo_path,status").eq("user_id",targetUserId).maybeSingle();
-    if(!profile)return out({matched:false});
+    if(!profile||profile.role!=="exam_officer"||profile.status!=="active")return out({matched:false});
     const {data:signed}=profile.photo_path?await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path,300):{data:null};
     return out({matched:true,fullName:profile.display_name,staffId:profile.staff_id,photoUrl:signed?.signedUrl||null,status:profile.status,role:profile.role});
   }
