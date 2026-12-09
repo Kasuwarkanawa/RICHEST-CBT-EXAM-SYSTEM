@@ -1144,8 +1144,9 @@ Deno.serve(async (req: Request) => {
       const credentials=new Map((existingCredentials||[]).map((x:any)=>[x.reg_no,x]));
       const safeCandidates=await Promise.all(cs.map(async(candidate:any)=>{
         const existing:any=credentials.get(candidate.reg_no);
-        if(existing?.password_hash&&existing?.password_salt)return candidate;
-        const initial=await makeStudentPassword(candidate.reg_no);
+        const initial=existing?.password_hash&&existing?.password_salt
+          ? {hash:existing.password_hash,salt:existing.password_salt}
+          : await makeStudentPassword(candidate.reg_no);
         return {...candidate,password_hash:initial.hash,password_salt:initial.salt};
       }));
       const { error } = await db.from("cbt_candidates").upsert(safeCandidates, { onConflict: "reg_no" });
