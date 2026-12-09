@@ -1094,3 +1094,5 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .public-actions{display:grid;grid-template-columns:1fr;gap:9px}
  .public-actions>*{width:100%;min-height:44px}
 }
+
+@media(max-width:700px){.topbar{flex-wrap:wrap}.topbar-heading{width:100%}.top-actions{width:100%}}
