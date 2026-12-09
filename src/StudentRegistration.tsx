@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { studentRequest, supabase } from './cloud';
 
 type Course={id:string;code:string;name:string;levels:string[]};
-type Subject={id:string;subject_code:string;subject_name:string;credit_units:number;semester:string};
+type Subject={id:string;subject_code:string;subject_name:string;credit_units:number;duration_hours:number|null;semester:string};
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO';
 type Props={onBack:()=>void};
 export default function StudentRegistration({onBack}:Props){
@@ -52,7 +52,7 @@ export default function StudentRegistration({onBack}:Props){
   <label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="student@example.com"/></label>
  </div>
  <div className="student-photo-field"><div><b>Student passport photograph</b><small>Choose a clear photo from your phone Gallery. JPG, PNG or WEBP; maximum 3 MB.</small><input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0]||null;if(f&&f.size>3*1024*1024){setMessage('Photo must not exceed 3 MB.');e.target.value='';return}setPhoto(f)}}/></div>{photoPreview&&<img src={photoPreview} alt="Student photo preview"/>}</div>
- <div className="student-subject-picker"><div><b>Subjects available for your course</b><small>Subjects appear after you select course, level, session and semester.</small></div>{subjects.length?subjects.map(x=><label key={x.id} className="student-subject-option"><input type="checkbox" checked={selected.includes(x.id)} onChange={()=>toggle(x.id)}/><span><b>{x.subject_code} — {x.subject_name}</b><small>{x.credit_units} credit units</small></span></label>):<p className="muted small">No subjects are currently listed for this selection. Contact the school if you think this is incorrect.</p>}</div>
+ <div className="student-subject-picker"><div><b>Subjects available for your course</b><small>Subjects appear after you select course, level, session and semester.</small></div>{subjects.length?subjects.map(x=><label key={x.id} className="student-subject-option"><input type="checkbox" checked={selected.includes(x.id)} onChange={()=>toggle(x.id)}/><span><b>{x.subject_code} — {x.subject_name}</b><small>{x.duration_hours??"—"} hours · {x.credit_units} credit units</small></span></label>):<p className="muted small">No subjects are currently listed for this selection. Contact the school if you think this is incorrect.</p>}</div>
  <button className="primary full" disabled={busy||!subjects.length}>{busy?'Submitting registration…':'Submit Student Registration'}</button>
  </form>{message&&<p className="student-register-message" role="status">{message}</p>}<p className="muted small">CBT access is enabled only after an administrator approves your registration. Initial CBT username and password will both be your registration number.</p></section></main>
 }

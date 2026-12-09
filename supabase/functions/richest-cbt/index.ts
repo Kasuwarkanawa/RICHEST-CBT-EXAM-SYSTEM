@@ -262,7 +262,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "GET" && route === "public/subjects") {
     const p=new URL(req.url).searchParams,courseId=p.get("courseId")||"",level=p.get("level")||"",session=p.get("session")||"",semester=p.get("semester")||"First Semester";
     if(!uuid(courseId)||!["100L","200L","300L"].includes(level)||!session.trim())return out({error:"Choose a valid course, level and academic session."},400);
-    const {data,error}=await db.from("cbt_subjects").select("id,subject_code,subject_name,credit_units,semester,academic_session").eq("course_id",courseId).eq("level",level).in("academic_session",[session,"All Sessions"]).eq("semester",semester).eq("is_active",true).order("subject_code");
+    const {data,error}=await db.from("cbt_subjects").select("id,subject_code,subject_name,credit_units,duration_hours,semester,academic_session").eq("course_id",courseId).eq("level",level).in("academic_session",[session,"All Sessions"]).eq("semester",semester).eq("is_active",true).order("subject_code");
     if(error)return out({error:"Could not load subjects."},500);
     // Session-specific curriculum overrides the shared "All Sessions" row when both exist.
     const preferred=new Map<string,any>();
