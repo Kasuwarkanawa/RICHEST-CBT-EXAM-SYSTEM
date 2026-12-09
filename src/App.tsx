@@ -31,7 +31,7 @@ export default function App(){
  const [officerPreview,setOfficerPreview]=useState<{matched:boolean;fullName?:string;staffId?:string;photoUrl?:string|null;status?:string;role?:string;loginEmail?:string}|null>(null);
  const [currentAdminProfile,setCurrentAdminProfile]=useState<{role:string;displayName:string;email:string;photoUrl?:string|null;permissions?:Record<string,boolean>}|null>(null);
  const visibleNav=useMemo(()=>nav.filter(item=>(NAV_PERMISSIONS[item.id]||[]).some(key=>canProfileUse(currentAdminProfile,localAdminMode,key))),[currentAdminProfile,localAdminMode]);
- const currentAdminPermissions=useMemo(()=>{const saved=currentAdminProfile?.permissions;if(saved&&Object.keys(saved).length)return saved;return Object.fromEntries(['students','courses','assessments','results','admissions','admins','settings','cbt'].map(key=>[key,canProfileUse(currentAdminProfile,localAdminMode,key)]));},[currentAdminProfile,localAdminMode]);
+ const currentAdminPermissions=useMemo(()=>Object.fromEntries(['students','courses','assessments','results','admissions','admins','settings','cbt'].map(key=>[key,canProfileUse(currentAdminProfile,localAdminMode,key)])),[currentAdminProfile,localAdminMode]);
  const [studentRegistration,setStudentRegistration]=useState(()=>new URLSearchParams(window.location.search).get('register')==='student'||window.location.hash==='#student-registration');
  const [confirmPassword,setConfirmPassword]=useState('');
  const [adminSetupRequired,setAdminSetupRequired]=useState(false);
