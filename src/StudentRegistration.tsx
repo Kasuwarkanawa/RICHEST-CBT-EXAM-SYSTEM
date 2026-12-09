@@ -25,6 +25,7 @@ export default function StudentRegistration({onBack}:Props){
  const [message,setMessage]=useState('');
  const course=courses.find(x=>x.id===courseId);
  const levels=useMemo(()=>course?.levels?.length?course.levels:['100L','200L','300L'],[course]);
+ useEffect(()=>{if(levels.length&&!levels.includes(level))setLevel(levels[0])},[levels,level]);
  useEffect(()=>{let live=true;void studentRequest('/public/courses').then(x=>{if(live)setCourses(x.courses||[])}).catch(e=>{if(live)setMessage(e.message||'Could not load courses.')});return()=>{live=false}},[]);
  useEffect(()=>{setSelected([]);setSubjects([]);if(!courseId||!session.trim())return;let live=true;void studentRequest('/public/subjects?'+new URLSearchParams({courseId,level,session,semester}).toString()).then(x=>{if(live)setSubjects(x.subjects||[])}).catch(e=>{if(live)setMessage(e.message||'Could not load subjects.')});return()=>{live=false}},[courseId,level,session,semester]);
  useEffect(()=>{if(!photo){setPhotoPreview('');return}const u=URL.createObjectURL(photo);setPhotoPreview(u);return()=>URL.revokeObjectURL(u)},[photo]);
