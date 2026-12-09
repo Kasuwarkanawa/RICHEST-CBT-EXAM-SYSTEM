@@ -11,6 +11,11 @@ on:
           - offline
           - online
           - both
+      build_installers:
+        description: 'Build Windows installers only after all modules are accepted'
+        required: true
+        default: false
+        type: boolean
   push:
     branches: [main]
   pull_request:
@@ -42,7 +47,7 @@ jobs:
           VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
         run: npm run build
   windows-installer-modern:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
