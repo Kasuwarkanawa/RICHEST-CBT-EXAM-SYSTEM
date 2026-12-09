@@ -1,6 +1,6 @@
 # RICHEST CBT & Examination System
 
-**HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)**
+**HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO (RICHEST)**
 
 - Website: https://kasuwarkanawa.github.io/RICHEST-CBT-EXAM-SYSTEM/
 - Repository: https://github.com/Kasuwarkanawa/RICHEST-CBT-EXAM-SYSTEM
@@ -9,7 +9,7 @@
 
 - The GitHub Pages website is the public homepage and the single-admin web dashboard.
 - Students sit examinations through the RICHEST Windows CBT application, not through the public website.
-- There are no student, staff, or provost website accounts.
+- Approved staff roles have permission-scoped web workspaces. Students use self-registration on the public website and sit examinations through the Windows CBT application; there is no separate student academic web dashboard.
 - The Windows application uses an internal, loopback-only service for local persistence. It is not a school network server and does not require LAN, Wi-Fi addresses, or a school server address.
 - Online records use the secure RICHEST CBT cloud API. The CBT database tables are separate from the existing Result Portal tables.
 
@@ -49,6 +49,9 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 
 ## Online administration and security
 
+- The web dashboard supports the Super Admin and approved staff roles. Students do not have a separate academic web dashboard; student CBT entry is provided by the Windows CBT application.
+- Candidate records are returned through the authenticated Edge Function. Direct candidate table access is restricted to non-credential columns, and direct exam-table access is revoked so answer keys are not exposed through PostgREST.
+- Student passport photos are stored in a private Storage bucket. The Edge Function uploads them after verifying the official student record and returns short-lived signed URLs only to authorised staff.
 - The first administrator account is restricted to the authorised college administrator email.
 - First-time account creation may require confirming the email verification link if Supabase email confirmation is enabled. No OTP is used.
 - Student exam payloads exclude correct-answer fields. Scoring is performed by the cloud service for online attempts. Each cloud attempt receives a random session token; subsequent answer, activity, recovery and submission requests must present that token.
