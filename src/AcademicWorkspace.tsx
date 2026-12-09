@@ -458,7 +458,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
       <div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>
       <button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button>
       <button className="academic-secondary-button" onClick={()=>void viewOfficerAudit(a)}>View activity audit</button>
-      <button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend Staff':a.status==='pending'?'Approve Staff':a.status==='rejected'?'Rejected':'Reinstate Staff'}</button>{a.status==='pending'&&<button className="academic-danger-button" onClick={()=>void request('/admins/'+a.user_id,{status:'rejected'},'PUT').then(()=>loadData()).then(()=>announce('Staff application rejected.')).catch(e=>announce(e instanceof Error?e.message:'Rejection failed.'))}>Reject Application</button>}
+      <button className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={a.user_id===data.profile?.userId} onClick={()=>void toggleAdmin(a)}>{a.status==='active'?'Suspend Staff':a.status==='pending'?'Approve Staff':'Reinstate Staff'}</button>{a.status==='pending'&&<button className="academic-danger-button" onClick={()=>void request('/admins/'+a.user_id,{status:'rejected'},'PUT').then(()=>loadData()).then(()=>announce('Staff application rejected.')).catch(e=>announce(e instanceof Error?e.message:'Rejection failed.'))}>Reject Application</button>}
      </article>)}</div>
     </>}
    </div>}
