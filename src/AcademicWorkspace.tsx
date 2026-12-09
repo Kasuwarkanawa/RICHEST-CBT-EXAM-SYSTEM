@@ -80,7 +80,13 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
   if(!token||localAdminMode)return;
   setLoading(true);setError('');
   try{
-   const [result,departmentResult,subjectResult,registrationResult]=await Promise.all([cloudRequest('/admin/academic/bootstrap',token),cloudRequest('/admin/academic/departments',token),cloudRequest('/admin/academic/subjects',token),cloudRequest('/admin/academic/student-registrations',token)]);
+   const result=await cloudRequest('/admin/academic/bootstrap',token);
+   const permissions=result.permissions||{};
+   const [departmentResult,subjectResult,registrationResult]=await Promise.all([
+    permissions.courses?cloudRequest('/admin/academic/departments',token):Promise.resolve({departments:[]}),
+    (permissions.courses||permissions.assessments)?cloudRequest('/admin/academic/subjects',token):Promise.resolve({subjects:[]}),
+    permissions.admissions?cloudRequest('/admin/academic/student-registrations',token):Promise.resolve({registrations:[]})
+   ]);
    setData({...emptyData,...result});
    setDepartments(Array.isArray(departmentResult.departments)?departmentResult.departments:[]);
    setSubjects(Array.isArray(subjectResult.subjects)?subjectResult.subjects:[]);
