@@ -84,3 +84,5 @@ html,body,#root{min-width:0;max-width:100%;width:100%;overflow-x:clip}
   .public-student-note{align-items:flex-start!important}
   .public-student-note p{font-size:14px!important;line-height:1.7!important}
 }
+
+.student-registration-photo-placeholder{width:64px;height:76px;display:flex;align-items:center;justify-content:center;border:1px dashed #9bb6a3;border-radius:9px;background:#f2f7f3;color:#486452;font-size:11px;font-weight:700;text-align:center;}
