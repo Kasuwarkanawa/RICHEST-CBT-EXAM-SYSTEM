@@ -96,6 +96,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   admissions_officer: ["students", "admissions"],
   lecturer: ["students", "assessments", "results"],
   department_admin: ["students", "courses", "assessments", "results", "admissions"],
+  provost: ["students","courses","assessments","results","admissions"],
 };
 const can = (user: any, permission: string) => {
   if (user?.cbtProfile?.role === "super_admin") return true;
@@ -173,6 +174,51 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const parts = new URL(req.url).pathname.split("/").filter(Boolean);
   const route = parts.slice(parts.indexOf("richest-cbt") + 1).join("/");
+  if (req.method === "GET" && route === "public/staff-invite") {
+    const token=String(new URL(req.url).searchParams.get("token")||"").trim();
+    if(token.length<32||token.length>160)return out({valid:false},400);
+    const {data:invite}=await db.from("cbt_staff_invites").select("role,assigned_department,expires_at,used_at,revoked_at").eq("token_hash",await hashAccessToken(token)).maybeSingle();
+    const valid=Boolean(invite&&!invite.used_at&&!invite.revoked_at&&new Date(invite.expires_at).getTime()>Date.now());
+    return out({valid,role:valid?invite.role:null,department:valid?invite.assigned_department:null,expiresAt:valid?invite.expires_at:null});
+  }
+  if (req.method === "POST" && route === "public/staff-register") {
+    const b=await body(req),token=String(b.token||"").trim(),email=String(b.email||"").trim().toLowerCase(),password=String(b.password||""),displayName=String(b.displayName||"").trim(),phone=String(b.phone||"").trim(),staffId=String(b.staffId||"").trim().toUpperCase();
+    if(token.length<32||token.length>160||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||displayName.length<3||displayName.length>160)return out({error:"Enter your full name, valid email and a password of at least 12 characters."},400);
+    const {data:invite}=await db.from("cbt_staff_invites").select("*").eq("token_hash",await hashAccessToken(token)).maybeSingle();
+    if(!invite||invite.used_at||invite.revoked_at||new Date(invite.expires_at).getTime()<=Date.now())return out({error:"This staff registration link is invalid, expired, or already used."},410);
+    const roles=["cbt_coordinator","admissions_officer","lecturer","department_admin","provost"];
+    if(!roles.includes(invite.role))return out({error:"This registration role is not allowed."},400);
+    const {data:created,error:createError}=await db.auth.admin.createUser({email,password,email_confirm:true});
+    if(createError||!created.user)return out({error:createError?.message||"Could not create the staff login."},400);
+    let photoPath:string|null=null;
+    try{
+      const mime=String(b.photoMime||""),encoded=String(b.photoBase64||"");
+      if(!encoded)throw new Error("A profile photo is required. Choose a photo from your Gallery.");
+      if(encoded){
+        if(!["image/jpeg","image/png","image/webp"].includes(mime)||encoded.length>5_500_000)throw new Error("Choose a JPG, PNG or WebP photo up to 4 MB.");
+        const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+        const ext=mime==="image/png"?"png":mime==="image/webp"?"webp":"jpg";
+        photoPath=created.user.id+"/profile."+ext;
+        const {error:uploadError}=await db.storage.from("officer-avatars").upload(photoPath,bytes,{contentType:mime,upsert:true});
+        if(uploadError)throw new Error("Profile photo could not be saved. Please try again.");
+      }
+      const permissions=Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt"].map(k=>[k,(ROLE_PERMISSIONS[invite.role]||[]).includes(k)]));
+      const {error:profileError}=await db.from("cbt_admin_profiles").insert({
+        user_id:created.user.id,role:invite.role,status:"pending",display_name:displayName,
+        assigned_department:invite.assigned_department||"",assigned_course_id:invite.assigned_course_id,
+        assigned_levels:invite.assigned_levels||["100L","200L","300L"],permissions,
+        staff_id:staffId||null,phone:phone.slice(0,40),photo_path:photoPath
+      });
+      if(profileError)throw new Error(profileError.code==="23505"?"This staff ID or email is already registered.":"Staff registration could not be saved.");
+      const {data:claimedInvite,error:usedError}=await db.from("cbt_staff_invites").update({used_at:new Date().toISOString()}).eq("id",invite.id).is("used_at",null).select("id").maybeSingle();
+      if(usedError||!claimedInvite)throw new Error("This registration link has already been used. Contact the Super Admin for a new link.");
+      await db.from("cbt_audit_logs").insert({actor_id:created.user.id,action:"staff_self_registration_submitted",entity_type:"staff_profile",metadata:{role:invite.role,staffId:staffId||null}});
+      return out({ok:true,status:"pending",message:"Your staff registration has been submitted. You can log in after the Super Admin approves your account."},201);
+    }catch(error){
+      await db.auth.admin.deleteUser(created.user.id);
+      return out({error:error instanceof Error?error.message:"Staff registration failed."},400);
+    }
+  }
   if (req.method === "GET" && route === "public/courses") {
     const {data,error}=await db.from("cbt_courses").select("id,code,name,levels").order("name");
     if(error)return out({error:"Could not load available courses."},500);
@@ -206,7 +252,7 @@ Deno.serve(async (req: Request) => {
     }
     if(!targetUserId)return out({matched:false});
     const {data:profile}=await db.from("cbt_admin_profiles").select("user_id,role,display_name,staff_id,photo_path,status").eq("user_id",targetUserId).maybeSingle();
-    if(!profile)return out({matched:false});
+    if(!profile||profile.role!=="exam_officer"||profile.status!=="active")return out({matched:false});
     const {data:signed}=profile.photo_path?await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path,300):{data:null};
     return out({matched:true,fullName:profile.display_name,staffId:profile.staff_id,photoUrl:signed?.signedUrl||null,status:profile.status,role:profile.role});
   }
@@ -423,7 +469,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if(req.method==="GET"&&route==="admin/academic/subjects"){
-    if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
+    if(forbidden(user,"courses")&&forbidden(user,"assessments"))return out({error:"You do not have permission to view subjects."},403);
     const {data,error}=await db.from("cbt_subjects").select("*,cbt_courses(name,code)").order("academic_session",{ascending:false}).order("subject_code");
     if(error)return out({error:"Could not load subject catalogue."},500);
     return out({subjects:data||[]});
@@ -479,6 +525,20 @@ Deno.serve(async (req: Request) => {
     return out({registration:data});
   }
 
+  if (req.method === "POST" && route === "admin/academic/staff-invites") {
+    const actor=await admin(req);
+    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can generate staff registration links."},403);
+    const b=await body(req),role=String(b.role||"");
+    const roles=["cbt_coordinator","admissions_officer","lecturer","department_admin","provost"];
+    if(!roles.includes(role))return out({error:"Choose a valid staff role."},400);
+    const token=newAccessToken(),days=Math.min(30,Math.max(1,Number(b.validDays)||7));
+    const levels=Array.isArray(b.assignedLevels)?[...new Set(b.assignedLevels.filter((x:string)=>["100L","200L","300L"].includes(x)))]:["100L","200L","300L"];
+    const permissions=Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt"].map(k=>[k,(ROLE_PERMISSIONS[role]||[]).includes(k)]));
+    const {data,error}=await db.from("cbt_staff_invites").insert({token_hash:await hashAccessToken(token),role,assigned_department:String(b.assignedDepartment||"").slice(0,160),assigned_course_id:uuid(b.assignedCourseId)?b.assignedCourseId:null,assigned_levels:levels,permissions,created_by:actor.id,expires_at:new Date(Date.now()+days*86400000).toISOString()}).select("id,role,expires_at").single();
+    if(error)return out({error:"Could not create the staff registration link."},500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"staff_invite_created",entity_type:"staff_invite",entity_id:data.id,metadata:{role,expiresAt:data.expires_at}});
+    return out({invite:{...data,token}},201);
+  }
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
     const profile = user.cbtProfile;
     const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, letterRes, settingsRes, packageRes] = await Promise.all([
@@ -930,7 +990,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "POST" && route === "admin/academic/admins") {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can create administrator accounts." }, 403);
     const b = await body(req), email = String(b.email || "").trim().toLowerCase(), password = String(b.password || "");
-    const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"];
+    const roles = ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin","provost"];
     if (!email.includes("@") || password.length < 12 || !roles.includes(b.role)) return out({ error: "Enter a valid email, a password of at least 12 characters and an allowed administrator role." }, 400);
     const officerLevels = Array.isArray(b.assignedLevels) ? [...new Set(b.assignedLevels.filter((v:string)=>["100L","200L","300L"].includes(v)))] : [];
     const assignedPairs = Array.isArray(b.assignments) ? b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)&&officerLevels.includes(x.level)) : [];
@@ -960,8 +1020,8 @@ Deno.serve(async (req: Request) => {
     const b = await body(req), targetId = adminRoute[1];
     if (targetId === user.id && b.status === "suspended") return out({ error: "You cannot suspend your own active Super Admin account." }, 400);
     const patch: any = {};
-    if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin"].includes(b.role)) patch.role = b.role;
-    if (b.status !== undefined && ["active","pending","suspended"].includes(b.status)) patch.status = b.status;
+    if (b.role !== undefined && ["admin","exam_officer","cbt_coordinator","admissions_officer","lecturer","department_admin","provost"].includes(b.role)) patch.role = b.role;
+    if (b.status !== undefined && ["active","pending","suspended","rejected"].includes(b.status)) patch.status = b.status;
     if (b.displayName !== undefined) patch.display_name = String(b.displayName).slice(0,160);
     if (b.assignedDepartment !== undefined) patch.assigned_department = String(b.assignedDepartment).slice(0,160);
     if (b.assignedCourseId !== undefined) patch.assigned_course_id = uuid(b.assignedCourseId) ? b.assignedCourseId : null;
