@@ -948,7 +948,7 @@ table tr:hover td{background:#f8fbf8}
 /* Responsive shell hardening: page overflow is clipped; intentional table/tab scrolling stays local. */
 html,body,#root{width:100%;min-height:100%;margin:0;max-width:100%;overflow-x:clip}
 *,*::before,*::after{box-sizing:border-box}
-.app-shell{width:100%;min-width:0;max-width:100%;min-height:100dvh;overflow-x:clip;align-items:stretch}
+.app-shell{display:flex;flex-wrap:wrap;width:100%;min-width:0;max-width:100%;min-height:100dvh;overflow-x:clip;align-items:stretch}
 .app-shell>.school-banner-dashboard{flex:0 0 100%;width:100%;max-width:100%;overflow:hidden}
 .app-shell>.sidebar{flex:0 0 224px;width:224px;min-width:224px;min-height:100dvh;position:sticky;top:0;align-self:stretch;z-index:40}
 .app-shell>.sidebar nav{display:grid!important;gap:6px;margin-top:10px}
