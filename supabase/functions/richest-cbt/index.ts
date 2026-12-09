@@ -970,10 +970,10 @@ Deno.serve(async (req: Request) => {
   if (req.method === "GET" && officerAuditRoute && uuid(officerAuditRoute[1])) {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can view officer audit logs." }, 403);
     const targetId=officerAuditRoute[1];
-    const { data: target }=await db.from("cbt_admin_profiles").select("role").eq("user_id",targetId).maybeSingle();
-    if(!target || target.role!=="exam_officer")return out({error:"Exam Officer account was not found."},404);
+    const { data: target }=await db.from("cbt_admin_profiles").select("role,display_name").eq("user_id",targetId).maybeSingle();
+    if(!target || target.role==="super_admin")return out({error:"Staff account was not found."},404);
     const {data,error}=await db.from("cbt_audit_logs").select("id,action,entity_type,entity_id,metadata,created_at").eq("actor_id",targetId).order("created_at",{ascending:false}).limit(100);
-    if(error)return out({error:"Could not load Exam Officer audit logs."},500);
+    if(error)return out({error:"Could not load staff activity audit."},500);
     return out({logs:data||[]});
   }
   if (req.method === "GET" && route === "admin/academic/admins") {
