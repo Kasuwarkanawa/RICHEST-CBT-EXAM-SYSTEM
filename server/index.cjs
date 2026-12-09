@@ -61,6 +61,7 @@ function readDb() {
   return parsed;
 }
 let db = readDb();
+db.school = SCHOOL;
 if (!Array.isArray(db.attempts)) db.attempts = [];
 if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
 if (!Array.isArray(db.alerts)) db.alerts = [];
