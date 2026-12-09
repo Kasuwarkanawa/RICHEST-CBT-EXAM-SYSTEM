@@ -28,7 +28,7 @@ AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.cbt_admin_profiles p
-    LEFT JOIN public.cbt_courses c ON c.id = requested_course_id
+    LEFT JOIN public.cbt_courses c ON ((requested_course_id IS NOT NULL AND c.id = requested_course_id) OR (requested_course_id IS NULL AND (c.name = requested_course_name OR c.code = requested_course_name)))
     WHERE p.user_id = (SELECT auth.uid())
       AND p.status = 'active'
       AND (
@@ -40,12 +40,12 @@ AS $$
             OR (requested_course_id IS NULL AND EXISTS (
               SELECT 1 FROM public.cbt_courses assigned_course
               WHERE assigned_course.id = p.assigned_course_id
-                AND assigned_course.name = requested_course_name
+                AND (assigned_course.name = requested_course_name OR assigned_course.code = requested_course_name)
             ))
           )
           AND (
             COALESCE(p.assigned_department, '') = ''
-            OR p.assigned_department = COALESCE(requested_department, c.department)
+            OR p.assigned_department = COALESCE(c.department, requested_department)
           )
           AND (COALESCE(cardinality(p.assigned_levels), 0) = 0 OR requested_level = ANY(p.assigned_levels))
           AND (
