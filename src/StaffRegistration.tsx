@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import type {FormEvent} from 'react';
 import {ArrowLeft,Camera,ShieldCheck} from 'lucide-react';
 import {getStaffInvite,staffRequest} from './cloud';
 import './academic.css';
@@ -10,7 +11,7 @@ export default function StaffRegistration({token,onBack}:{token:string;onBack:()
  const [photo,setPhoto]=useState<File|null>(null),[preview,setPreview]=useState('');
  useEffect(()=>{let live=true;void getStaffInvite(token).then(v=>{if(live)setInvite(v)}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Registration link unavailable.')}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[token]);
  const choosePhoto=(file?:File)=>{if(!file){setPhoto(null);setPreview('');return}if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>4*1024*1024){setError('Choose a JPG, PNG or WebP image up to 4 MB.');return}setPhoto(file);setPreview(URL.createObjectURL(file));setError('')};
- const submit=async(e:React.FormEvent<HTMLFormElement>)=>{e.preventDefault();const f=new FormData(e.currentTarget);setBusy(true);setError('');try{
+ const submit=async(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();if(!photo){setError('Please choose your profile photo from Gallery.');return}const f=new FormData(e.currentTarget);setBusy(true);setError('');try{
   let photoBase64='';if(photo)photoBase64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'');reader.onerror=()=>reject(new Error('Could not read the selected photo.'));reader.readAsDataURL(photo)});
   const result=await staffRequest('/public/staff-register',{token,displayName:String(f.get('fullName')||'').trim(),email:String(f.get('email')||'').trim(),password:String(f.get('password')||''),phone:String(f.get('phone')||''),staffId:String(f.get('staffId')||''),photoMime:photo?.type||'',photoBase64});
   setMessage(result.message||'Registration submitted. Await Super Admin approval.');
@@ -29,7 +30,7 @@ export default function StaffRegistration({token,onBack}:{token:string;onBack:()
    <label>Phone number<input name="phone" required type="tel" autoComplete="tel" placeholder="+234…"/></label>
    <label>Staff ID (if issued)<input name="staffId" placeholder="Enter your staff ID"/></label>
    <label>Create password<input name="password" required type="password" minLength={12} autoComplete="new-password" placeholder="At least 12 characters"/></label>
-   <div className="officer-photo-field"><span>Profile photo from Gallery</span><label className="officer-photo-picker"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>choosePhoto(e.target.files?.[0])}/>{preview?<img src={preview} alt="Profile preview"/>:<span className="officer-photo-placeholder"><Camera size={25}/>Choose photo</span>}</label><small>JPG, PNG or WebP · Maximum 4 MB</small></div>
+   <div className="officer-photo-field"><span>Profile photo from Gallery</span><label className="officer-photo-picker"><input type="file" accept="image/jpeg,image/png,image/webp" required={!photo} onChange={e=>choosePhoto(e.target.files?.[0])}/>{preview?<img src={preview} alt="Profile preview"/>:<span className="officer-photo-placeholder"><Camera size={25}/>Choose photo</span>}</label><small>JPG, PNG or WebP · Maximum 4 MB</small></div>
    <button className="academic-primary" disabled={busy}>{busy?'Submitting…':'Submit Registration for Approval'}</button>
   </form>}
  </section></main>
