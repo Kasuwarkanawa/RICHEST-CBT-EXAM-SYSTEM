@@ -125,3 +125,26 @@ REVOKE ALL ON TABLE public.cbt_curriculum_semester_totals FROM anon, authenticat
 DROP POLICY IF EXISTS cbt_student_photos_anon_upload ON storage.objects;
 DROP POLICY IF EXISTS cbt_student_photos_public_read ON storage.objects;
 UPDATE storage.buckets SET public = false WHERE id = 'cbt-student-photos';
+
+-- Index foreign-key columns used by CBT joins and deletes.
+CREATE INDEX IF NOT EXISTS cbt_academic_results_course_id_idx ON public.cbt_academic_results(course_id);
+CREATE INDEX IF NOT EXISTS cbt_academic_results_updated_by_idx ON public.cbt_academic_results(updated_by);
+CREATE INDEX IF NOT EXISTS cbt_admin_profiles_assigned_course_id_idx ON public.cbt_admin_profiles(assigned_course_id);
+CREATE INDEX IF NOT EXISTS cbt_admission_letters_course_id_idx ON public.cbt_admission_letters(course_id);
+CREATE INDEX IF NOT EXISTS cbt_admission_letters_created_by_idx ON public.cbt_admission_letters(created_by);
+CREATE INDEX IF NOT EXISTS cbt_assessment_scores_entered_by_idx ON public.cbt_assessment_scores(entered_by);
+CREATE INDEX IF NOT EXISTS cbt_assessments_cbt_approved_by_idx ON public.cbt_assessments(cbt_approved_by);
+CREATE INDEX IF NOT EXISTS cbt_assessments_created_by_idx ON public.cbt_assessments(created_by);
+CREATE INDEX IF NOT EXISTS cbt_audit_logs_actor_id_idx ON public.cbt_audit_logs(actor_id);
+CREATE INDEX IF NOT EXISTS cbt_candidate_subjects_subject_id_idx ON public.cbt_candidate_subjects(subject_id);
+CREATE INDEX IF NOT EXISTS cbt_exams_created_by_idx ON public.cbt_exams(created_by);
+CREATE INDEX IF NOT EXISTS cbt_packages_approved_by_idx ON public.cbt_packages(approved_by);
+CREATE INDEX IF NOT EXISTS cbt_packages_created_by_idx ON public.cbt_packages(created_by);
+CREATE INDEX IF NOT EXISTS cbt_results_candidate_id_idx ON public.cbt_results(candidate_id);
+CREATE INDEX IF NOT EXISTS cbt_results_exam_id_idx ON public.cbt_results(exam_id);
+CREATE INDEX IF NOT EXISTS cbt_settings_updated_by_idx ON public.cbt_settings(updated_by);
+CREATE INDEX IF NOT EXISTS cbt_staff_invites_assigned_course_id_idx ON public.cbt_staff_invites(assigned_course_id);
+CREATE INDEX IF NOT EXISTS cbt_staff_invites_created_by_idx ON public.cbt_staff_invites(created_by);
+CREATE INDEX IF NOT EXISTS cbt_student_registrations_course_id_idx ON public.cbt_student_registrations(course_id);
+CREATE INDEX IF NOT EXISTS cbt_student_registrations_reviewed_by_idx ON public.cbt_student_registrations(reviewed_by);
+CREATE INDEX IF NOT EXISTS cbt_subject_results_subject_id_idx ON public.cbt_subject_results(subject_id);
