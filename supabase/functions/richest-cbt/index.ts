@@ -538,6 +538,7 @@ Deno.serve(async (req: Request) => {
     const b=await body(req),id=draftRosterRoute[1];
     const {data:current,error:readError}=await db.from("cbt_student_roster_drafts").select("*").eq("id",id).maybeSingle();
     if(readError||!current)return out({error:"Draft student record was not found."},404);
+    if(!await inCourseLevelScope(user,current.course_id,current.level))return out({error:"This draft record is outside your assigned course or level scope."},403);
     const fullName=String(b.fullName??current.full_name).trim().slice(0,200);
     const regNo=cleanReg(b.regNo??current.reg_no);
     const address=String(b.address??current.address).trim().slice(0,240);
