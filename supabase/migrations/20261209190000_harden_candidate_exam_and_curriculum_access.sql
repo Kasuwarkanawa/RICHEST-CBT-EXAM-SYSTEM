@@ -4,6 +4,8 @@
 -- Candidate records remain readable to authorized authenticated staff, but
 -- password hashes and salts are never selectable through the public Data API.
 REVOKE SELECT ON TABLE public.cbt_candidates FROM anon, authenticated;
+REVOKE SELECT (password_hash, password_salt)
+  ON TABLE public.cbt_candidates FROM anon, authenticated;
 GRANT SELECT (
   id, reg_no, full_name, department, course_of_study, level, session,
   academic_year, photo_url, is_active, created_at, updated_at,
