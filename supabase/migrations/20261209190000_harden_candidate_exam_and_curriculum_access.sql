@@ -37,7 +37,7 @@ USING (
         OR (
           COALESCE(
             p.permissions -> 'students' = 'true'::jsonb,
-            p.role = ANY (ARRAY['admin','exam_officer','cbt_coordinator','admissions_officer','lecturer','department_admin'])
+            p.role = ANY (ARRAY['admin','exam_officer','cbt_coordinator','admissions_officer','lecturer','department_admin','provost'])
           )
           AND (p.assigned_course_id IS NULL OR p.assigned_course_id = c.id)
           AND (COALESCE(p.assigned_department, '') = '' OR p.assigned_department = cbt_candidates.department OR p.assigned_department = c.department)
@@ -69,7 +69,7 @@ USING (
         OR (
           COALESCE(
             p.permissions -> 'assessments' = 'true'::jsonb,
-            p.role = ANY (ARRAY['admin','exam_officer','cbt_coordinator','lecturer','department_admin'])
+            p.role = ANY (ARRAY['admin','exam_officer','cbt_coordinator','lecturer','department_admin','provost'])
           )
           AND (p.assigned_course_id IS NULL OR p.assigned_course_id = cbt_assessments.course_id)
           AND (COALESCE(p.assigned_department, '') = '' OR p.assigned_department = c.department)
