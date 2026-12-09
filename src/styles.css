@@ -575,3 +575,39 @@ table{max-width:100%}
  .top-actions .status{white-space:normal}
  .student-register-header>div b{font-size:12px}
 }
+
+
+/* 2026-12-09: simplify the public landing page and remove duplicated navigation. */
+.public-school-title{display:none!important}
+.public-home{overflow-x:hidden}
+.public-top{min-height:76px;height:auto;gap:12px;padding:10px clamp(14px,4vw,54px)}
+.public-top-actions{margin-left:auto;flex-wrap:nowrap;gap:8px}
+.public-register-link,.public-admin-link{white-space:nowrap;min-height:40px;padding:10px 14px;font-size:11px}
+.public-admin-link{margin-left:0}
+.public-banner{padding:6px clamp(8px,2vw,24px)}
+.public-banner img{height:clamp(100px,14vw,170px)}
+.public-hero{min-height:0;max-width:1180px;margin:22px auto 24px;padding:clamp(24px,4vw,48px);gap:20px}
+.public-hero h1{font-size:clamp(29px,4vw,46px);line-height:1.12;margin:10px 0 12px}
+.public-hero-copy>p:not(.eyebrow){font-size:13px;line-height:1.65;margin:0;max-width:560px}
+.public-hero-mark{width:clamp(112px,14vw,170px);height:clamp(112px,14vw,170px);padding:10px;border-width:3px}
+.public-actions,.public-login-tabs,.public-student-note,.public-info,.public-security{display:none!important}
+.public-footer{padding:18px 14px;font-size:10px}
+.login-role-picker{display:grid;gap:7px;margin:18px 0 8px;text-align:left}
+.login-role-picker label{font-size:11px;font-weight:800;color:#405d4a}
+.login-role-picker select{width:100%;min-height:44px;padding:10px 12px;border:1px solid #cbd9ce;border-radius:8px;background:#fff;color:#193c2b;font:inherit}
+@media(max-width:760px){
+ .public-top{min-height:64px;padding:8px 10px;gap:8px}
+ .public-top>img{width:40px;height:40px}
+ .public-top>div b{font-size:16px;letter-spacing:1px}
+ .public-top>div small{font-size:6px;letter-spacing:.35px}
+ .public-top-actions{gap:6px}
+ .public-register-link,.public-admin-link{padding:8px 9px;min-height:36px;font-size:10px;border-radius:7px}
+ .public-banner{padding:5px}
+ .public-banner img{height:auto;max-height:120px;object-fit:contain}
+ .public-hero{margin:12px 10px 16px;padding:22px 17px;border-radius:12px}
+ .public-hero h1{font-size:clamp(25px,7vw,34px);letter-spacing:-.7px}
+ .public-hero-copy>p:not(.eyebrow){font-size:12px;line-height:1.55}
+ .public-hero-mark{width:76px;height:76px;padding:5px;margin:0}
+ .public-footer{padding:15px 12px}
+}
+@media(max-width:360px){.public-top>div small{display:none}.public-top-actions{gap:4px}.public-register-link,.public-admin-link{font-size:9px;padding:7px 7px}.public-hero-mark{display:none}}
