@@ -209,8 +209,8 @@ Deno.serve(async (req: Request) => {
         staff_id:staffId||null,phone:phone.slice(0,40),photo_path:photoPath
       });
       if(profileError)throw new Error(profileError.code==="23505"?"This staff ID or email is already registered.":"Staff registration could not be saved.");
-      const {error:usedError}=await db.from("cbt_staff_invites").update({used_at:new Date().toISOString()}).eq("id",invite.id).is("used_at",null);
-      if(usedError)throw new Error("Registration could not be finalised. Contact the administrator.");
+      const {data:claimedInvite,error:usedError}=await db.from("cbt_staff_invites").update({used_at:new Date().toISOString()}).eq("id",invite.id).is("used_at",null).select("id").maybeSingle();
+      if(usedError||!claimedInvite)throw new Error("This registration link has already been used. Contact the Super Admin for a new link.");
       await db.from("cbt_audit_logs").insert({actor_id:created.user.id,action:"staff_self_registration_submitted",entity_type:"staff_profile",metadata:{role:invite.role,staffId:staffId||null}});
       return out({ok:true,status:"pending",message:"Your staff registration has been submitted. You can log in after the Super Admin approves your account."},201);
     }catch(error){
