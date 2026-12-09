@@ -31,12 +31,13 @@ export default function StudentRegistration({onBack}:Props){
  useEffect(()=>{if(!photo){setPhotoPreview('');return}const u=URL.createObjectURL(photo);setPhotoPreview(u);return()=>URL.revokeObjectURL(u)},[photo]);
  const toggle=(id:string)=>setSelected(p=>p.includes(id)?p.filter(x=>x!==id):[...p,id]);
  const submit=async(e:React.FormEvent)=>{e.preventDefault();setMessage('');if(!photo){setMessage('Select your passport photograph from Gallery.');return}if(!selected.length){setMessage('Select at least one registered subject.');return}setBusy(true);try{
-  const ext=(photo.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+  const mime=photo.type||'image/jpeg';
+  if(!['image/jpeg','image/png','image/webp'].includes(mime))throw new Error('Use a JPG, PNG or WEBP passport photograph.');
+  const ext=mime==='image/png'?'png':mime==='image/webp'?'webp':'jpg';
   const objectPath=registrationNumber.trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'_')+'/'+crypto.randomUUID()+'.'+ext;
-  const uploaded=await supabase.storage.from('cbt-student-photos').upload(objectPath,photo,{contentType:photo.type||'image/jpeg',upsert:false});
+  const uploaded=await supabase.storage.from('cbt-student-photos').upload(objectPath,photo,{contentType:mime,upsert:false});
   if(uploaded.error)throw uploaded.error;
-  const {data}=supabase.storage.from('cbt-student-photos').getPublicUrl(objectPath);
-  const result=await studentRequest('/public/student-registration',{registrationNumber,firstName:firstName.trim(),lastName:lastName.trim(),session,academicYear,level,courseId,semester,phoneNumber,email,photoUrl:data.publicUrl,subjectIds:selected});
+  const result=await studentRequest('/public/student-registration',{registrationNumber,firstName:firstName.trim(),lastName:lastName.trim(),session,academicYear,level,courseId,semester,phoneNumber,email,photoUrl:objectPath,subjectIds:selected});
   setMessage(result.message||'Registration submitted. Await admin approval.');
  }catch(err){setMessage(err instanceof Error?err.message:'Registration failed. Check your details and try again.')}finally{setBusy(false)}};
  return <main className="student-register-page"><header className="student-register-header"><button type="button" className="back-home" onClick={onBack}>← Back to Homepage</button><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><h2 className="registration-school-title">{SCHOOL}</h2><b>RICHEST STUDENT REGISTRATION</b><small>Official student subject enrolment</small></div></header><section className="student-register-card"><p className="eyebrow">SELF-SERVICE REGISTRATION</p><h1>Student Registration</h1><p className="muted">Use the registration number already issued by the College. Your information will be checked against the official student register.</p><form onSubmit={submit}>
