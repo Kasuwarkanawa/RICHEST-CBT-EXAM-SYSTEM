@@ -881,8 +881,8 @@ Deno.serve(async (req: Request) => {
       if (cloudExamError) return out({ error: "Could not publish this approved assessment to the secure online CBT service." }, 400);
     }
     const payload = b.mode === "online"
-      ? { format: "RICHEST_CBT_ONLINE_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, examId: exam.id, assignedStudentCount: candidates.length, delivery: "secure-cloud" }
-      : { format: "RICHEST_CBT_EXAM_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY KANO (RICHEST)", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, exam, candidates };
+      ? { format: "RICHEST_CBT_ONLINE_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, examId: exam.id, assignedStudentCount: candidates.length, delivery: "secure-cloud" }
+      : { format: "RICHEST_CBT_EXAM_PACKAGE", version: 1, school: "HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO", exportedAt: new Date().toISOString(), windowsVersions: versions, mode: b.mode, compatibility, runtimeTargets, exam, candidates };
     const { data: saved, error: saveError } = await db.from("cbt_packages").insert({ assessment_id: assessment.id, windows_versions: versions, mode: b.mode, package_payload: payload, created_by: user.id, approved_by: assessment.cbt_approved_by }).select("id,assessment_id,windows_versions,mode,status,created_at").single();
     if (saveError) return out({ error: "Could not save the generated CBT package." }, 400);
     await db.from("cbt_assessments").update({ cbt_package_status: "generated", updated_at: new Date().toISOString() }).eq("id",assessment.id);
