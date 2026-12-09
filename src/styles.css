@@ -944,3 +944,155 @@ table tr:hover td{background:#f8fbf8}
 @media(max-width:900px){.dashboard-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.app-shell>.sidebar{width:190px;min-width:190px}}
 @media(max-width:700px){.dashboard-menu-tabs{gap:6px;padding-bottom:11px}.dashboard-menu-tab{min-height:38px;padding:8px 12px;font-size:11px}.app-shell>.sidebar{display:flex;flex-direction:row;align-items:center;justify-content:space-between;width:auto;min-width:0;padding:8px 12px}.app-shell>.sidebar .brand{gap:8px}.app-shell>.sidebar .brand-logo{width:34px;height:34px}.app-shell>.sidebar .brand small{display:none}.app-shell>.sidebar .side-bottom{margin-left:auto}.app-shell>.sidebar .admin-chip{display:none}.app-shell>.sidebar .logout{padding:8px 10px;min-height:36px}.dashboard-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dashboard-menu-card{min-height:166px;padding:15px;border-radius:14px}.dashboard-menu-card b{font-size:14px}.dashboard-menu-card small{font-size:12px}.dashboard-menu-icon{width:40px;height:40px}.dashboard-all-menus{min-height:36px;padding:7px 9px;font-size:12px}.dashboard-menu-intro{margin:0 0 18px}}
 @media(max-width:380px){.dashboard-menu-grid{grid-template-columns:1fr}.dashboard-menu-card{min-height:132px}}
+
+/* Responsive shell hardening: page overflow is clipped; intentional table/tab scrolling stays local. */
+html,body,#root{width:100%;min-height:100%;margin:0;max-width:100%;overflow-x:clip}
+*,*::before,*::after{box-sizing:border-box}
+.app-shell{display:flex;flex-wrap:wrap;width:100%;min-width:0;max-width:100%;min-height:100dvh;overflow-x:clip;align-items:stretch}
+.app-shell>.school-banner-dashboard{flex:0 0 100%;width:100%;max-width:100%;overflow:hidden}
+.app-shell>.sidebar{flex:0 0 224px;width:224px;min-width:224px;min-height:100dvh;position:sticky;top:0;align-self:stretch;z-index:40}
+.app-shell>.sidebar nav{display:grid!important;gap:6px;margin-top:10px}
+.app-shell>.sidebar .side-label{display:block!important}
+.app-shell>.sidebar .brand{min-width:0;gap:12px;align-items:center}
+.app-shell>.sidebar .brand-logo{width:44px;height:44px;flex:0 0 44px;object-fit:contain}
+.app-shell>.sidebar .brand>div{min-width:0}
+.app-shell>.sidebar .brand b{line-height:1.2;white-space:nowrap}
+.app-shell>.sidebar .brand small{display:block;line-height:1.4;white-space:normal}
+.main{width:calc(100% - 224px);min-width:0;max-width:none;margin:0;padding:clamp(20px,2.5vw,38px);overflow-x:clip}
+.topbar{min-width:0;gap:18px;align-items:flex-start}
+.topbar-heading{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.topbar-heading>div{min-width:0}
+.topbar .dashboard-school-title{max-width:760px;font-size:clamp(14px,1.35vw,18px);line-height:1.4;overflow-wrap:anywhere}
+.topbar .eyebrow{color:#526b5c;font-weight:800;letter-spacing:.08em}
+.topbar h2:last-child{font-size:clamp(20px,2vw,25px);line-height:1.25}
+.top-actions{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.status{color:#174b36;font-weight:700;white-space:normal}
+.dashboard-menu-intro p{color:#4e6557}
+.dashboard-menu-card small{color:#4c6254}
+.dashboard-menu-card em{color:#17663f}
+footer{color:#52685a;font-size:12px;line-height:1.6}
+.mobile-menu-toggle,.sidebar-backdrop{display:none}
+.school-banner-dashboard{width:100%;max-width:100%;overflow:hidden}
+.school-banner-dashboard img{display:block;width:100%;height:auto;max-height:190px;object-fit:cover;object-position:center}
+.dashboard-menu-tabs{overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#8cae98 #edf4ee}
+.dashboard-menu-tabs::after{content:"";flex:0 0 2px}
+.table-scroll,.table-panel .table-scroll,.academic-table-wrap{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.status i{flex:0 0 8px}
+@media(max-width:900px){
+ .app-shell>.sidebar{flex-basis:205px;width:205px;min-width:205px}
+ .main{width:calc(100% - 205px);padding:22px}
+ .topbar{flex-direction:column;align-items:stretch}
+ .top-actions{justify-content:flex-start}
+}
+@media(max-width:700px){
+ html,body,#root{overflow-x:hidden}
+ .app-shell{display:flex;flex-direction:column;min-height:100dvh;width:100%;overflow-x:hidden}
+ .app-shell>.school-banner-dashboard{order:0}
+ .school-banner-dashboard img{max-height:112px;object-fit:cover}
+ .app-shell>.sidebar{position:fixed;inset:0 auto 0 0;z-index:100;width:min(84vw,310px);min-width:0;max-width:310px;min-height:100dvh;height:100dvh;padding:20px 16px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;overflow-y:auto;overflow-x:hidden;transform:translateX(-105%);visibility:hidden;transition:transform .24s ease,visibility .24s ease;box-shadow:12px 0 36px #061b1080}
+ .app-shell>.sidebar.is-open{transform:translateX(0);visibility:visible}
+ .app-shell>.sidebar .brand{padding:0 4px 24px;gap:12px}
+ .app-shell>.sidebar .brand-logo{width:48px;height:48px;flex-basis:48px}
+ .app-shell>.sidebar .brand b{font-size:18px}
+ .app-shell>.sidebar .brand small{display:block;font-size:10px}
+ .app-shell>.sidebar .side-label{display:block!important;padding:0 10px 12px}
+ .app-shell>.sidebar nav{display:grid!important;overflow:visible;gap:5px}
+ .app-shell>.sidebar .nav-item{width:100%;min-height:44px;white-space:normal;padding:11px 12px;font-size:13px}
+ .app-shell>.sidebar .side-bottom{display:block;margin:auto 0 0}
+ .app-shell>.sidebar .admin-chip{display:flex;min-width:0}
+ .app-shell>.sidebar .admin-chip>div:last-child{min-width:0;overflow-wrap:anywhere}
+ .app-shell>.sidebar .logout{display:flex;width:100%;padding:11px 12px}
+ .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:90;border:0;background:#061b1070;backdrop-filter:blur(2px)}
+ .main{order:1;width:100%;max-width:100%;min-width:0;margin:0;padding:14px 14px 22px;overflow-x:hidden}
+ .topbar{flex-direction:row;align-items:flex-start;gap:10px;margin-bottom:18px}
+ .topbar-heading{gap:9px;flex:1}
+ .mobile-menu-toggle{display:inline-flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:42px;margin-top:2px;border:1px solid #cbded0;border-radius:11px;background:#fff;color:#174b36;box-shadow:0 3px 10px #123d2c10}
+ .topbar .dashboard-school-title{font-size:12px;line-height:1.4;letter-spacing:0;overflow-wrap:anywhere}
+ .topbar .eyebrow{font-size:10px;margin:5px 0}
+ .topbar h2:last-child{font-size:20px}
+ .top-actions{width:100%;justify-content:flex-start;gap:8px}
+ .admin-profile-bar{min-width:0;max-width:100%}
+ .admin-profile-copy b{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .status{font-size:10px;padding:7px 9px}
+ .dashboard-all-menus{font-size:11px}
+ .dashboard-menu-home{min-width:0;width:100%}
+ .dashboard-menu-intro{margin:0 0 14px}
+ .dashboard-menu-intro p{font-size:13px}
+ .dashboard-menu-tabs{width:100%;max-width:100%;overflow-x:auto;flex-wrap:nowrap;gap:7px;padding:5px 2px 13px;scroll-snap-type:x proximity}
+ .dashboard-menu-tab{flex:0 0 auto;scroll-snap-align:start}
+ .dashboard-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:10px}
+ .dashboard-menu-card{min-width:0;min-height:158px;padding:13px;overflow-wrap:anywhere}
+ .dashboard-menu-card small{font-size:12px}
+ .dashboard-menu-card em{font-size:11px}
+ .stats,.lower-grid,.data-form{min-width:0}
+ .data-form{grid-template-columns:minmax(0,1fr)}
+ .table-scroll{width:100%;overflow-x:auto}
+ .panel,.stat,.welcome,.dashboard-menu-card{max-width:100%}
+ footer{margin-top:22px;padding:0 8px;text-align:center}
+}
+@media(max-width:420px){
+ .main{padding-inline:11px}
+ .school-banner-dashboard img{max-height:88px}
+ .topbar{flex-wrap:wrap}
+ .topbar-heading{width:100%}
+ .top-actions{flex-wrap:wrap}
+ .admin-profile-bar{flex:1 1 150px}
+ .dashboard-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .dashboard-menu-card{min-height:150px;padding:11px}
+ .dashboard-menu-card b{font-size:13px}
+ .dashboard-menu-icon{width:36px;height:36px}
+ .dashboard-menu-icon svg{width:20px;height:20px}
+}
+@media(max-width:340px){
+ .dashboard-menu-grid{grid-template-columns:minmax(0,1fr)}
+ .dashboard-menu-card{min-height:128px}
+ .top-actions>*{max-width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-shell>.sidebar{transition:none}
+ .dashboard-menu-card{transition:none}
+}
+
+/* Public homepage responsive header and hero: keep the crest, title and actions in separate tracks. */
+.public-home{width:100%;max-width:100%;overflow-x:clip}
+.public-top{width:100%;min-width:0;gap:clamp(9px,1.5vw,18px)}
+.public-top>img{flex:0 0 auto}
+.public-top>div{min-width:0;flex:1 1 180px}
+.public-top>div b,.public-top>div small{overflow-wrap:anywhere}
+.public-top-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;max-width:100%;flex-wrap:wrap}
+.public-register-link,.public-admin-link{min-height:42px;display:inline-flex;align-items:center;justify-content:center;white-space:normal;text-align:center;line-height:1.25}
+.public-hero{width:calc(100% - 48px);min-width:0;min-height:0;align-items:center;gap:clamp(18px,4vw,48px)}
+.public-hero-copy{min-width:0;flex:1 1 420px}
+.public-hero-copy h1,.public-hero-copy p{overflow-wrap:anywhere}
+.public-hero-mark{flex:0 0 clamp(100px,15vw,190px);width:clamp(100px,15vw,190px);height:clamp(100px,15vw,190px)}
+.public-values,.public-info,.public-security{min-width:0;max-width:100%}
+@media(max-width:760px){
+ .public-top{height:auto;min-height:0;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:9px 12px}
+ .public-top>img{width:46px;height:46px;flex-basis:46px}
+ .public-top>div{flex:1 1 150px;min-width:0}
+ .public-top>div b{font-size:17px;letter-spacing:1px}
+ .public-top>div small{font-size:8px;letter-spacing:.35px;line-height:1.4}
+ .public-top-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .public-register-link,.public-admin-link{width:100%;min-width:0;min-height:42px;padding:10px 9px;font-size:12px}
+ .public-banner{padding:8px 10px}
+ .public-banner img{width:100%;height:auto;max-height:160px;object-fit:contain}
+ .public-hero{width:calc(100% - 24px);display:flex;flex-direction:row;align-items:center;gap:14px;margin:16px 12px 20px;padding:24px 17px;border-radius:15px}
+ .public-hero-copy{flex:1 1 auto}
+ .public-hero h1{font-size:clamp(24px,6vw,31px);line-height:1.18;letter-spacing:-.5px}
+ .public-hero-copy>p:not(.eyebrow){font-size:13px;line-height:1.65}
+ .public-hero-mark{flex:0 0 84px;width:84px;height:84px;padding:6px}
+ .public-actions{gap:8px}
+ .public-actions>*{flex:1 1 150px;max-width:100%;text-align:center}
+}
+@media(max-width:430px){
+ .public-top>div b{font-size:16px}
+ .public-top>div small{font-size:7px}
+ .public-hero{display:block;padding:22px 17px}
+ .public-hero-mark{display:none}
+ .public-hero h1{font-size:26px}
+ .public-hero-copy>p:not(.eyebrow){font-size:13px}
+ .public-actions{display:grid;grid-template-columns:1fr;gap:9px}
+ .public-actions>*{width:100%;min-height:44px}
+}
+
+@media(max-width:700px){.topbar{flex-wrap:wrap}.topbar-heading{width:100%}.top-actions{width:100%}}
