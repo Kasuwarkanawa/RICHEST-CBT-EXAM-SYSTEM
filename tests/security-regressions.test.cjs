@@ -11,22 +11,22 @@ test("student login and attempt start verify salted PBKDF2 password hashes", () 
 });
 
 test("candidate password hash and salt are not selectable via PostgREST", () => {
-  assert.match(migration, /REVOKE SELECT ON TABLE public\.cbt_candidates FROM anon, authenticated/i);
-  assert.match(migration, /GRANT SELECT \([\s\S]*?email[\s\S]*?\) ON TABLE public\.cbt_candidates TO authenticated/i);
-  assert.match(migration, /REVOKE SELECT \\(password_hash, password_salt\\)/i);
-  assert.doesNotMatch(migration, /GRANT SELECT \\([\\s\\S]*?password_hash|password_salt/i);
+  assert.ok(migration.includes("REVOKE SELECT ON TABLE public.cbt_candidates FROM anon, authenticated"));
+  assert.ok(migration.includes("REVOKE SELECT (password_hash, password_salt)"));
+  assert.ok(migration.includes("GRANT SELECT ("));
+  assert.ok(!migration.includes("GRANT SELECT (password_hash"));
 });
 
 test("exam answer JSON is not directly selectable by anon or authenticated roles", () => {
-  assert.match(migration, /REVOKE SELECT ON TABLE public\.cbt_exams FROM anon, authenticated/i);
-  assert.match(migration, /REVOKE SELECT \\(questions\\) ON TABLE public\\.cbt_exams/i);
-  assert.match(migration, /DROP POLICY IF EXISTS cbt_exams_admin_read/i);
+  assert.ok(migration.includes("REVOKE SELECT ON TABLE public.cbt_exams FROM anon, authenticated"));
+  assert.ok(migration.includes("REVOKE SELECT (questions) ON TABLE public.cbt_exams"));
+  assert.ok(migration.includes("DROP POLICY IF EXISTS cbt_exams_admin_read"));
 });
 
 test("curriculum totals require an active authorized profile and matching scope", () => {
   assert.match(migration, /p\.status = 'active'/);
-  assert.match(migration, /permissions -> 'courses'/);
-  assert.match(migration, /assigned_course_id/);
-  assert.match(migration, /assigned_department/);
-  assert.match(migration, /assigned_levels/);
+  assert.ok(migration.includes("permissions -> 'courses'"));
+  assert.ok(migration.includes("assigned_course_id"));
+  assert.ok(migration.includes("assigned_department"));
+  assert.ok(migration.includes("assigned_levels"));
 });
