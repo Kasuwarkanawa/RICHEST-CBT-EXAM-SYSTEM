@@ -3,6 +3,7 @@ import { studentRequest, supabase } from './cloud';
 
 type Course={id:string;code:string;name:string;levels:string[]};
 type Subject={id:string;subject_code:string;subject_name:string;credit_units:number;semester:string};
+const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO';
 type Props={onBack:()=>void};
 export default function StudentRegistration({onBack}:Props){
  const [courses,setCourses]=useState<Course[]>([]);
@@ -37,7 +38,7 @@ export default function StudentRegistration({onBack}:Props){
   const result=await studentRequest('/public/student-registration',{registrationNumber,firstName:firstName.trim(),lastName:lastName.trim(),session,academicYear,level,courseId,semester,phoneNumber,email,photoUrl:data.publicUrl,subjectIds:selected});
   setMessage(result.message||'Registration submitted. Await admin approval.');
  }catch(err){setMessage(err instanceof Error?err.message:'Registration failed. Check your details and try again.')}finally{setBusy(false)}};
- return <main className="student-register-page"><header className="student-register-header"><button type="button" className="back-home" onClick={onBack}>← Back to Homepage</button><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><b>RICHEST STUDENT REGISTRATION</b><small>Official student subject enrolment</small></div></header><section className="student-register-card"><p className="eyebrow">SELF-SERVICE REGISTRATION</p><h1>Student Registration</h1><p className="muted">Use the registration number already issued by the College. Your information will be checked against the official student register.</p><form onSubmit={submit}>
+ return <main className="student-register-page"><header className="student-register-header"><button type="button" className="back-home" onClick={onBack}>← Back to Homepage</button><img src="./richest-school-logo.png" alt="RICHEST crest"/><div><h2 className="registration-school-title">{SCHOOL}</h2><b>RICHEST STUDENT REGISTRATION</b><small>Official student subject enrolment</small></div></header><section className="student-register-card"><p className="eyebrow">SELF-SERVICE REGISTRATION</p><h1>Student Registration</h1><p className="muted">Use the registration number already issued by the College. Your information will be checked against the official student register.</p><form onSubmit={submit}>
  <div className="student-register-grid">
   <label>First name<input required autoComplete="given-name" value={firstName} onChange={e=>setFirstName(e.target.value)} placeholder="Enter your first name"/></label>
   <label>Last name<input required autoComplete="family-name" value={lastName} onChange={e=>setLastName(e.target.value)} placeholder="Enter your last name"/></label>
