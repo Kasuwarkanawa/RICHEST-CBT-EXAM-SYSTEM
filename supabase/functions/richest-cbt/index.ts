@@ -96,7 +96,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   admissions_officer: ["students", "admissions"],
   lecturer: ["students", "assessments", "results"],
   department_admin: ["students", "courses", "assessments", "results", "admissions"],
-  provost: [],
+  provost: ["students","courses","assessments","results","admissions"],
 };
 const can = (user: any, permission: string) => {
   if (user?.cbtProfile?.role === "super_admin") return true;
@@ -193,6 +193,7 @@ Deno.serve(async (req: Request) => {
     let photoPath:string|null=null;
     try{
       const mime=String(b.photoMime||""),encoded=String(b.photoBase64||"");
+      if(!encoded)throw new Error("A profile photo is required. Choose a photo from your Gallery.");
       if(encoded){
         if(!["image/jpeg","image/png","image/webp"].includes(mime)||encoded.length>5_500_000)throw new Error("Choose a JPG, PNG or WebP photo up to 4 MB.");
         const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
