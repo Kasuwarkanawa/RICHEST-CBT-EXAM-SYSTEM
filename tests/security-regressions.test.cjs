@@ -29,4 +29,8 @@ test("curriculum totals require an active authorized profile and matching scope"
   assert.ok(migration.includes("assigned_course_id"));
   assert.ok(migration.includes("assigned_department"));
   assert.ok(migration.includes("assigned_levels"));
+  assert.ok(migration.includes("CREATE POLICY cbt_candidates_admin_read"));
+  assert.ok(migration.includes("CREATE POLICY cbt_assessments_admin_read"));
+  assert.ok(migration.includes("CREATE POLICY cbt_assessment_scores_admin_read"));
+  assert.ok(migration.includes("CREATE POLICY cbt_academic_results_admin_read"));
 });
