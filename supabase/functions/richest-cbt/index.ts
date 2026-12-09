@@ -262,9 +262,15 @@ Deno.serve(async (req: Request) => {
   if (req.method === "GET" && route === "public/subjects") {
     const p=new URL(req.url).searchParams,courseId=p.get("courseId")||"",level=p.get("level")||"",session=p.get("session")||"",semester=p.get("semester")||"First Semester";
     if(!uuid(courseId)||!["100L","200L","300L"].includes(level)||!session.trim())return out({error:"Choose a valid course, level and academic session."},400);
-    const {data,error}=await db.from("cbt_subjects").select("id,subject_code,subject_name,credit_units,semester").eq("course_id",courseId).eq("level",level).eq("academic_session",session).eq("semester",semester).eq("is_active",true).order("subject_code");
+    const {data,error}=await db.from("cbt_subjects").select("id,subject_code,subject_name,credit_units,semester,academic_session").eq("course_id",courseId).eq("level",level).in("academic_session",[session,"All Sessions"]).eq("semester",semester).eq("is_active",true).order("subject_code");
     if(error)return out({error:"Could not load subjects."},500);
-    return out({subjects:data||[]});
+    // Session-specific curriculum overrides the shared "All Sessions" row when both exist.
+    const preferred=new Map<string,any>();
+    for(const subject of data||[]){
+      const current=preferred.get(subject.subject_code);
+      if(!current||subject.academic_session===session)preferred.set(subject.subject_code,subject);
+    }
+    return out({subjects:[...preferred.values()].map(({academic_session,...subject})=>subject)});
   }
   if (req.method === "POST" && route === "public/student-registration") {
     const b=await body(req),reg=cleanReg(b.registrationNumber),firstName=String(b.firstName||"").trim(),lastName=String(b.lastName||"").trim(),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),level=String(b.level||"").trim(),courseId=String(b.courseId||""),semester=String(b.semester||"First Semester").trim(),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),photo=String(b.photoUrl||"").trim(),ids=Array.isArray(b.subjectIds)?[...new Set(b.subjectIds.filter(uuid))]:[];
@@ -276,8 +282,11 @@ Deno.serve(async (req: Request) => {
     if(firstName.toLocaleLowerCase()!==String(officialNameParts[0]||"").toLocaleLowerCase()||lastName.toLocaleLowerCase()!==String(officialNameParts[officialNameParts.length-1]||"").toLocaleLowerCase())return out({error:"First name or last name does not match the official student register. Check the spelling or contact the registry."},400);
     const {data:course}=await db.from("cbt_courses").select("id,name,levels").eq("id",courseId).maybeSingle();
     if(!course||course.name!==official.course_of_study||(Array.isArray(course.levels)&&course.levels.length&&!course.levels.includes(level)))return out({error:"Selected course does not match your official record."},400);
-    const {data:subjects,error:subjectError}=await db.from("cbt_subjects").select("id").eq("course_id",courseId).eq("level",level).eq("academic_session",session).eq("semester",semester).eq("is_active",true).in("id",ids);
+    const {data:subjects,error:subjectError}=await db.from("cbt_subjects").select("id,academic_session").eq("course_id",courseId).eq("level",level).in("academic_session",[session,"All Sessions"]).eq("semester",semester).eq("is_active",true).in("id",ids);
     if(subjectError||(subjects||[]).length!==ids.length)return out({error:"One or more selected subjects are not available for your course and level."},400);
+    // Reject selecting both a shared and a session-specific copy of the same subject.
+    const selectedCodes=await db.from("cbt_subjects").select("subject_code").in("id",ids);
+    if(selectedCodes.error||new Set((selectedCodes.data||[]).map((x:any)=>x.subject_code)).size!==ids.length)return out({error:"Duplicate curriculum subjects were selected. Refresh the subject list and try again."},400);
     const {data:existing}=await db.from("cbt_student_registrations").select("id,status").eq("reg_no",reg).eq("session",session).eq("academic_year",academicYear).maybeSingle();
     if(existing)return out({error:existing.status==="pending"?"Registration is awaiting approval.":"A registration has already been submitted for this session."},409);
     const {error}=await db.from("cbt_student_registrations").insert({reg_no:reg,full_name:official.full_name,course_id:courseId,level,session,academic_year:academicYear,semester,phone_number:phone,email,photo_url:photo,selected_subject_ids:ids,status:"pending"});
