@@ -47,6 +47,12 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 - From the signed-in local administrator's Results Centre, export completed offline results and import the result-transfer JSON file into the website's Results Centre.
 - Review imported results before treating them as official school records.
 
+## Database migration history
+
+- The connected Supabase project already contains historical migrations that are not all represented by the SQL files in this repository. The current live history contains 25 applied versions, while this checkout contains 14 checked-in migration files before the new hardening migration.
+- Do not run a database reset or assume this repository alone can recreate the current production schema. Reconcile the historical migration baseline with `supabase db pull` and review it before creating a fresh environment.
+- CBT schema changes in this repository are restricted to `cbt_*` tables and the `cbt-student-photos` bucket. Existing Result Portal tables are not changed by the CBT hardening migration.
+
 ## Online administration and security
 
 - The web dashboard supports the Super Admin and approved staff roles. Students do not have a separate academic web dashboard; student CBT entry is provided by the Windows CBT application.
