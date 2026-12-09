@@ -127,7 +127,7 @@ REVOKE ALL ON TABLE public.cbt_curriculum_semester_totals FROM anon, authenticat
 -- Passport images are private; the service-role Edge Function uploads and signs short-lived read URLs.
 DROP POLICY IF EXISTS cbt_student_photos_anon_upload ON storage.objects;
 DROP POLICY IF EXISTS cbt_student_photos_public_read ON storage.objects;
-UPDATE storage.buckets SET public = false WHERE id = 'cbt-student-photos';
+UPDATE storage.buckets SET public = false, file_size_limit = 3145728, allowed_mime_types = ARRAY['image/jpeg','image/png','image/webp'] WHERE id = 'cbt-student-photos';
 
 -- Index foreign-key columns used by CBT joins and deletes.
 CREATE INDEX IF NOT EXISTS cbt_academic_results_course_id_idx ON public.cbt_academic_results(course_id);
