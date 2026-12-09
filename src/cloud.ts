@@ -107,3 +107,23 @@ export async function signInExamOfficerById(identifier: string, password: string
   if (!response.ok || !data.access_token) throw new Error(data.error || 'Exam Officer sign-in failed.');
   return { token: data.access_token, user: data.user };
 }
+
+export async function staffRequest(path: string, payload: unknown) {
+  const response = await fetch(CBT_API + path, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Staff registration request failed.');
+  return data;
+}
+export async function getStaffInvite(token: string) {
+  const response = await fetch(CBT_API + '/public/staff-invite?token=' + encodeURIComponent(token), {
+    headers: { apikey: SUPABASE_KEY }, cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.valid) throw new Error('This staff registration link is invalid, expired, or already used.');
+  return data as {valid:boolean;role:string;department?:string;expiresAt?:string};
+}
