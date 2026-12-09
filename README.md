@@ -21,7 +21,7 @@ The GitHub Actions workflow **Build RICHEST CBT** supports three installer modes
 2. **Online** — the CBT application uses the normal internet connection and the secure cloud API.
 3. **Both** — the application uses cloud services when available and can use its local CBT data package and local storage when offline. Cloud attempts are retained locally while connectivity is interrupted and can be retried when internet access returns.
 
-The selected mode is embedded in the Windows installer at build time. A push to `main` produces the default **Both** installer. To build another mode, run the workflow manually and choose Offline, Online, or Both.
+The selected mode is embedded in the Windows installer at build time. Pushes to `main` and pull requests run the website build and automated tests only; they do **not** build Windows installers. Installer jobs run only when an administrator manually starts **Build RICHEST CBT** in GitHub Actions, selects Offline, Online, or Both, and explicitly sets `build_installers` to `true`. Keep that option disabled until all modules have been completed, reviewed, and accepted.
 
 ## Assessment approval and CBT packages
 
