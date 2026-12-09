@@ -26,20 +26,23 @@ jobs:
   web-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm install
       - name: Generate dependency security audit
         run: npm audit --json > npm-audit.json || true
       - name: Upload dependency security audit
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: RICHEST-Dependency-Security-Audit
           path: npm-audit.json
           if-no-files-found: error
           retention-days: 30
+      - name: Enforce dependency audit policy
+        run: |
+          node -e "const r=require('./npm-audit.json');const v=r.metadata&&r.metadata.vulnerabilities;if(!v)throw new Error('npm audit did not produce a valid report');const high=Number(v.high||0),critical=Number(v.critical||0);console.log('Dependency audit:',v.moderate||0,'moderate,',high,'high,',critical,'critical');if(high+critical>0)process.exit(1)"
       - run: npm test
       - name: Build web application
         env:
@@ -50,8 +53,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm install
@@ -61,7 +64,7 @@ jobs:
           VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
           VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
         run: npm run desktop:win
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: RICHEST-CBT-Windows-10-11
           path: release/*.exe
@@ -71,8 +74,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install project dependencies
@@ -87,7 +90,7 @@ jobs:
           VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
           VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
         run: npm run desktop:win
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: RICHEST-CBT-Windows-7-8-8.1-Legacy
           path: release/*.exe

@@ -1147,10 +1147,12 @@ Deno.serve(async (req: Request) => {
     if (candidates.length && forbidden(user, "students")) return out({ error: "You do not have permission to update student records." }, 403);
     if (exams.length && forbidden(user, "assessments")) return out({ error: "You do not have permission to update examinations." }, 403);
     if (Array.isArray(b.gradeBands) && b.gradeBands.length > 0 && user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can change grade settings." }, 403);
-    const cs = [...new Map(candidates.map((x: any) => {
+    const candidateByReg = new Map<string, any>();
+    for (const x of candidates) {
       const candidate={reg_no:cleanReg(x.regNo),full_name:String(x.name||"").slice(0,200),department:String(x.department||"").slice(0,160),course_of_study:String(x.courseOfStudy||x.department||"").slice(0,160),level:String(x.level||"").slice(0,80),session:String(x.session||"").slice(0,80),academic_year:String(x.academicYear||"").slice(0,80)};
-      return [candidate.reg_no,candidate] as const;
-    }).filter(([regNo,candidate])=>regNo&&candidate.full_name)].map(([,candidate])=>candidate);
+      if(candidate.reg_no&&candidate.full_name)candidateByReg.set(candidate.reg_no,candidate);
+    }
+    const cs = [...candidateByReg.values()];
     const es = exams.filter((x: any) => uuid(x.id)).map((x: any) => ({
       id: x.id, title: String(x.title || "").slice(0, 200), course: String(x.course || "").slice(0, 160),
       kind: x.kind === "Test" ? "Test" : "Examination", duration_minutes: Math.max(1, Math.min(600, Number(x.duration) || 1)),
@@ -1162,7 +1164,7 @@ Deno.serve(async (req: Request) => {
     if (cs.length) {
       const {data:existingCredentials,error:credentialReadError}=await db.from("cbt_candidates").select("reg_no,password_hash,password_salt").in("reg_no",cs.map((x:any)=>x.reg_no));
       if(credentialReadError)return out({error:"Could not verify candidate account credentials."},500);
-      const credentials=new Map((existingCredentials||[]).map((x:any)=>[x.reg_no,x]));
+      const credentials=new Map<string,any>((existingCredentials||[]).map((x:any)=>[String(x.reg_no),x] as [string,any]));
       const safeCandidates=await Promise.all(cs.map(async(candidate:any)=>{
         const existing:any=credentials.get(candidate.reg_no);
         const initial=existing?.password_hash&&existing?.password_salt

@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const edge = readFileSync(path.join(__dirname, '../supabase/functions/richest-cbt/index.ts'), 'utf8');
-const migration = readFileSync(path.join(__dirname, '../supabase/migrations/20261209190000_harden_candidate_exam_and_curriculum_access.sql'), 'utf8');
+const migration = readFileSync(path.join(__dirname, '../supabase/migrations/20261209183425_harden_candidate_exam_and_curriculum_access.sql'), 'utf8');
 
 test('student login and attempt start verify salted PBKDF2 password hashes', () => {
   assert.equal((edge.match(/verifyStudentPassword\(candidate,password\)/g) || []).length, 2);

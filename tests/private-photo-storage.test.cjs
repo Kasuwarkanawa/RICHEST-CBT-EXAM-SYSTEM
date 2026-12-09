@@ -9,6 +9,8 @@ const registration = readFileSync(path.join(__dirname, '../src/StudentRegistrati
 
 test('student passport bucket is private and anonymous direct uploads are revoked', () => {
   assert.ok(migration.includes("UPDATE storage.buckets SET public = false"));
+  assert.ok(migration.includes("file_size_limit = 3145728"));
+  assert.ok(migration.includes("allowed_mime_types = ARRAY['image/jpeg','image/png','image/webp']"));
   assert.ok(migration.includes('DROP POLICY IF EXISTS cbt_student_photos_public_read'));
   assert.ok(migration.includes('DROP POLICY IF EXISTS cbt_student_photos_anon_upload'));
 });

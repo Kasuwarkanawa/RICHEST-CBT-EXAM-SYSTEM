@@ -21,7 +21,7 @@ The GitHub Actions workflow **Build RICHEST CBT** supports three installer modes
 2. **Online** — the CBT application uses the normal internet connection and the secure cloud API.
 3. **Both** — the application uses cloud services when available and can use its local CBT data package and local storage when offline. Cloud attempts are retained locally while connectivity is interrupted and can be retried when internet access returns.
 
-The selected mode is embedded in the Windows installer at build time. A push to `main` produces the default **Both** installer. To build another mode, run the workflow manually and choose Offline, Online, or Both.
+The selected mode is embedded in the Windows installer at build time. A push to `main` runs the web build and tests; it does **not** build a Windows installer. Installer jobs run only through manual workflow dispatch when `build_installers` is explicitly enabled. Keep that option disabled until every module has been completed, tested, and formally accepted.
 
 ## Assessment approval and CBT packages
 
@@ -49,7 +49,7 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 
 ## Database migration history
 
-- The connected Supabase project already contains historical migrations that are not all represented by the SQL files in this repository. The current live history contains 25 applied versions, while this checkout contains 15 historical migration files before this change and 16 after it.
+- The connected Supabase project already contains historical migrations that are not all represented by the SQL files in this repository. The current live history contains 27 applied versions, while this checkout contains 16 historical migration files before this change and 17 after it.
 - Do not run a database reset or assume this repository alone can recreate the current production schema. Reconcile the historical migration baseline with `supabase db pull` and review it before creating a fresh environment.
 - CBT schema changes in this repository are restricted to `cbt_*` tables and the `cbt-student-photos` bucket. Existing Result Portal tables are not changed by the CBT hardening migration.
 
@@ -61,7 +61,7 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 - The first administrator account is restricted to the authorised college administrator email.
 - First-time account creation may require confirming the email verification link if Supabase email confirmation is enabled. No OTP is used.
 - Student exam payloads exclude correct-answer fields. Scoring is performed by the cloud service for online attempts. Each cloud attempt receives a random session token; subsequent answer, activity, recovery and submission requests must present that token.
-- CBT tables have Row Level Security enabled and direct public/authenticated table access revoked. The Edge Function accesses those tables with its server-side service role key; that key is never placed in the website or Windows client.
+- CBT tables have Row Level Security enabled and direct public/authenticated table access revoked. Privileged RLS scope helpers live in the non-exposed `cbt_private` schema, with execution restricted to authenticated sessions. The Edge Function accesses CBT data with its server-side service role key; that key is never placed in the website or Windows client.
 - Live remote monitoring and pause/suspend controls require internet connectivity. Offline-only exams cannot be monitored remotely.
 
 ## Build and verification
