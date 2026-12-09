@@ -42,8 +42,8 @@ These pairs require explicit review; matching names do not prove matching effect
 | --- | --- | --- |
 | 20261208120000_cbt_academic_management_grid_dashboard.sql | 20261208122256 | The repository version and remote SQL differ in schema constraints, role/status checks, grade calculation, seed data and policy/grant details. |
 | 20261208124000_scope_academic_realtime_rls_by_admin_permissions.sql | 20261208123526 | The repository version and remote SQL differ in the permission predicates and scope rules. |
-| 20261208124500_cbt_academic_grade_policy_and_admission_template.sql | 20261208122729 | The repository version and remote SQL differ in formatting and function body structure; compare the complete function and trigger before treating as equivalent. |
-| 20261208170000_exam_officer_profiles_and_assignments.sql | 20261208154358 | The repository version contains the same core table/index/bucket operations but has formatting and statement differences. |
+| 20261208124500_cbt_academic_grade_policy_and_admission_template.sql | 20261208122729 | The repository version and remote SQL are not text-identical after normalization. The grade-band function appears structurally equivalent, but the complete function, trigger and dependencies still require a semantic comparison. |
+| 20261208170000_exam_officer_profiles_and_assignments.sql | 20261208154358 | The repository version and remote SQL are not text-identical after normalization. The table, indexes and bucket operations appear aligned; verify the full statement list before treating them as equivalent. |
 | 20261209140000_add_curriculum_duration_hours.sql | 20261209130904 and 20261209131911 | Production split curriculum changes across two migrations. The first adds a positive-duration constraint and updates 300L durations; the second changes the range constraint, creates semester totals, and updates additional CHEW durations/totals. The repository file combines these operations and is not identical to either remote migration. |
 
 ## Repository-only migration files
