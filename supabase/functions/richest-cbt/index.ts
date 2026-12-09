@@ -35,8 +35,18 @@ async function verifyStudentPassword(candidate:any,password:string) {
 }
 async function signedStudentPhoto(path:string) {
  if(!path)return '';
- if(/^https:\/\//i.test(path))return path;
- const {data,error}=await db.storage.from('cbt-student-photos').createSignedUrl(path,300);
+ let objectPath=path;
+ if(/^https:\/\//i.test(path)){
+  try{
+   const url=new URL(path);
+   const expectedOrigin=new URL(SUPABASE_URL).origin;
+   const prefix='/storage/v1/object/public/cbt-student-photos/';
+   if(url.origin!==expectedOrigin||!url.pathname.startsWith(prefix))return '';
+   objectPath=decodeURIComponent(url.pathname.slice(prefix.length));
+  }catch{return '';}
+ }
+ if(!objectPath||objectPath.startsWith('/')||objectPath.split('/').some(part=>part==='..'))return '';
+ const {data,error}=await db.storage.from('cbt-student-photos').createSignedUrl(objectPath,300);
  return error?'':data?.signedUrl||'';
 }
 async function syncOnlineCbtResult(result: any): Promise<boolean> {
