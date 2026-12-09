@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -157,4 +157,9 @@ test('legacy plaintext local database is encrypted during the first protected st
     await stop(child);
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
+});
+
+test('Electron main-process source passes Node syntax validation', () => {
+  const result = spawnSync(process.execPath, ['--check', path.join(repoRoot, 'electron/main.cjs')], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || result.stdout || 'Electron main process syntax check failed.');
 });
