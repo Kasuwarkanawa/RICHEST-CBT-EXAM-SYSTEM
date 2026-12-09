@@ -262,7 +262,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "GET" && route === "public/subjects") {
     const p=new URL(req.url).searchParams,courseId=p.get("courseId")||"",level=p.get("level")||"",session=p.get("session")||"",semester=p.get("semester")||"First Semester";
     if(!uuid(courseId)||!["100L","200L","300L"].includes(level)||!session.trim())return out({error:"Choose a valid course, level and academic session."},400);
-    const {data,error}=await db.from("cbt_subjects").select("id,subject_code,subject_name,credit_units,semester,academic_session").eq("course_id",courseId).eq("level",level).in("academic_session",[session,"All Sessions"]).eq("semester",semester).eq("is_active",true).order("subject_code");
+    const {data,error}=await db.from("cbt_subjects").select("id,subject_code,subject_name,credit_units,duration_hours,semester,academic_session").eq("course_id",courseId).eq("level",level).in("academic_session",[session,"All Sessions"]).eq("semester",semester).eq("is_active",true).order("subject_code");
     if(error)return out({error:"Could not load subjects."},500);
     // Session-specific curriculum overrides the shared "All Sessions" row when both exist.
     const preferred=new Map<string,any>();
@@ -488,9 +488,9 @@ Deno.serve(async (req: Request) => {
   }
   if(req.method==="POST"&&route==="admin/academic/subjects"){
     if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
-    const b=await body(req),courseId=String(b.courseId||""),code=String(b.subjectCode||"").trim().toUpperCase(),name=String(b.subjectName||"").trim(),level=String(b.level||""),session=String(b.session||"").trim(),semester=String(b.semester||"First Semester"),credit=Number(b.creditUnits||3);
-    if(!uuid(courseId)||!code||!name||!["100L","200L","300L"].includes(level)||!session||!Number.isFinite(credit)||credit<=0||credit>20)return out({error:"Enter a valid course, subject code/name, level, session and credit units."},400);
-    const {data,error}=await db.from("cbt_subjects").insert({course_id:courseId,subject_code:code,subject_name:name,level,academic_session:session,semester,credit_units:credit,is_active:true}).select("*").single();
+    const b=await body(req),courseId=String(b.courseId||""),code=String(b.subjectCode||"").trim().toUpperCase(),name=String(b.subjectName||"").trim(),level=String(b.level||""),session=String(b.session||"").trim(),semester=String(b.semester||"First Semester"),credit=Number(b.creditUnits||3),duration=Number(b.durationHours);
+    if(!uuid(courseId)||!code||!name||!["100L","200L","300L"].includes(level)||!session||!Number.isFinite(credit)||credit<=0||credit>20||!Number.isInteger(duration)||duration<1||duration>500)return out({error:"Enter a valid course, subject code/name, level, session, duration hours and credit units."},400);
+    const {data,error}=await db.from("cbt_subjects").insert({course_id:courseId,subject_code:code,subject_name:name,level,academic_session:session,semester,credit_units:credit,duration_hours:duration,is_active:true}).select("*").single();
     if(error)return out({error:"Subject could not be saved. Check for a duplicate subject code in this course and semester."},400);
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_subject_created",entity_type:"subject",entity_id:data.id,metadata:{code,name,level,session}});
     return out({subject:data},201);
@@ -502,6 +502,7 @@ Deno.serve(async (req: Request) => {
     if(b.subjectCode!==undefined)patch.subject_code=String(b.subjectCode).trim().toUpperCase();
     if(b.subjectName!==undefined)patch.subject_name=String(b.subjectName).trim();
     if(b.creditUnits!==undefined)patch.credit_units=Number(b.creditUnits);
+    if(b.durationHours!==undefined){const duration=Number(b.durationHours);if(!Number.isInteger(duration)||duration<1||duration>500)return out({error:"Duration must be a whole number from 1 to 500 hours."},400);patch.duration_hours=duration;}
     if(b.isActive!==undefined)patch.is_active=Boolean(b.isActive);
     const {data,error}=await db.from("cbt_subjects").update({...patch,updated_at:new Date().toISOString()}).eq("id",subjectRoute[1]).select("*").single();
     if(error)return out({error:"Could not update this subject."},400);
