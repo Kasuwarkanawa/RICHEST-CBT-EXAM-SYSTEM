@@ -245,7 +245,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
  const viewOfficerAudit=async(a:AdminAccount)=>{
   setOfficerAuditTarget(a);setOfficerAuditLoading(true);setOfficerAuditLogs([]);
   try{const r=await cloudRequest('/admin/academic/admins/'+a.user_id+'/audit',token);setOfficerAuditLogs(r.logs||[]);}
-  catch(e){announce(e instanceof Error?e.message:'Could not load Exam Officer audit logs.');}
+  catch(e){announce(e instanceof Error?e.message:'Could not load staff activity audit.');}
   finally{setOfficerAuditLoading(false);}
  };
  const setOfficerPhoto=(file?:File)=>{
@@ -493,7 +493,7 @@ export default function AcademicWorkspace({token,localAdminMode=false}:{token:st
     </>}
    </div>}
   </>}
-  {officerAuditTarget&&<div className="officer-audit-overlay"><section className="officer-audit-modal"><header><div><h2>Exam Officer Activity Audit</h2><p>{officerAuditTarget.display_name} · {officerAuditTarget.staff_id||officerAuditTarget.email}</p></div><button onClick={()=>setOfficerAuditTarget(null)}><X size={18}/></button></header>{officerAuditLoading?<p>Loading audit records…</p>:officerAuditLogs.length?<div className="officer-audit-grid">{officerAuditLogs.map(log=><article key={log.id}><b>{String(log.action).replace(/_/g,' ')}</b><span>{log.entity_type} · {log.entity_id||'—'}</span><time>{new Date(log.created_at).toLocaleString('en-GB')}</time><small>{JSON.stringify(log.metadata||{})}</small></article>)}</div>:<p>No activity logs have been recorded for this officer yet.</p>}</section></div>}
+  {officerAuditTarget&&<div className="officer-audit-overlay"><section className="officer-audit-modal"><header><div><h2>Staff Activity Audit</h2><p>{officerAuditTarget.display_name} · {officerAuditTarget.staff_id||officerAuditTarget.email}</p></div><button onClick={()=>setOfficerAuditTarget(null)}><X size={18}/></button></header>{officerAuditLoading?<p>Loading audit records…</p>:officerAuditLogs.length?<div className="officer-audit-grid">{officerAuditLogs.map(log=><article key={log.id}><b>{String(log.action).replace(/_/g,' ')}</b><span>{log.entity_type} · {log.entity_id||'—'}</span><time>{new Date(log.created_at).toLocaleString('en-GB')}</time><small>{JSON.stringify(log.metadata||{})}</small></article>)}</div>:<p>No activity logs have been recorded for this officer yet.</p>}</section></div>}
   {printRecord&&<div className="academic-print-overlay"><div className="academic-print-actions"><button className="academic-secondary-button" onClick={()=>setPrintRecord(null)}>Close</button><button className="academic-primary" onClick={()=>window.print()}><Printer size={15}/> Print / Save PDF</button></div><article className="academic-document">
    <div className="academic-document-top"><span>OFFICIAL COLLEGE DOCUMENT</span><span>{printRecord.kind==='result'||printRecord.kind==='level-results'?'ACADEMIC RECORD':printRecord.kind==='certificate'?'CERTIFICATION OFFICE':'ADMISSIONS OFFICE'}</span></div>
    <div className="academic-document-brand"><div className="academic-document-crest"><img src={'./richest-school-logo.png'} alt="RICHEST school crest"/></div><div><h2>{SCHOOL}</h2><p>KANO STATE, NIGERIA</p><b>OFFICIAL ACADEMIC RECORDS</b></div></div><div className="academic-document-rule"/>
