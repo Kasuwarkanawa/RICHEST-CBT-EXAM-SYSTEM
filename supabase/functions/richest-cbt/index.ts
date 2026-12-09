@@ -341,7 +341,7 @@ Deno.serve(async (req: Request) => {
     if(error)return out({error:"Candidate lookup failed."},500);
     if(!candidate)return out({error:"Candidate record was not found or is inactive."},404);
     if(!password)return out({error:"Enter your registration number in the password field."},401);
-    if(password!==reg)return out({error:"Username and password must both be your registration number."},401);
+    if(!(await verifyStudentPassword(candidate,password)))return out({error:"The password is incorrect."},401);
     const { data: exams, error: examError } = await db.from("cbt_exams").select("*").eq("status", "Published").contains("assigned_reg_nos", [reg]).order("created_at", { ascending: false });
     if (examError) return out({ error: "Could not load assigned examinations." }, 500);
     return out({ candidate: publicCandidate(candidate), exams: (exams || []).map(studentExam) });
@@ -353,7 +353,7 @@ Deno.serve(async (req: Request) => {
     if (!candidate) return out({ error: "Candidate record was not found or is inactive." }, 404);
     const password=String(b.password||"");
     if(!password)return out({error:"Enter your registration number in the password field."},401);
-    if(password!==reg)return out({error:"Username and password must both be your registration number."},401);
+    if(!(await verifyStudentPassword(candidate,password)))return out({error:"The password is incorrect."},401);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
     if (!exam || !Array.isArray(exam.questions) || exam.questions.length < 1) return out({ error: "This examination is unavailable or has no questions." }, 404);
     const scheduleNow=Date.now();
