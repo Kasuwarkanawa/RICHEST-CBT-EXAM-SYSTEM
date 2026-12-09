@@ -489,7 +489,8 @@ Deno.serve(async (req: Request) => {
     if(forbidden(user,"courses")&&forbidden(user,"assessments")&&forbidden(user,"students")&&forbidden(user,"admissions"))return out({error:"You do not have permission to view subjects."},403);
     const {data,error}=await db.from("cbt_subjects").select("*,cbt_courses(name,code)").order("academic_session",{ascending:false}).order("subject_code");
     if(error)return out({error:"Could not load subject catalogue."},500);
-    return out({subjects:data||[]});
+    const visible=await Promise.all((data||[]).map(async(subject:any)=>await inCourseLevelScope(user,subject.course_id,subject.level)?subject:null));
+    return out({subjects:visible.filter(Boolean)});
   }
   if(req.method==="POST"&&route==="admin/academic/subjects"){
     if(forbidden(user,"courses"))return out({error:"You do not have permission to manage subjects."},403);
@@ -550,7 +551,8 @@ Deno.serve(async (req: Request) => {
     if(forbidden(user,"students"))return out({error:"You do not have permission to review registrations."},403);
     const {data,error}=await db.from("cbt_student_registrations").select("*,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);
     if(error)return out({error:"Could not load student registrations."},500);
-    const registrations=await Promise.all((data||[]).map(async(r:any)=>({...r,photo_url:await signedStudentPhoto(String(r.photo_url||''))})));
+    const scoped=await Promise.all((data||[]).map(async(r:any)=>await inCourseLevelScope(user,r.course_id,r.level)?r:null));
+    const registrations=await Promise.all(scoped.filter(Boolean).map(async(r:any)=>({...r,photo_url:await signedStudentPhoto(String(r.photo_url||''))})));
     return out({registrations});
   }
   const registrationRoute=route.match(/^admin\/academic\/student-registrations\/([0-9a-f-]+)$/i);
@@ -559,6 +561,7 @@ Deno.serve(async (req: Request) => {
     const b=await body(req),id=registrationRoute[1];
     const {data:request,error:requestError}=await db.from("cbt_student_registrations").select("*").eq("id",id).maybeSingle();
     if(requestError||!request)return out({error:"Registration request not found."},404);
+    if(!await inCourseLevelScope(user,request.course_id,request.level))return out({error:"This registration is outside your assigned course or level scope."},403);
     if(!["approved","rejected"].includes(String(b.status)))return out({error:"Choose approve or reject."},400);
     const now=new Date().toISOString();
     if(b.status==="approved"){
