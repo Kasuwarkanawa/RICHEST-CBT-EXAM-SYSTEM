@@ -84,8 +84,32 @@ function saveDb() {
   } else if (REQUIRE_DB_ENCRYPTION) {
     throw new Error('Refusing to write unencrypted CBT data.');
   }
-  fs.writeFileSync(temp, contents, { mode: 0o600 });
+  let fd;
+  try {
+    fd = fs.openSync(temp, 'w', 0o600);
+    fs.writeFileSync(fd, contents, 'utf8');
+    // Flush file contents to the operating system's durable storage before
+    // atomically replacing the last known-good database.
+    fs.fsyncSync(fd);
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
   fs.renameSync(temp, DB_FILE);
+  // On POSIX, also flush the directory entry created by rename. Windows does
+  // not support opening directories this way, so the file flush remains the
+  // cross-platform durability guarantee.
+  if (process.platform !== 'win32') {
+    let dirFd;
+    try {
+      dirFd = fs.openSync(DATA_DIR, 'r');
+      fs.fsyncSync(dirFd);
+    } catch {
+      // Some filesystems do not permit directory fsync; the database file
+      // itself has already been flushed and atomically renamed.
+    } finally {
+      if (dirFd !== undefined) fs.closeSync(dirFd);
+    }
+  }
 }
 function persistAttempts() {
   db.attempts = [...attempts.values()];
