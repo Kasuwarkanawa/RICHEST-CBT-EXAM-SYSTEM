@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles.css';
 import './contrast.css';
+import './design-system.css';
 
 // Resolve the institutional watermark from Vite's configured deployment base.
 document.documentElement.style.setProperty('--richest-school-logo', `url("${import.meta.env.BASE_URL}richest-school-logo.png")`);
