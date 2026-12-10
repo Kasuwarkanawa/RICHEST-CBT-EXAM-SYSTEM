@@ -1099,3 +1099,19 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 
 .mobile-sidebar-close{display:none}
 @media(max-width:700px){.mobile-sidebar-close{display:flex;align-items:center;justify-content:center;position:absolute;top:13px;right:13px;width:38px;height:38px;border:1px solid #cbded0;border-radius:10px;background:#fff;color:#174b36;z-index:2}.app-shell>.sidebar .brand{padding-top:30px}}
+
+
+/* WIZARD YAKASAI attribution and contact footer */
+.wizard-credit{width:min(100%,900px);margin:18px auto 14px;padding:16px 18px;border:1px solid #ffffff24;border-radius:13px;background:#ffffff0b}
+.wizard-credit>strong,.wizard-login-footer>strong{display:block;color:#fff;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.wizard-credit>strong span,.wizard-login-footer>strong span{color:#e3c477}
+.wizard-contact{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 18px;margin-top:10px;color:#d3e2d7;font-size:11px;line-height:1.7}
+.wizard-contact a,.wizard-login-footer a{color:#fff;text-decoration:none;text-underline-offset:3px}
+.wizard-contact a:hover,.wizard-login-footer a:hover{text-decoration:underline;color:#f0d58f}
+.wizard-contact span{flex-basis:100%;overflow-wrap:anywhere}
+.public-footer>small{display:block;margin-top:10px}
+.wizard-login-footer{width:min(100%,500px);margin:0 auto 20px;padding:18px 16px;display:flex;flex-direction:column;align-items:center;gap:7px;border:1px solid #dce8df;border-radius:13px;background:#103b2a;color:#e7f0e9;text-align:center;font-size:11px;line-height:1.65;overflow-wrap:anywhere}
+.wizard-login-footer>span{color:#d3e2d7}
+.dashboard-footer{display:flex;flex-direction:column;align-items:center;gap:8px}
+.wizard-credit-dashboard{margin:4px auto 0;background:#103b2a;color:#e7f0e9}
+@media(max-width:600px){.wizard-credit{padding:14px 12px}.wizard-contact{flex-direction:column;gap:5px}.wizard-contact span{text-align:center}.wizard-login-footer{margin-bottom:12px}.dashboard-footer{padding:0 4px}}
