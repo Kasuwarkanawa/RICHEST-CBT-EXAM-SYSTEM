@@ -69,7 +69,9 @@ export default function App(){
   if(useCloud){
    try{
     const accessToken=at>=0?localStorage.getItem('richest-cbt-access-'+attemptId)||'':'';
-    const data=await studentRequest(onlinePath,payload?.activity?{registrationNumber:reg,type:payload.activity}:payload,accessToken);
+    // Recovery calls candidate lookup with GET query parameters; the secure cloud API requires POST credentials.
+    const cloudPayload=payload?.activity?{registrationNumber:reg,type:payload.activity}:payload??(path.includes('/api/candidate/lookup')?{registrationNumber:reg,password:reg}:undefined);
+    const data=await studentRequest(onlinePath,cloudPayload,accessToken);
     return {ok:true,json:async()=>data,backend:'cloud'};
    }catch(error){if(BUILD_MODE==='online'||(remoteAttemptId&&candidateBackend==='cloud')||(typeof error==='object'&&error!==null&&'status' in error&&(error as any).status<500&&(error as any).status!==404))throw error;}
   }
