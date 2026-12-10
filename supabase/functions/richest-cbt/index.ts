@@ -430,7 +430,9 @@ Deno.serve(async (req: Request) => {
       const { data: a } = await db.from("cbt_attempts").select("*").eq("id", attemptId).eq("reg_no", reg).eq("access_token_hash", accessHash).maybeSingle();
       if (!a) return out({ error: "Saved examination was not found." }, 404);
       const snap = a.exam_snapshot;
-      return out({ attemptId: a.id, endsAt: a.ends_at, status: a.status, submitted: a.status === "submitted", answers: a.answers || [], result: a.status === "submitted" ? { id: a.id, regNo: a.reg_no, examId: a.exam_id, score: a.score, total: a.total, percentage: a.percentage, date: a.submitted_at } : null, exam: { ...studentExam(snap), questions: (snap.questions || []).map((q: any) => ({ text: q.text, options: q.options })) } });
+      const { data: candidateRecord } = await db.from("cbt_candidates").select("reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url").eq("id", a.candidate_id).maybeSingle();
+      const candidate = candidateRecord ? { ...publicCandidate(candidateRecord), photo: await signedStudentPhoto(candidateRecord.photo_url) } : null;
+      return out({ attemptId: a.id, endsAt: a.ends_at, status: a.status, submitted: a.status === "submitted", answers: a.answers || [], candidate, result: a.status === "submitted" ? { id: a.id, regNo: a.reg_no, examId: a.exam_id, score: a.score, total: a.total, percentage: a.percentage, date: a.submitted_at } : null, exam: { ...studentExam(snap), questions: (snap.questions || []).map((q: any) => ({ text: q.text, options: q.options })) } });
     }
     if (req.method === "POST" && action === "answer") {
       const b = await body(req), reg = cleanReg(b.registrationNumber), qi = Number(b.questionIndex), oi = Number(b.optionIndex);
