@@ -500,3 +500,12 @@
  .academic-nav{background:#e7f0e9}
  .academic-nav button.active{background:linear-gradient(100deg,var(--richest-forest),var(--richest-emerald))}
 }
+
+/* Modern official admission letter template */
+.academic-admission-conditions{margin:22px 0 18px;padding:16px 18px;border:1px solid #d8e2dc;border-left:4px solid #174b32;border-radius:8px;background:#f7faf8;break-inside:avoid}
+.academic-admission-conditions h4{margin:0 0 10px;color:#174b32;font-size:11px;letter-spacing:.09em;font-weight:800}
+.academic-admission-conditions ol{margin:0;padding-left:20px}
+.academic-admission-conditions li{padding:0 0 7px 4px;font-size:10.5px;line-height:1.55;color:#29352e}
+.academic-admission-conditions li:last-child{padding-bottom:0}
+.academic-document:has(.academic-admission-conditions) .academic-document-brand{align-items:center}
+@media print{.academic-admission-conditions{background:#f7faf8!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
