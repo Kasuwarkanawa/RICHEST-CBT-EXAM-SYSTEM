@@ -116,7 +116,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const adminHeaders = { 'content-type': 'application/json', authorization: 'Bearer ' + token };
     const offlinePackage = {
-      format: 'RICHEST_CBT_OFFLINE_DATA', version: 1,
+      format: 'RICHEST_CBT_OFFLINE_DATA', version: 1, school: 'HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO',
       candidates: [{ regNo: 'RICHEST/TEST/OFFLINE', name: 'Offline Test Candidate', courseOfStudy: 'Community Health', level: 'ND I', session: '2026/2027', academicYear: '2026' }],
       exams: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Offline Test', course: 'ICT', kind: 'Examination', duration: 10, passMark: 50, questions: [{ text: '2 + 2?', options: ['3', '4'], answer: 1 }], assigned: ['RICHEST/TEST/OFFLINE'], status: 'Published' }]
     };
@@ -124,6 +124,12 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
       method: 'POST', headers: { origin: 'null', 'content-type': 'application/json' }, body: JSON.stringify(offlinePackage)
     });
     assert.equal(unauthorisedImport.status, 401);
+    const foreignSchoolImport = await fetch(baseUrl + '/api/desktop/import', {
+      method: 'POST', headers: { ...adminHeaders, origin: 'null' },
+      body: JSON.stringify({ ...offlinePackage, school: 'ANOTHER COLLEGE' })
+    });
+    assert.equal(foreignSchoolImport.status, 400);
+    assert.match((await foreignSchoolImport.json()).error, /school identity mismatch/);
     const authorisedImport = await fetch(baseUrl + '/api/desktop/import', {
       method: 'POST', headers: { ...adminHeaders, origin: 'null' }, body: JSON.stringify(offlinePackage)
     });
