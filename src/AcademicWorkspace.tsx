@@ -27,7 +27,8 @@ const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
 function parseStudentCsv(source:string):string[][]{const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&source[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;}
 
 export default function AcademicWorkspace({token,localAdminMode=false,initialSection='overview'}:{token:string;localAdminMode?:boolean;initialSection?:'overview'|'packages'}){
- const [section,setSection]=useState<Section>(()=>{const saved=sessionStorage.getItem('richest-academic-section') as Section|null;return initialSection==='packages'?'packages':saved&&['overview','students','courses','assessments','packages','results','admissions','officers','admins','settings'].includes(saved)?saved:'overview';});\n useEffect(()=>{if(initialSection==='packages')setSection('packages');},[initialSection]);
+ const [section,setSection]=useState<Section>(()=>{const saved=sessionStorage.getItem('richest-academic-section') as Section|null;return initialSection==='packages'?'packages':saved&&['overview','students','courses','assessments','packages','results','admissions','officers','admins','settings'].includes(saved)?saved:'overview';});
+ useEffect(()=>{if(initialSection==='packages')setSection('packages');},[initialSection]);
  const [data,setData]=useState<WorkspaceData>(emptyData);
  const [departments,setDepartments]=useState<string[]>([]);
  const [subjects,setSubjects]=useState<SubjectRecord[]>([]);
