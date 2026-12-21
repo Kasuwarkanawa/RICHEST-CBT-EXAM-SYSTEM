@@ -240,6 +240,22 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(resumeAttempt.status, 200);
     assert.equal((await resumeAttempt.json()).status, 'active');
 
+    const suspendAttempt = await fetch(baseUrl + '/api/admin/attempts/' + started.attemptId + '/control', {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ action: 'suspend' })
+    });
+    assert.equal(suspendAttempt.status, 200);
+    const suspendedState = await suspendAttempt.json();
+    assert.equal(suspendedState.status, 'suspended');
+    await new Promise(resolve => setTimeout(resolve, 40));
+    const resumeSuspendedAttempt = await fetch(baseUrl + '/api/admin/attempts/' + started.attemptId + '/control', {
+      method: 'POST', headers: adminHeaders, body: JSON.stringify({ action: 'resume' })
+    });
+    assert.equal(resumeSuspendedAttempt.status, 200);
+    const resumedSuspendedState = await resumeSuspendedAttempt.json();
+    assert.equal(resumedSuspendedState.status, 'active');
+    assert.ok(Date.parse(resumedSuspendedState.endsAt) > Date.parse(suspendedState.endsAt),
+      'The exam deadline must extend by the time spent suspended.');
+
     const suspiciousActivity = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/heartbeat', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', activity: 'tab_hidden' })
