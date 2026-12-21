@@ -27,8 +27,8 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 
 - Saving a Classwork, Test (CA), or Semester Exam creates a package request in **Pending Approval**.
 - The Super Admin reviews and approves the assessment in **CBT Packages**. An assessment cannot be packaged before approval.
-- Use the built-in CBT Question Builder in the assessment form to enter each question, four answer options, and mark the correct option. The answer key remains protected in the admin database and is excluded from the online student question screen.
-- Package generation selects active students matching the assessment course and level, then includes each student's registration number, name, course, level, session, academic year It also includes exam instructions, timer, questions, answer key, operating mode, and target Windows versions.
+- Use the built-in CBT Question Builder in the assessment form to enter each question, five answer options (A–E), and mark the correct option. The answer key remains protected in the admin database and is excluded from the online student question screen.
+- Package generation selects active students matching the assessment course and level, then includes each student's registration number, name, course, level, session, academic year. It also includes exam instructions, timer, questions, answer key, operating mode, and target Windows versions.
 - The generated JSON is the assessment data package. Import it into the installed RICHEST CBT desktop application before the students start. The executable installer is downloaded separately from the GitHub Actions artifacts.
 - Online packages use the normal internet connection and cloud API; Offline packages use local computer storage; Both supports the online and offline application modes.
 
