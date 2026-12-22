@@ -546,3 +546,17 @@
  .ric-admission-conditions li{margin:2px 0}
 }
 @page{size:A4 portrait;margin:7mm}
+
+/* CBT package question review and duration controls */
+.academic-package-question-preview{grid-column:1/-1;display:grid;gap:10px;margin-top:14px;padding:13px;border:1px solid #dce8df;border-radius:10px;background:#f8fbf8}
+.academic-package-question-preview>.academic-question-title{padding-bottom:8px;border-bottom:1px solid #e4ece5}
+.academic-package-question-preview>.academic-question-title b{font-size:10px;color:#244b35}
+.academic-package-question-preview>.academic-question-title span{font-size:9px;color:#718276}
+.academic-question-preview{padding:9px 10px;border:1px solid #e7eee8;border-radius:8px;background:#fff}
+.academic-question-preview>b{display:block;font-size:10px;line-height:1.6;color:#263f30}
+.academic-question-preview ol{margin:7px 0 0;padding-left:24px;display:grid;gap:5px}
+.academic-question-preview li{font-size:9px;line-height:1.5;color:#627267}
+.academic-question-preview li.academic-correct-answer{font-weight:800;color:#17643c;background:#edf7ef;border-radius:5px;padding:4px 6px}
+.academic-question-preview li strong{font-size:8px;letter-spacing:.3px}
+.academic-assessment-card>.academic-field{display:grid;gap:6px;margin-top:12px;font-size:10px;font-weight:800;color:#53675a}
+.academic-assessment-card>.academic-field input{width:100%;min-height:38px;border:1px solid #dce7de;border-radius:7px;padding:8px 10px;background:#fff;color:#244b35;font:inherit}
