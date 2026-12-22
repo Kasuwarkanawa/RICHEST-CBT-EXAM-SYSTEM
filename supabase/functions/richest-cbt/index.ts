@@ -1159,8 +1159,8 @@ Deno.serve(async (req: Request) => {
     const {data: course} = await db.from("cbt_courses").select("name,department").eq("id",assessment.course_id).maybeSingle();
     if (!course) return out({error:"Assessment course was not found."},404);
     if (user.cbtProfile.role === "lecturer") {
-      let allocationQuery = db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("is_active",true);
-      if (assessment.subject_id) allocationQuery = allocationQuery.eq("subject_id",assessment.subject_id);
+      if (!assessment.subject_id) return out({error:"This assessment must be linked to an official subject before a lecturer can enter scores."},400);
+      let allocationQuery = db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",assessment.course_id).eq("subject_id",assessment.subject_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("is_active",true);
       const {data: allocation} = await allocationQuery.limit(1).maybeSingle();
       if (!allocation) return out({error:"This assessment is not included in your subject allocation."},403);
     }
@@ -1277,8 +1277,8 @@ Deno.serve(async (req: Request) => {
     const { data: existingResult } = await db.from("cbt_academic_results").select("status,is_locked").eq("student_id",student.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
     if (existingResult?.is_locked || (existingResult && existingResult.status !== "Draft")) return out({error:"This result has been submitted, approved, published or locked."},409);
     if (user.cbtProfile.role === "lecturer") {
-      let allocationQuery = db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("is_active",true);
-      if (assessment.subject_id) allocationQuery = allocationQuery.eq("subject_id",assessment.subject_id);
+      if (!assessment.subject_id) return out({error:"This assessment must be linked to an official subject before a lecturer can enter scores."},400);
+      let allocationQuery = db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",assessment.course_id).eq("subject_id",assessment.subject_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("is_active",true);
       const {data: allocation} = await allocationQuery.limit(1).maybeSingle();
       if (!allocation) return out({error:"This assessment is not included in your subject allocation."},403);
     }
