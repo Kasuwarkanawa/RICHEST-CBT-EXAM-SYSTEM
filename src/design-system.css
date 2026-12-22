@@ -249,3 +249,34 @@ td{color:#304c3b}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Student self-registration header: enforce readable contrast on mobile and desktop. */
+.student-register-header,
+.student-register-header .registration-school-title,
+.student-register-header b,
+.student-register-header small {
+  color: #fff !important;
+  opacity: 1 !important;
+  text-shadow: 0 1px 2px #041d13aa;
+}
+.student-register-header .back-home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #e6d39a;
+  border-radius: 9px;
+  background: #f4e8c8 !important;
+  color: #173d2b !important;
+  font-weight: 800;
+  opacity: 1 !important;
+  box-shadow: 0 3px 10px #031b1230;
+}
+.student-register-header .back-home:hover {
+  background: #fff4d8 !important;
+  color: #082d20 !important;
+}
+
+.student-pin-setup{margin:22px 0;padding:18px;border:1px solid #d7e5db;border-radius:12px;background:#f3f8f4}.student-pin-setup h3{margin:0 0 8px;color:#103d2b;font-size:18px}.student-pin-setup>p{margin:0 0 14px;color:#405d4a;font-size:13px;line-height:1.6}.student-pin-setup input{min-height:48px;border:1px solid #9bb6a2;border-radius:9px;padding:12px;font-size:16px;letter-spacing:.2em}
