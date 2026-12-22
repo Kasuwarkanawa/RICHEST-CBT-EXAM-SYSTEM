@@ -19,7 +19,7 @@ test('Parent scratch-card access is scoped and atomically limited', () => {
   const edge = read('supabase/functions/richest-cbt/index.ts');
   const sql = read('supabase/migrations/20261223020000_secure_result_checker_pin_consumption.sql');
   const portal = read('src/StudentPortal.tsx');
-  assert.match(edge, /pin_last4/);
+  assert.match(edge, /pin_last4/);\n  assert.match(edge, /student_id:student\.id/);\n  assert.match(edge, /candidatePin\.student_id!==student\.id/);
   assert.match(edge, /candidatePin\.course_id!==course\.id/);
   assert.match(edge, /candidatePin\.academic_session!==student\.session/);
   assert.match(edge, /consume_result_checker_pin/);
