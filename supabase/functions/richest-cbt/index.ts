@@ -89,6 +89,29 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
   return error ? { error: "Score saved, but the academic result could not be recalculated." } : { result };
 }
 
+
+async function recalculateClassPositions(scope: any) {
+  const {data: rows, error} = await db.from("cbt_academic_results")
+    .select("id,total_score")
+    .eq("course_id",scope.course_id)
+    .eq("level",scope.level)
+    .eq("academic_session",scope.academic_session)
+    .eq("semester",scope.semester)
+    .eq("status","Published")
+    .order("total_score",{ascending:false});
+  if(error) return {error:"Could not calculate class positions."};
+  let previous:number|null=null, rank=0;
+  const updates=(rows||[]).map((row:any,index:number)=>{
+    const score=Number(row.total_score||0);
+    if(previous===null||score<previous)rank=index+1;
+    previous=score;
+    return db.from("cbt_academic_results").update({class_position:rank}).eq("id",row.id);
+  });
+  const results=await Promise.all(updates);
+  if(results.some((x:any)=>x.error))return {error:"Could not save all class positions."};
+  return {count:updates.length};
+}
+
 async function ensureCbtAttemptResult(attempt: any): Promise<{ result: any | null; error: any | null }> {
   if (!attempt || attempt.status !== "submitted" || !attempt.submitted_at) {
     return { result: null, error: new Error("Attempt has not been submitted.") };
@@ -596,22 +619,51 @@ Deno.serve(async (req: Request) => {
   }
   if(req.method==="POST"&&route==="student/portal-login"){
     const b=await body(req),reg=cleanReg(b.registrationNumber),pin=String(b.pin||"");
-    if(!reg||!pin||pin.length>128)return out({error:"Enter your Registration Number and PIN."},400);
+    if(!reg||!pin||!/^\d{4}$|^\d{8}$/.test(pin))return out({error:"Enter your Registration Number and a valid 4-digit student PIN or 8-digit result scratch-card PIN."},400);
     const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,phone_number,email,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(studentError)return out({error:"Could not verify the student record."},500);
     if(!student||!student.is_active)return out({error:"Student record was not found or is inactive. Contact the Registry."},404);
-    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
-    if(!await verifyStudentPassword(student,pin)){const attempts=Number(student.pin_failed_attempts||0)+1;await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or PIN is incorrect."},attempts>=5?429:401);}
-    await db.from("cbt_candidates").update({pin_failed_attempts:0,pin_locked_until:null}).eq("id",student.id);
-    if(student.pin_reset_required)return out({requiresPinSetup:true,message:"Create your private 4-digit PIN to activate your student dashboard."});
-    const [{data:letters,error:letterError},{data:results,error:resultError},{data:scores,error:scoreError}]=await Promise.all([
-      db.from("cbt_admission_letters").select("id,reference_no,letter_date,entry_level,academic_session,signatory_name,signatory_title,template_data,created_at,cbt_courses(name,code,department)").eq("student_id",student.id).eq("status","Issued").order("created_at",{ascending:false}).limit(20),
-      db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca_score,ca_max,exam_score,exam_max,status,cbt_courses(name,code)").eq("student_id",student.id).order("academic_session",{ascending:false}).limit(100),
-      db.from("cbt_assessment_scores").select("id,score,remarks,assessment:cbt_assessments(title,assessment_type,max_marks,status)").eq("student_id",student.id).order("updated_at",{ascending:false}).limit(200)
-    ]);
-    if(letterError||resultError||scoreError)return out({error:"Student dashboard records could not be loaded. Contact the Registry."},500);
-    const photo=await signedStudentPhoto(student.photo_url);
-    return out({student:{regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo},letters:(letters||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(results||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:scores||[]});
+
+    let accessType="student_pin";
+    let matchedScratchCard:any=null;
+    if(pin.length===4){
+      if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
+      if(!await verifyStudentPassword(student,pin)){
+        const attempts=Number(student.pin_failed_attempts||0)+1;
+        await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);
+        return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or PIN is incorrect."},attempts>=5?429:401);
+      }
+      await db.from("cbt_candidates").update({pin_failed_attempts:0,pin_locked_until:null}).eq("id",student.id);
+      if(student.pin_reset_required)return out({requiresPinSetup:true,message:"Create your private 4-digit PIN to activate your student dashboard."});
+    } else {
+      accessType="scratch_card";
+      const {data:course}=await db.from("cbt_courses").select("id").eq("name",student.course_of_study).maybeSingle();
+      if(!course)return out({error:"The student's official course record could not be matched."},404);
+      const {data:pins,error:pinError}=await db.from("cbt_result_checker_pins").select("id,pin_hash,pin_salt,academic_session,level,course_id,max_uses,use_count,expires_at").eq("pin_last4",pin.slice(-4)).eq("is_active",true).limit(100);
+      if(pinError)return out({error:"Could not verify the result scratch card."},500);
+      for(const candidatePin of pins||[]){
+        if(candidatePin.student_id!==student.id||candidatePin.course_id!==course.id||candidatePin.level!==student.level||candidatePin.academic_session!==student.session||Number(candidatePin.use_count)>=Number(candidatePin.max_uses)||(candidatePin.expires_at&&new Date(candidatePin.expires_at).getTime()<=Date.now()))continue;
+        if(await passwordDigest(pin,candidatePin.pin_salt)===candidatePin.pin_hash){matchedScratchCard=candidatePin;break;}
+      }
+      if(!matchedScratchCard)return out({error:"Scratch card PIN is invalid, expired, already used or not assigned to this student's course/session."},401);
+    }
+
+    const {data:results,error:resultError}=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(100);
+    if(resultError)return out({error:"Published result records could not be loaded. Contact the Registry."},500);
+    if(accessType==="scratch_card"){
+      if(!results?.length)return out({error:"No published statement of results is available for this student yet."},404);
+      const {data:consumed,error:consumeError}=await db.rpc("consume_result_checker_pin",{p_pin_id:matchedScratchCard.id});
+      if(consumeError||consumed!==true)return out({error:"This scratch card has already been used or has expired."},409);
+    }
+    const lettersResult=accessType==="student_pin"
+      ? await db.from("cbt_admission_letters").select("id,reference_no,letter_date,entry_level,academic_session,signatory_name,signatory_title,template_data,created_at,cbt_courses(name,code,department)").eq("student_id",student.id).eq("status","Issued").order("created_at",{ascending:false}).limit(20)
+      : {data:[],error:null};
+    if(lettersResult.error)return out({error:"Student dashboard records could not be loaded. Contact the Registry."},500);
+    const photo=accessType==="student_pin"?await signedStudentPhoto(student.photo_url):"";
+    const studentSummary=accessType==="scratch_card"
+      ? {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year}
+      : {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo};
+    return out({accessType,student:studentSummary,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(results||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[]});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
@@ -1231,6 +1283,10 @@ Deno.serve(async (req: Request) => {
     if(action==="unlock"){patch.is_locked=false;patch.locked_at=null;}
     const {data,error}=await db.from("cbt_academic_results").update(patch).in("id",ids).select("id");
     if(error)return out({error:"Could not apply result workflow action."},400);
+    if(action==="publish"){
+      const seen=new Set<string>();
+      for(const r of records){const key=[r.course_id,r.level,r.academic_session,r.semester].join("|");if(seen.has(key))continue;seen.add(key);const positionResult=await recalculateClassPositions(r);if((positionResult as any).error)return out({error:(positionResult as any).error},500);}
+    }
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_results_"+action,entity_type:"results_batch",metadata:{resultIds:ids}});
     return out({updated:data?.length||0,action});
   }
@@ -1260,20 +1316,22 @@ Deno.serve(async (req: Request) => {
 
   if (req.method === "POST" && route === "admin/academic/result-pins") {
     if(!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role))return out({error:"Only authorised administrators can issue result checker PINs."},403);
-    const b=await body(req),count=Math.max(1,Math.min(200,Math.floor(Number(b.count)||1)));
+    const b=await body(req),studentId=uuid(b.studentId)?b.studentId:null;
     const session=String(b.academicSession||"").trim().slice(0,80),level=String(b.level||"").trim(),courseId=uuid(b.courseId)?b.courseId:null;
-    if(!session || !courseId || (level && !["100L","200L","300L"].includes(level)))return out({error:"Select a course, academic session and valid level."},400);
+    if(!studentId||!session||!courseId||!["100L","200L","300L"].includes(level))return out({error:"Select one student, course, academic session and valid level."},400);
     if(!await inCourseLevelScope(user,courseId,level))return out({error:"This course and level are outside your authorised academic scope."},403);
-    const issued:any[]=[];
-    for(let i=0;i<count;i++){
-      const pin=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>String(x%10)).join("");
-      const {salt,hash}=await makeStudentPassword(pin);
-      const {data,error}=await db.from("cbt_result_checker_pins").insert({pin_hash:hash,pin_salt:salt,pin_last4:pin.slice(-4),academic_session:session,level:level||null,course_id:courseId,max_uses:Math.max(1,Math.min(100,Number(b.maxUses)||1)),expires_at:b.expiresAt?new Date(b.expiresAt).toISOString():null,created_by:user.id}).select("id").single();
-      if(error)return out({error:"PIN batch could not be fully issued. Revoke the partial batch and retry."},500);
-      issued.push({id:data.id,pin,academicSession:session,level:level||"All levels"});
-    }
-    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"result_checker_pins_issued",entity_type:"result_checker_pin_batch",metadata:{count:issued.length,session,level}});
-    return out({issued,warning:"PINs are displayed once. Download and distribute securely; plaintext PINs are not stored."});
+    const [{data:student},{data:course}]=await Promise.all([
+      db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,department,level,session,is_active").eq("id",studentId).maybeSingle(),
+      db.from("cbt_courses").select("id,name").eq("id",courseId).maybeSingle(),
+    ]);
+    if(!student||!student.is_active||!course||student.course_of_study!==course.name||student.level!==level||student.session!==session)return out({error:"The selected student does not match the chosen course, level and session."},400);
+    if(!await inStudentScope(user,student))return out({error:"Student is outside your authorised academic scope."},403);
+    const pin=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>String(x%10)).join("");
+    const {salt,hash}=await makeStudentPassword(pin);
+    const {data,error}=await db.from("cbt_result_checker_pins").insert({student_id:student.id,pin_hash:hash,pin_salt:salt,pin_last4:pin.slice(-4),academic_session:session,level,course_id:courseId,max_uses:Math.max(1,Math.min(5,Number(b.maxUses)||1)),expires_at:b.expiresAt?new Date(b.expiresAt).toISOString():null,created_by:user.id}).select("id").single();
+    if(error)return out({error:"Could not issue the student-specific result PIN."},500);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"result_checker_pin_issued",entity_type:"result_checker_pin",entity_id:data.id,metadata:{studentId:student.id,regNo:student.reg_no,session,level}});
+    return out({issued:[{id:data.id,pin,regNo:student.reg_no,studentName:student.full_name||"",academicSession:session,level}],warning:"This PIN is linked to this registration number only. It is displayed once; download and distribute securely."});
   }
 
   if (req.method === "POST" && route === "admin/academic/scores") {
@@ -1313,12 +1371,14 @@ Deno.serve(async (req: Request) => {
     if (!ids.length) return out({ error: "Select at least one result to publish." }, 400);
     const { data: gradeSetting } = await db.from("cbt_settings").select("value").eq("key","grade_bands").maybeSingle();
     if (!Array.isArray(gradeSetting?.value) || gradeSetting.value.length === 0) return out({ error: "Configure the College-approved A–F grade boundaries in System Settings before publishing official results." }, 400);
-    const { data: selectedRows, error: selectedError } = await db.from("cbt_academic_results").select("id,grade,status").in("id",ids);
+    const { data: selectedRows, error: selectedError } = await db.from("cbt_academic_results").select("id,grade,status,course_id,level,academic_session,semester").in("id",ids);
     if (selectedError || (selectedRows || []).length !== ids.length) return out({error:"Some selected results could not be loaded."},400);
     if ((selectedRows || []).some((x: any) => x.status !== "Approved")) return out({error:"Results must be submitted and approved before they can be published. Use the Draft → Submitted → Approved workflow first."},409);
     if ((selectedRows || []).some((x: any) => !x.grade)) return out({ error: "Some selected results do not yet have a configured grade. Update the grade policy and recalculate before publishing." }, 400);
     const { data, error } = await db.from("cbt_academic_results").update({ status: "Published", published_at: new Date().toISOString(), updated_by: user.id, updated_at: new Date().toISOString() }).in("id", ids).select("id");
     if (error) return out({ error: "Could not publish selected results." }, 400);
+    const seenScopes=new Set<string>();
+    for(const r of selectedRows||[]){const key=[r.course_id,r.level,r.academic_session,r.semester].join("|");if(seenScopes.has(key))continue;seenScopes.add(key);const positionResult=await recalculateClassPositions(r);if((positionResult as any).error)return out({error:(positionResult as any).error},500);}
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_results_published", entity_type: "results_batch", metadata: { resultIds: ids } });
     return out({ published: data?.length || 0 });
   }
