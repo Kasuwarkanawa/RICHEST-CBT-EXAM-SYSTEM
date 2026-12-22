@@ -316,7 +316,8 @@ Deno.serve(async (req: Request) => {
     if(selectedCodes.error||new Set((selectedCodes.data||[]).map((x:any)=>x.subject_code)).size!==ids.length)return out({error:"Duplicate curriculum subjects were selected. Refresh the subject list and try again."},400);
     const {data:existing}=await db.from("cbt_student_registrations").select("id,status").eq("reg_no",reg).eq("session",session).eq("academic_year",academicYear).maybeSingle();
     if(existing)return out({error:existing.status==="pending"?"Registration is awaiting approval.":"A registration has already been submitted for this session."},409);
-    const securedPin=await makeStudentPassword(pin);\n    const photoExt=photoMime==="image/jpeg"?"jpg":photoMime==="image/png"?"png":"webp";
+    const securedPin=await makeStudentPassword(pin);
+    const photoExt=photoMime==="image/jpeg"?"jpg":photoMime==="image/png"?"png":"webp";
     const photoPath=reg.replace(/[^A-Z0-9_-]/g,"_")+"/"+crypto.randomUUID()+"."+photoExt;
     const {error:uploadError}=await db.storage.from("cbt-student-photos").upload(photoPath,photoBytes,{contentType:photoMime,upsert:false});
     if(uploadError)return out({error:"Passport photo could not be saved privately. Please try again."},400);
