@@ -495,28 +495,6 @@ Deno.serve(async (req: Request) => {
     return out({student:{regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year},letters:(letters||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined}))});
   }
 
-  // Student self-service admission letter. OTP identity must map to a provisioned student profile.
-  if (req.method === "GET" && route === "student/admission-letter") {
-    const authorization = req.headers.get("Authorization") || "";
-    const accessToken = authorization.replace(/^Bearer\\s+/i, "").trim();
-    if (!accessToken) return out({ error: "Student sign-in is required." }, 401);
-    const { data: authData, error: authError } = await db.auth.getUser(accessToken);
-    const authUser = authData?.user;
-    const verifiedEmail = String(authUser?.email || "").trim().toLowerCase();
-    if (authError || !authUser?.id || !verifiedEmail) return out({ error: "Student session is invalid or expired. Sign in again." }, 401);
-    const { data: profile, error: profileError } = await db.from("cbt_student_portal_profiles").select("student_id,email,status").eq("user_id", authUser.id).maybeSingle();
-    if (profileError) return out({ error: "Student portal profile lookup failed." }, 500);
-    if (!profile || profile.status !== "active" || String(profile.email || "").trim().toLowerCase() !== verifiedEmail) return out({ error: "This verified email is not linked to an active student portal account. Contact the Admissions Office." }, 403);
-    const { data: candidate, error: candidateError } = await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,is_active").eq("id", profile.student_id).eq("is_active", true).maybeSingle();
-    if (candidateError) return out({ error: "Student account lookup failed." }, 500);
-    if (!candidate) return out({ error: "The linked student record is inactive or unavailable." }, 404);
-    const { data: letter, error: letterError } = await db.from("cbt_admission_letters").select("id,reference_no,student_id,course_id,entry_level,academic_session,letter_date,signatory_name,signatory_title,status,template_data").eq("student_id", candidate.id).eq("status", "Issued").order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (letterError) return out({ error: "Could not load the admission letter." }, 500);
-    const { data: course, error: courseError } = letter ? await db.from("cbt_courses").select("id,name,code,department").eq("id", letter.course_id).maybeSingle() : { data: null, error: null };
-    if (courseError) return out({ error: "The programme linked to this admission letter could not be verified." }, 500);
-    return out({ student: publicCandidate(candidate), letters: letter ? [{ ...letter, course }] : [] });
-  }
-
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
   if(req.method==="GET"&&route==="admin/academic/departments"){
