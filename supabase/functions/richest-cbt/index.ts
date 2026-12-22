@@ -1003,6 +1003,10 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== b.courseId) return out({ error: "This account is restricted to its assigned course." }, 403);
     const { data: assessmentCourse } = await db.from("cbt_courses").select("department").eq("id", b.courseId).maybeSingle();
     if (!assessmentCourse) return out({ error: "Selected course was not found." }, 404);
+    if (b.subjectId) {
+      const {data: linkedSubject} = await db.from("cbt_subjects").select("id,course_id,level,academic_session,semester").eq("id",b.subjectId).maybeSingle();
+      if (!linkedSubject || linkedSubject.course_id !== b.courseId || linkedSubject.level !== b.level || linkedSubject.academic_session !== String(b.academicSession).trim() || linkedSubject.semester !== String(b.semester || "First Semester")) return out({error:"Selected subject must match the assessment course, level, session and semester."},400);
+    }
     if (user.cbtProfile.assigned_department && assessmentCourse.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     if (!await inCourseLevelScope(user,b.courseId,b.level)) return out({ error: "This assessment level is outside your assigned course/level scope." }, 403);
     const questions = Array.isArray(b.questions) ? b.questions : [];
