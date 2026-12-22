@@ -1,0 +1,5 @@
+create index if not exists cbt_subject_teacher_allocations_subject_fk_idx on public.cbt_subject_teacher_allocations(subject_id);
+create index if not exists cbt_subject_teacher_allocations_course_fk_idx on public.cbt_subject_teacher_allocations(course_id);
+create index if not exists cbt_subject_teacher_allocations_allocated_by_fk_idx on public.cbt_subject_teacher_allocations(allocated_by);
+create index if not exists cbt_result_checker_pins_course_fk_idx on public.cbt_result_checker_pins(course_id);
+create index if not exists cbt_result_checker_pins_created_by_fk_idx on public.cbt_result_checker_pins(created_by);
