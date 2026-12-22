@@ -1133,6 +1133,7 @@ Deno.serve(async (req: Request) => {
       db.from("cbt_admin_profiles").select("user_id,role,status").eq("user_id",b.teacherUserId).maybeSingle(),
       db.from("cbt_subjects").select("id,course_id").eq("id",b.subjectId).maybeSingle(),
     ]);
+    if (!await inCourseLevelScope(user,b.courseId,b.level)) return out({error:"This course and level are outside your authorised academic scope."},403);
     if (!teacher || teacher.status !== "active" || !["lecturer","teacher"].includes(teacher.role)) return out({ error: "Select an active Lecturer/Teacher account." }, 400);
     if (!subject || subject.course_id !== b.courseId) return out({ error: "The selected subject does not belong to this course." }, 400);
     const allocation = { teacher_user_id:b.teacherUserId, subject_id:b.subjectId, course_id:b.courseId, level:b.level, academic_session:String(b.academicSession).slice(0,80), semester:String(b.semester||"First Semester"), is_active:true, allocated_by:user.id, updated_at:new Date().toISOString() };
@@ -1197,6 +1198,11 @@ Deno.serve(async (req: Request) => {
     if(action==="unlock" && role!=="super_admin") return out({error:"Only the Super Admin can unlock official results."},403);
     const {data:records,error:readError}=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,status,is_locked").in("id",ids);
     if(readError || !records?.length) return out({error:"Selected result records could not be loaded."},400);
+    if(role!=="super_admin"){
+      for(const r of records){
+        if(!await inCourseLevelScope(user,r.course_id,r.level))return out({error:"One or more selected results are outside your authorised course/level scope."},403);
+      }
+    }
     if(role==="lecturer"){
       for(const r of records){
         const {data:allocation}=await db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",r.course_id).eq("level",r.level).eq("academic_session",r.academic_session).eq("semester",r.semester).eq("is_active",true).limit(1).maybeSingle();
