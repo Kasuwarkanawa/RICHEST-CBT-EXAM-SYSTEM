@@ -489,9 +489,9 @@ Deno.serve(async (req: Request) => {
     if(error)return out({error:"Could not verify the student record."},500);
     if(!student||!student.is_active)return out({error:"Student record was not found or is inactive."},404);
     if(!student.pin_reset_required)return out({error:"Your PIN is already active. Please use normal login."},409);
-    if(!await verifyStudentPassword(student,temporaryPin))return out({error:"Registration Number or temporary PIN is incorrect."},401);
+    if(!await verifyStudentPassword(student,temporaryPin)){const attempts=Number(student.pin_failed_attempts||0)+1;await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or temporary PIN is incorrect."},attempts>=5?429:401);}
     const secured=await makeStudentPassword(newPin);
-    const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:false,updated_at:new Date().toISOString()}).eq("id",student.id).eq("pin_reset_required",true);
+    const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:false,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id).eq("pin_reset_required",true);
     if(updateError)return out({error:"Could not save your new student PIN."},500);
     await db.from("cbt_audit_logs").insert({action:"student_portal_pin_created",entity_type:"student",entity_id:student.id});
     return out({ok:true,message:"Your private PIN has been created."});
@@ -499,7 +499,7 @@ Deno.serve(async (req: Request) => {
   if(req.method==="POST"&&route==="student/portal-login"){
     const b=await body(req),reg=cleanReg(b.registrationNumber),pin=String(b.pin||"");
     if(!reg||!pin||pin.length>128)return out({error:"Enter your Registration Number and PIN."},400);
-    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,phone_number,email,password_hash,password_salt,pin_reset_required,is_active").eq("reg_no",reg).maybeSingle();
+    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,phone_number,email,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(studentError)return out({error:"Could not verify the student record."},500);
     if(!student||!student.is_active)return out({error:"Student record was not found or is inactive. Contact the Registry."},404);
     if(!await verifyStudentPassword(student,pin))return out({error:"Registration Number or PIN is incorrect."},401);
@@ -544,7 +544,7 @@ Deno.serve(async (req: Request) => {
     if(studentError||!student)return out({error:"Student record not found."},404);
     if(!await inStudentScope(user,student))return out({error:"This student is outside your assigned course or department."},403);
     const bytes=crypto.getRandomValues(new Uint32Array(1)),temporaryPin=String(1000+(bytes[0]%9000)),secured=await makeStudentPassword(temporaryPin);
-    const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:true,updated_at:new Date().toISOString()}).eq("id",student.id);
+    const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:true,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id);
     if(updateError)return out({error:"Could not reset this student PIN."},500);
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_portal_pin_reset",entity_type:"student",entity_id:student.id,metadata:{regNo:student.reg_no}});
     return out({ok:true,regNo:student.reg_no,name:student.full_name,temporaryPin,message:"Share this temporary PIN privately. The student must replace it with a new 4-digit PIN."});
