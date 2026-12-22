@@ -10,7 +10,7 @@ import { GraduationCap, LayoutDashboard, ClipboardList, Users, FileText, Setting
 
 type Tab='menu'|'overview'|'academic'|'exams'|'packages'|'candidates'|'registrations'|'monitor'|'results'|'admission'|'settings';
 type Question={text:string;options:string[];answer:number;};
-type Exam={id:string;title:string;course:string;kind:'Examination'|'Test'|'Classwork'|'Assignment';duration:number;passMark:number;questions:Question[];assigned:string[];status:'Draft'|'Published'|'Closed';};
+type Exam={id:string;title:string;course:string;kind:'Examination'|'Test'|'Classwork'|'Assignment';duration:number;passMark:number;questions:Question[];assigned:string[];status:'Draft'|'Published'|'Closed';malpracticeGuards?:string[];malpracticeNotifications?:boolean;autoSubmission?:boolean;autoLogout?:boolean;};
 type Candidate={regNo:string;name:string;department:string;courseOfStudy?:string;level:string;session?:string;academicYear?:string;photo?:string;};
 type Result={id:string;regNo:string;examId:string;score:number;total:number;date:string;};
 const nav:{id:Tab;label:string;icon:any}[]=[{id:'academic',label:'Academic Dashboard',icon:LayoutDashboard},{id:'exams',label:'Examinations',icon:ClipboardList},{id:'packages',label:'CBT Packages',icon:Download},{id:'candidates',label:'Candidates',icon:Users},{id:'registrations',label:'Student Registration & Subjects',icon:BookOpen},{id:'monitor',label:'Live CBT Monitor',icon:Activity},{id:'results',label:'Results & Reports',icon:FileText},{id:'admission',label:'Admission Letters',icon:GraduationCap},{id:'settings',label:'System Settings',icon:Settings}];
