@@ -373,7 +373,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      <input type="hidden" name="deliveryMode" value="cbt"/><div className="academic-help"><b>Objective CBT — A, B, C, D, E</b><br/>All Classwork, Assignment, Test and Semester Exam questions use five answer options with automatic marking.</div>
      <Field label="Course"><select name="courseId" required><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
      <Field label="Level"><select name="level">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field>
-     <Field label="Academic Session"><input name="academicSession" required defaultValue="2026/2027"/></Field>
+     <Field label="Academic Session"><input name="academicSession" required defaultValue="2025/2026"/></Field>
      <Field label="Semester"><select name="semester"><option>First Semester</option><option>Second Semester</option></select></Field>
      <Field label="Duration (minutes)"><input name="durationMinutes" type="number" min="1" max="600" placeholder="Optional for classwork"/></Field>
      <Field label="Scheduled Start"><input name="startsAt" type="datetime-local"/></Field>
