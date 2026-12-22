@@ -98,7 +98,7 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
   catch(e){setNotice(e instanceof Error?e.message:'PIN generation failed.');}finally{setBusy(false);}
  };
  const printReport=()=>window.print();
- const ranked=useMemo(()=>{
+ const ranked:AnyRow[]=useMemo(()=>{
   const rows=results.filter(r=>r.status==='Published'&&r.level===level&&r.academic_session===session&&(!courseId||r.course_id===courseId));
   const sorted=[...rows].sort((a,b)=>Number(b.total_score||0)-Number(a.total_score||0));
   const ranks=new Map<string,number>();let previous:number|null=null,rank=0;
