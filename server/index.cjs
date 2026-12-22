@@ -336,9 +336,18 @@ const server = http.createServer(async (req, res) => {
         if (action === 'pause') {
           if (attempt.status !== 'paused') { attempt.status = 'paused'; attempt.pausedAt = now; const timer = attemptTimers.get(id); if (timer) clearTimeout(timer); attemptTimers.delete(id); }
         } else if (action === 'resume') {
-          if (attempt.status === 'paused') { attempt.endsAt += Math.max(0, now - (attempt.pausedAt || now)); delete attempt.pausedAt; attempt.status = 'active'; scheduleAttempt(attempt); }
+          if (attempt.status === 'paused' || attempt.status === 'suspended') {
+            const stoppedAt = attempt.status === 'paused'
+              ? Number(attempt.pausedAt) || now
+              : Date.parse(attempt.suspendedAt || '') || now;
+            attempt.endsAt += Math.max(0, now - stoppedAt);
+            delete attempt.pausedAt;
+            delete attempt.suspendedAt;
+            attempt.status = 'active';
+            scheduleAttempt(attempt);
+          }
         } else {
-          attempt.status = 'suspended'; attempt.suspendedAt = new Date().toISOString(); const timer = attemptTimers.get(id); if (timer) clearTimeout(timer); attemptTimers.delete(id);
+          attempt.status = 'suspended'; attempt.suspendedAt = new Date(now).toISOString(); const timer = attemptTimers.get(id); if (timer) clearTimeout(timer); attemptTimers.delete(id);
         }
         attempt.activity = [...(attempt.activity || []), { type: 'admin_' + action, at: new Date().toISOString() }].slice(-200);
         persistAttempts(); audit('candidate_attempt_' + action, { regNo: attempt.regNo, examId: attempt.examId, attemptId: id }); saveDb();
