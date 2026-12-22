@@ -509,3 +509,40 @@
 .academic-admission-conditions li:last-child{padding-bottom:0}
 .academic-document:has(.academic-admission-conditions) .academic-document-brand{align-items:center}
 @media print{.academic-admission-conditions{background:#f7faf8!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* RICHEST official Offer of Provisional Admission — A4 document */
+.ric-admission-letter{position:relative;isolation:isolate;overflow:hidden;min-height:1050px;padding:30px 34px 24px;border:9px double #17675f;outline:1px solid #b99b5d;outline-offset:-15px;background:#fffdf5;color:#202722;font-family:Arial,sans-serif;font-size:13px;line-height:1.48}
+.ric-admission-letter:before{content:"";position:absolute;z-index:-1;inset:0;background-image:url('./richest-school-logo.png');background-repeat:no-repeat;background-position:center 53%;background-size:360px auto;opacity:.075;pointer-events:none}
+.ric-admission-head{display:grid;grid-template-columns:122px 1fr;gap:16px;align-items:center;text-align:center;padding:10px 4px 20px;border-bottom:2px solid #b99b5d}
+.ric-admission-head>img{width:116px;height:116px;object-fit:contain}
+.ric-admission-head h2{font:700 21px/1.22 Georgia,serif;color:#15594f;margin:0 0 5px}
+.ric-admission-head h3{font:700 16px Georgia,serif;color:#15594f;margin:0 0 13px}
+.ric-admission-head b{display:block;font-size:12px;margin:8px 0 17px;color:#202722}
+.ric-admission-head strong{display:inline-block;background:#a13b34;color:#fff5df;border:3px ridge #c6a65d;padding:8px 18px;font:700 19px Georgia,serif;box-shadow:0 2px 0 #71312d}
+.ric-admission-meta{display:flex;justify-content:space-between;gap:16px;margin:19px 0 12px;font-size:12px;font-weight:600}
+.ric-admission-fields{margin-bottom:18px}
+.ric-admission-fields p{display:flex;align-items:baseline;gap:7px;border-bottom:1px solid #71877e;min-height:28px;margin:0;padding:3px 0;font-size:12px}
+.ric-admission-fields p b{font-weight:700}
+.ric-admission-fields p span{margin-left:auto;white-space:nowrap}
+.ric-admission-letter>p{margin:10px 0}
+.ric-admission-underline{border-bottom:1px solid #71877e;padding-bottom:3px}
+.ric-admission-conditions{padding-left:23px;margin:5px 0 13px}
+.ric-admission-conditions li{padding-left:3px;margin:3px 0}
+.ric-admission-signatures{display:grid;grid-template-columns:1fr 112px 1fr;gap:12px;align-items:end;text-align:center;margin:30px 0 12px}
+.ric-admission-signatures>div{display:flex;flex-direction:column;gap:3px}
+.ric-admission-signatures>div span{border-bottom:1px solid #536d64;height:23px;font-size:0}
+.ric-admission-signatures>div b{font-size:12px}
+.ric-admission-signatures img{width:100px;height:100px;object-fit:contain;justify-self:center}
+.ric-admission-footer{display:block;text-align:center;font-size:9px;margin-top:12px}
+.academic-print-overlay:has(.ric-admission-letter) .academic-document{width:210mm;max-width:100%;padding:7mm;background:#fff}
+@media print{
+ body:has(.ric-admission-letter) .academic-print-overlay{position:static!important;display:block!important;background:#fff!important;padding:0!important}
+ body:has(.ric-admission-letter) .academic-print-actions{display:none!important}
+ body:has(.ric-admission-letter) .academic-document{width:194mm!important;max-width:none!important;margin:0 auto!important;padding:0!important;box-shadow:none!important;border:0!important}
+ .ric-admission-letter{min-height:0;padding:9mm 9mm 7mm;border-width:7px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .ric-admission-head h2{font-size:17pt}
+ .ric-admission-head h3{font-size:13pt}
+ .ric-admission-letter{font-size:10pt;line-height:1.35}
+ .ric-admission-conditions li{margin:2px 0}
+}
+@page{size:A4 portrait;margin:7mm}
