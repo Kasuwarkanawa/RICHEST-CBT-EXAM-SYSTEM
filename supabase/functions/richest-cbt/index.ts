@@ -474,9 +474,21 @@ Deno.serve(async (req: Request) => {
     }
     if (req.method === "POST" && action === "activity") {
       const b = await body(req), reg = cleanReg(b.registrationNumber);
-      const { data: a } = await db.from("cbt_attempts").select("activity,status,ends_at").eq("id", attemptId).eq("reg_no", reg).eq("access_token_hash", accessHash).maybeSingle();
+      const { data: a } = await db.from("cbt_attempts").select("*").eq("id", attemptId).eq("reg_no", reg).eq("access_token_hash", accessHash).maybeSingle();
       if (!a || !["active", "paused", "suspended"].includes(a.status)) return out({ error: "This examination is not active." }, 409);
-      const type = String(b.type || "heartbeat").slice(0, 60), now = new Date().toISOString();
+      const nowMs=Date.now(),now = new Date(nowMs).toISOString();
+      if(a.status==="active"&&nowMs>=new Date(a.ends_at).getTime()&&a.exam_snapshot?.auto_submission!==false){
+        const qs=Array.isArray(a.exam_snapshot?.questions)?a.exam_snapshot.questions:[],answers=Array.isArray(a.answers)?a.answers:[];
+        const score=qs.reduce((n:number,q:any,i:number)=>n+(Number.isInteger(answers[i])&&answers[i]===q.answer?1:0),0),total=qs.length,percentage=total?Math.round(score/total*10000)/100:0;
+        const {error:updateError}=await db.from("cbt_attempts").update({status:"submitted",submitted_at:now,score,total,percentage,updated_at:now}).eq("id",attemptId).eq("status","active");
+        if(updateError)return out({error:"Time expired, but automatic submission could not be saved. Please contact the Exam Officer."},500);
+        const {data:result,error:resultError}=await db.from("cbt_results").upsert({attempt_id:attemptId,candidate_id:a.candidate_id,exam_id:a.exam_id,reg_no:reg,score,total,percentage,source:"online",submitted_at:now},{onConflict:"attempt_id"}).select("*").single();
+        if(resultError)return out({error:"Exam was scored but result recording needs administrator review."},500);
+        const academicSynced=await syncOnlineCbtResult(result);
+        await db.from("cbt_audit_logs").insert({action:"student_attempt_auto_submitted",entity_type:"attempt",entity_id:attemptId,metadata:{regNo:reg,score,total,academicSynced}});
+        return out({ok:true,status:"submitted",endsAt:a.ends_at,activeAlerts:[],autoSubmitted:true,result:{id:result.id,regNo:reg,examId:a.exam_id,score,total,percentage,date:now}});
+      }
+      const type = String(b.type || "heartbeat").slice(0, 60);
       const activity = [...(Array.isArray(a.activity) ? a.activity : []), ...(type === "heartbeat" ? [] : [{ type, at: now }])].slice(-100);
       const { error } = await db.from("cbt_attempts").update({ activity, updated_at: now }).eq("id", attemptId);
       if (error) return out({ error: "Could not record examination activity." }, 500);
