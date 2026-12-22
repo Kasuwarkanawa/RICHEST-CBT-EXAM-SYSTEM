@@ -1222,3 +1222,66 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 .candidate-result-grid small{font-size:11px;color:#64746b;font-weight:700;letter-spacing:.06em}
 .candidate-result-grid b{overflow-wrap:anywhere;color:#183d2a}
 @media(max-width:520px){.candidate-result-grid{grid-template-columns:1fr}.candidate-result-score{align-items:flex-start;flex-direction:column}}
+
+/* Official RICHEST provisional admission letter — main institutional template */
+.official-admission-workspace{overflow:hidden}
+.official-admission-letter{width:100%;max-width:920px;margin:22px auto;background:#fffdf4;color:#151b18;font:14px/1.43 Arial,Helvetica,sans-serif;box-shadow:0 5px 24px rgba(12,54,44,.10)}
+.official-admission-inner{position:relative;isolation:isolate;overflow:hidden;margin:0;padding:27px 34px 20px;border:10px double #176b64;outline:2px solid #c6a45c;outline-offset:-16px;background:linear-gradient(135deg,#fffdf5,#fff 48%,#fffdf3)}
+.official-admission-inner:before{content:"";position:absolute;z-index:-1;inset:0;background:url('./richest-school-logo.png') no-repeat center 54%/330px auto;opacity:.075;pointer-events:none}
+.official-admission-inner:after{content:"";position:absolute;z-index:-1;inset:5px;border:1px solid #c6a45c;pointer-events:none}
+.official-admission-header{display:grid;grid-template-columns:135px 1fr;gap:14px;align-items:center;text-align:center;padding:8px 4px 14px}
+.official-admission-header img{width:130px;height:130px;object-fit:contain}
+.official-admission-header h1{font:700 24px/1.2 Georgia,'Times New Roman',serif;color:#15594f;margin:0 0 8px}
+.official-admission-header h2{font:700 19px Georgia,'Times New Roman',serif;color:#15594f;margin:0 0 17px}
+.official-admission-header b{font-size:15px;color:#171b19}
+.official-admission-ribbon{display:flex;justify-content:center;margin:4px auto 16px;text-align:center}
+.official-admission-ribbon span{position:relative;display:inline-block;padding:9px 26px;border:3px ridge #c6a45c;background:linear-gradient(#e8c879,#c49a49);color:#632e25;font:bold 22px Georgia,'Times New Roman',serif;box-shadow:0 4px 0 #7c342d}
+.official-admission-ribbon span:before,.official-admission-ribbon span:after{content:"";position:absolute;top:7px;width:24px;height:35px;background:#8f3031;z-index:-1}
+.official-admission-ribbon span:before{left:-20px;transform:skewY(24deg)}.official-admission-ribbon span:after{right:-20px;transform:skewY(-24deg)}
+.official-admission-reference{display:flex;justify-content:space-between;gap:12px;margin:18px 0 12px;font-size:13px}
+.official-admission-fields{margin:0 0 17px}
+.official-admission-fields p{display:flex;align-items:baseline;gap:7px;min-height:27px;margin:0;padding:3px 0;border-bottom:1px solid #87968e;font-size:13px}
+.official-admission-fields p span{flex:1;min-width:20px}
+.official-admission-fields .duration-label{margin-left:8px}
+.official-admission-inner>p{margin:9px 0}
+.official-admission-line{padding:3px 0;border-bottom:1px solid #87968e}
+.official-admission-conditions{padding-left:24px;margin:4px 0 12px}
+.official-admission-conditions li{padding-left:3px;margin:3px 0}
+.official-admission-deadline{width:58%;margin-top:0!important;border-bottom:1px solid #7b8982;padding-bottom:2px}
+.official-admission-signatures{display:grid;grid-template-columns:1fr 118px 1fr;gap:14px;align-items:end;margin:27px 0 8px;text-align:center}
+.official-admission-signatures>div{display:flex;flex-direction:column;gap:5px}
+.official-admission-signatures>div span{height:24px;border-bottom:1px solid #657b72}
+.official-admission-signatures>div b{font-size:13px}
+.official-admission-signatures img{width:108px;height:108px;object-fit:contain;justify-self:center}
+.official-admission-inner footer{margin-top:8px;text-align:center;font-size:10px}
+@media(max-width:680px){
+ .official-admission-inner{padding:19px 16px 16px;border-width:7px;font-size:11px}
+ .official-admission-header{grid-template-columns:76px 1fr;gap:8px}
+ .official-admission-header img{width:74px;height:74px}
+ .official-admission-header h1{font-size:13px}
+ .official-admission-header h2{font-size:12px;margin-bottom:9px}
+ .official-admission-header b{font-size:9px}
+ .official-admission-ribbon span{font-size:13px;padding:7px 13px}
+ .official-admission-reference,.official-admission-fields p{font-size:10px}
+ .official-admission-fields p{flex-wrap:wrap}
+ .official-admission-fields p span{min-width:45%}
+ .official-admission-fields .duration-label{margin-left:0}
+ .official-admission-signatures{grid-template-columns:1fr 65px 1fr;gap:7px}
+ .official-admission-signatures img{width:62px;height:62px}
+ .official-admission-signatures>div b{font-size:9px}
+ .official-admission-inner footer{font-size:8px}
+}
+@media print{
+ body:has(.official-admission-letter) *{visibility:hidden!important}
+ body:has(.official-admission-letter) .official-admission-letter,body:has(.official-admission-letter) .official-admission-letter *{visibility:visible!important}
+ body:has(.official-admission-letter) .official-admission-letter{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;margin:0!important;box-shadow:none!important}
+ body:has(.official-admission-letter) .official-admission-inner{padding:8mm 8mm 6mm;border-width:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body:has(.official-admission-letter) .official-admission-header h1{font-size:17pt}
+ body:has(.official-admission-letter) .official-admission-header h2{font-size:13pt}
+ body:has(.official-admission-letter) .official-admission-inner{font-size:9pt;line-height:1.32}
+ body:has(.official-admission-letter) .official-admission-ribbon span{font-size:17pt}
+ body:has(.official-admission-letter) .official-admission-signatures{margin-top:16px}
+ body:has(.official-admission-letter) .official-admission-signatures img{width:75px;height:75px}
+ body:has(.official-admission-letter) .official-admission-inner footer{font-size:7pt}
+ body:has(.official-admission-letter) .official-admission-workspace .primary{display:none!important}
+}
