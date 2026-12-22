@@ -43,7 +43,7 @@ export default function App(){
  const [lanStatus,setLanStatus]=useState('Checking secure connection');
  const [lanToken,setLanToken]=useState<string>(()=>sessionStorage.getItem('richest-cloud-token')||'');
  const [lanBusy,setLanBusy]=useState(false),[localAdminMode,setLocalAdminMode]=useState(false),[localAdminSetupRequired,setLocalAdminSetupRequired]=useState(false),[cloudAvailable,setCloudAvailable]=useState(false),[preferLocalAdmin,setPreferLocalAdmin]=useState(BUILD_MODE==='offline');
- const visibleNav=useMemo(()=>nav.filter(item=>(NAV_PERMISSIONS[item.id]||[]).some(key=>canProfileUse(currentAdminProfile,localAdminMode,key))),[currentAdminProfile,localAdminMode]);
+ const visibleNav=useMemo(()=>nav.filter(item=>(!localAdminMode||item.id!=='results-management')&&(NAV_PERMISSIONS[item.id]||[]).some(key=>canProfileUse(currentAdminProfile,localAdminMode,key))),[currentAdminProfile,localAdminMode]);
  const currentAdminPermissions=useMemo(()=>Object.fromEntries(['students','courses','assessments','results','admissions','admins','settings','cbt'].map(key=>[key,canProfileUse(currentAdminProfile,localAdminMode,key)])),[currentAdminProfile,localAdminMode]);
 
  useEffect(()=>{
