@@ -17,12 +17,11 @@ export default function StudentPortal({onBack}:Props){
  const [email,setEmail]=useState('');
  const [code,setCode]=useState('');
  const [sent,setSent]=useState(false);
- const [token,setToken]=useState('');
  const [data,setData]=useState<PortalData|null>(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  const sendCode=async()=>{setMessage('');setBusy(true);try{const result=await supabase.auth.signInWithOtp({email:email.trim().toLowerCase(),options:{shouldCreateUser:false}});if(result.error)throw result.error;setSent(true);setMessage('A one-time verification code has been sent to your registered student email.');}catch(e){setMessage(e instanceof Error?e.message:'Could not send the verification code.');}finally{setBusy(false)}};
- const verify=async()=>{setMessage('');setBusy(true);try{const result=await supabase.auth.verifyOtp({email:email.trim().toLowerCase(),token:code.trim(),type:'email'});if(result.error||!result.data.session)throw result.error||new Error('Verification did not create a secure session.');const access=result.data.session.access_token;const portal=await studentPortalRequest('/student/admission-letter',access);setToken(access);setData(portal);setMessage('Your student identity has been verified.');}catch(e){setMessage(e instanceof Error?e.message:'Verification failed. Check the code and try again.');}finally{setBusy(false)}};
+ const verify=async()=>{setMessage('');setBusy(true);try{const result=await supabase.auth.verifyOtp({email:email.trim().toLowerCase(),token:code.trim(),type:'email'});if(result.error||!result.data.session)throw result.error||new Error('Verification did not create a secure session.');const access=result.data.session.access_token;const portal=await studentPortalRequest('/student/admission-letter',access);setData(portal);setMessage('Your student identity has been verified.');}catch(e){setMessage(e instanceof Error?e.message:'Verification failed. Check the code and try again.');}finally{setBusy(false)}};
  const signOut=async()=>{await supabase.auth.signOut();setToken('');setData(null);setCode('');setSent(false);setMessage('');};
  const letter=data?.letters?.[0];
  const conditions=String(letter?.template_data?.conditions||'').split(/\\n|\n/).map(x=>x.trim()).filter(Boolean);
