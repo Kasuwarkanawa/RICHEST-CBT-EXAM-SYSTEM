@@ -190,7 +190,7 @@ function newAccessToken() {
 function studentExam(exam: any) {
   return {
     id: exam.id, title: exam.title, course: exam.course, kind: exam.kind,
-    duration: exam.duration_minutes, questionCount: Array.isArray(exam.questions) ? exam.questions.length : 0,
+    duration: exam.duration_minutes, passMark:Number(exam.pass_mark)||50, questionCount: Array.isArray(exam.questions) ? exam.questions.length : 0,
     malpracticeGuards:Array.isArray(exam.malpractice_guards)?exam.malpractice_guards:['tab_hidden','window_blur','fullscreen_exit','copy_attempt','paste_attempt','context_menu','developer_tools_shortcut'],
     malpracticeNotifications:exam.malpractice_notifications!==false,
     autoSubmission:exam.auto_submission!==false,
