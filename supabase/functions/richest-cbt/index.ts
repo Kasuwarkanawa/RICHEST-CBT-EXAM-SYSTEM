@@ -89,6 +89,29 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
   return error ? { error: "Score saved, but the academic result could not be recalculated." } : { result };
 }
 
+
+async function recalculateClassPositions(scope: any) {
+  const {data: rows, error} = await db.from("cbt_academic_results")
+    .select("id,total_score")
+    .eq("course_id",scope.course_id)
+    .eq("level",scope.level)
+    .eq("academic_session",scope.academic_session)
+    .eq("semester",scope.semester)
+    .eq("status","Published")
+    .order("total_score",{ascending:false});
+  if(error) return {error:"Could not calculate class positions."};
+  let previous:number|null=null, rank=0;
+  const updates=(rows||[]).map((row:any,index:number)=>{
+    const score=Number(row.total_score||0);
+    if(previous===null||score<previous)rank=index+1;
+    previous=score;
+    return db.from("cbt_academic_results").update({class_position:rank}).eq("id",row.id);
+  });
+  const results=await Promise.all(updates);
+  if(results.some((x:any)=>x.error))return {error:"Could not save all class positions."};
+  return {count:updates.length};
+}
+
 async function ensureCbtAttemptResult(attempt: any): Promise<{ result: any | null; error: any | null }> {
   if (!attempt || attempt.status !== "submitted" || !attempt.submitted_at) {
     return { result: null, error: new Error("Attempt has not been submitted.") };
@@ -1260,6 +1283,10 @@ Deno.serve(async (req: Request) => {
     if(action==="unlock"){patch.is_locked=false;patch.locked_at=null;}
     const {data,error}=await db.from("cbt_academic_results").update(patch).in("id",ids).select("id");
     if(error)return out({error:"Could not apply result workflow action."},400);
+    if(action==="publish"){
+      const seen=new Set<string>();
+      for(const r of records){const key=[r.course_id,r.level,r.academic_session,r.semester].join("|");if(seen.has(key))continue;seen.add(key);const positionResult=await recalculateClassPositions(r);if((positionResult as any).error)return out({error:(positionResult as any).error},500);}
+    }
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_results_"+action,entity_type:"results_batch",metadata:{resultIds:ids}});
     return out({updated:data?.length||0,action});
   }
@@ -1344,12 +1371,14 @@ Deno.serve(async (req: Request) => {
     if (!ids.length) return out({ error: "Select at least one result to publish." }, 400);
     const { data: gradeSetting } = await db.from("cbt_settings").select("value").eq("key","grade_bands").maybeSingle();
     if (!Array.isArray(gradeSetting?.value) || gradeSetting.value.length === 0) return out({ error: "Configure the College-approved A–F grade boundaries in System Settings before publishing official results." }, 400);
-    const { data: selectedRows, error: selectedError } = await db.from("cbt_academic_results").select("id,grade,status").in("id",ids);
+    const { data: selectedRows, error: selectedError } = await db.from("cbt_academic_results").select("id,grade,status,course_id,level,academic_session,semester").in("id",ids);
     if (selectedError || (selectedRows || []).length !== ids.length) return out({error:"Some selected results could not be loaded."},400);
     if ((selectedRows || []).some((x: any) => x.status !== "Approved")) return out({error:"Results must be submitted and approved before they can be published. Use the Draft → Submitted → Approved workflow first."},409);
     if ((selectedRows || []).some((x: any) => !x.grade)) return out({ error: "Some selected results do not yet have a configured grade. Update the grade policy and recalculate before publishing." }, 400);
     const { data, error } = await db.from("cbt_academic_results").update({ status: "Published", published_at: new Date().toISOString(), updated_by: user.id, updated_at: new Date().toISOString() }).in("id", ids).select("id");
     if (error) return out({ error: "Could not publish selected results." }, 400);
+    const seenScopes=new Set<string>();
+    for(const r of selectedRows||[]){const key=[r.course_id,r.level,r.academic_session,r.semester].join("|");if(seenScopes.has(key))continue;seenScopes.add(key);const positionResult=await recalculateClassPositions(r);if((positionResult as any).error)return out({error:(positionResult as any).error},500);}
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_results_published", entity_type: "results_batch", metadata: { resultIds: ids } });
     return out({ published: data?.length || 0 });
   }
