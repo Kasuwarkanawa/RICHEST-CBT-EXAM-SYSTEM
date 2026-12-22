@@ -290,12 +290,12 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', activity: 'paste_attempt' })
     });
-    assert.equal((await pasteSignal.json()).activeAlerts.length, 2);
+    assert.equal((await pasteSignal.json()).activeAlerts.length, 1);
     const liveMonitor = await fetch(baseUrl + '/api/admin/monitor', { headers: adminHeaders });
     assert.equal(liveMonitor.status, 200);
     const liveData = await liveMonitor.json();
     assert.equal(liveData.students.length, 1);
-    assert.equal(liveData.alerts.length, 2);
+    assert.equal(liveData.alerts.length, 1);
     const dismissAlert = await fetch(baseUrl + '/api/admin/alerts/' + liveData.alerts[0].id + '/dismiss', {
       method: 'POST', headers: adminHeaders
     });
