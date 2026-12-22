@@ -386,10 +386,10 @@ function ExamEditor({exam,candidates,onSave,onExport}:{exam:Exam;candidates:Cand
  const [assigned,setAssigned]=useState<string[]>(exam.assigned);
  const [filterLevel,setFilterLevel]=useState('all'),[filterCourse,setFilterCourse]=useState('all');
  const filteredCandidates=candidates.filter(c=>(filterLevel==='all'||String(c.level).toLowerCase().includes(filterLevel))&&(filterCourse==='all'||(c.courseOfStudy||c.department)===filterCourse));
- const add=()=>{if(!question.trim()||opts.some(x=>!x.trim()))return;onSave({...exam,questions:[...exam.questions,{text:question.trim(),options:opts.map(x=>x.trim()),answer:Number(answer)}]});setQuestion('');setOpts(['','','','','']);setAnswer('0');};
+ const add=()=>{if(!question.trim()||opts.some(x=>!x.trim()))return;onSave({...exam,questions:[...exam.questions,{text:question.trim(),options:opts.map(x=>x.trim()),answer:Number(answer)}],status:"Draft"});setQuestion('');setOpts(['','','','','']);setAnswer('0');};
  const toggle=(regNo:string)=>setAssigned(old=>old.includes(regNo)?old.filter(x=>x!==regNo):[...old,regNo]);
  const finishQuestions=()=>{if(!exam.questions.length){return;}setStage('assign');setAssigned(exam.assigned);};
- const saveAssignment=()=>{if(!assigned.length)return;onSave({...exam,assigned:[...new Set(assigned)]});};
+ const saveAssignment=()=>{if(!assigned.length)return;onSave({...exam,assigned:[...new Set(assigned)],status:"Draft"});};
  return <div className="exam-editor">
   <h4>Manage: {exam.title}</h4>
   <div className="exam-workflow-steps" aria-label="Assessment setup steps"><span className={stage==='questions'?'active':''}>1. Complete questions & answers</span><span className={stage==='assign'?'active':''}>2. Assign students</span><span className={exam.status==='Published'&&exam.assigned.length?'active':''}>3. Create CBT package</span></div>
