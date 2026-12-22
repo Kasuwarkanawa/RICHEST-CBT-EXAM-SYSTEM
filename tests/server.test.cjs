@@ -187,6 +187,20 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(offlineResult.source, 'offline_import');
     assert.equal(offlineResult.date, '2026-11-30T10:00:00.000Z');
 
+    const replayedOfflineImport = await fetch(baseUrl + '/api/admin/results', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ id: 'offline-result-001', regNo: 'RICHEST/TEST/001', examId: 'test-exam-001', score: 7, total: 10, source: 'offline_import', date: '2026-11-30T10:00:00.000Z' })
+    });
+    assert.equal(replayedOfflineImport.status, 200);
+    assert.equal((await replayedOfflineImport.json()).alreadyImported, true);
+
+    const conflictingOfflineImport = await fetch(baseUrl + '/api/admin/results', {
+      method: 'POST', headers: adminHeaders,
+      body: JSON.stringify({ id: 'offline-result-001', regNo: 'RICHEST/TEST/001', examId: 'test-exam-001', score: 9, total: 10, source: 'offline_import', date: '2026-11-30T10:00:00.000Z' })
+    });
+    assert.equal(conflictingOfflineImport.status, 409);
+    assert.match((await conflictingOfflineImport.json()).error, /different data/);
+
     const protectedCandidateDelete = await fetch(baseUrl + '/api/admin/candidates/RICHEST%2FTEST%2F001', {
       method: 'DELETE', headers: adminHeaders
     });
