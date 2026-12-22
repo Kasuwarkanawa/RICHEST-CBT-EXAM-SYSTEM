@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Award, BookOpen, ChartColumn, CheckCircle2, ClipboardList, Download, FileSpreadsheet, Lock, Printer, RefreshCw, ShieldCheck, Upload, Users } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Download, FileSpreadsheet, Lock, Printer, RefreshCw, Upload, Users } from 'lucide-react';
 import { cloudRequest } from './cloud';
 import './students-results.css';
 
