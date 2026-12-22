@@ -171,7 +171,7 @@ function safeExam(exam) {
   return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, passMark: exam.passMark, questions: exam.questions.map(({ text, options }) => ({ text, options })), assigned: exam.assigned, status: exam.status,malpracticeGuards:Array.isArray(exam.malpracticeGuards)?exam.malpracticeGuards:['tab_hidden','window_blur','fullscreen_exit','copy_attempt','paste_attempt','context_menu','developer_tools_shortcut'],malpracticeNotifications:exam.malpracticeNotifications!==false,autoSubmission:exam.autoSubmission!==false,autoLogout:exam.autoLogout!==false };
 }
 function sendCandidateExam(exam) {
-  return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, questionCount: exam.questions.length,malpracticeGuards:Array.isArray(exam.malpracticeGuards)?exam.malpracticeGuards:['tab_hidden','window_blur','fullscreen_exit','copy_attempt','paste_attempt','context_menu','developer_tools_shortcut'],malpracticeNotifications:exam.malpracticeNotifications!==false,autoSubmission:exam.autoSubmission!==false,autoLogout:exam.autoLogout!==false };
+  return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, passMark:exam.passMark, questionCount: exam.questions.length,malpracticeGuards:Array.isArray(exam.malpracticeGuards)?exam.malpracticeGuards:['tab_hidden','window_blur','fullscreen_exit','copy_attempt','paste_attempt','context_menu','developer_tools_shortcut'],malpracticeNotifications:exam.malpracticeNotifications!==false,autoSubmission:exam.autoSubmission!==false,autoLogout:exam.autoLogout!==false };
 }
 function completeAttempt(attempt, answers, forcedByTimer) {
   if (!attempt || attempt.submitted) return null;
