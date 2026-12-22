@@ -1182,7 +1182,7 @@ Deno.serve(async (req: Request) => {
     const cs = [...candidateByReg.values()];
     const es = exams.filter((x: any) => uuid(x.id)).map((x: any) => ({
       id: x.id, title: String(x.title || "").slice(0, 200), course: String(x.course || "").slice(0, 160),
-      kind: x.kind === "Test" ? "Test" : "Examination", duration_minutes: Math.max(1, Math.min(600, Number(x.duration) || 1)),
+      kind: ["Examination","Test","Classwork","Assignment"].includes(String(x.kind)) ? String(x.kind) : "Examination", duration_minutes: Math.max(1, Math.min(600, Number(x.duration) || 1)),
       pass_mark: Math.max(0, Math.min(100, Number(x.passMark) || 0)), questions: Array.isArray(x.questions) ? x.questions : [],
       assigned_reg_nos: Array.isArray(x.assigned) ? x.assigned.map(cleanReg) : [], status: ["Draft", "Published", "Closed"].includes(x.status) ? x.status : "Draft", created_by: user.id,
     })).filter((x: any) => x.title && x.course);
