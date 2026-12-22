@@ -495,6 +495,21 @@ Deno.serve(async (req: Request) => {
     return out({student:{regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year},letters:(letters||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined}))});
   }
 
+  // Student self-service admission letter: verify the existing CBT password on every request.
+  if (req.method === "POST" && route === "student/admission-letter") {
+    const b = await body(req), reg = cleanReg(b.registrationNumber), password = String(b.password || "");
+    if (!reg || !password) return out({ error: "Enter your registration number and student password." }, 400);
+    const { data: candidate, error: candidateError } = await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,is_active,password_hash,password_salt").eq("reg_no", reg).eq("is_active", true).maybeSingle();
+    if (candidateError) return out({ error: "Student account lookup failed." }, 500);
+    if (!candidate || !await verifyStudentPassword(candidate, password)) return out({ error: "Student registration number or password is incorrect." }, 401);
+    const { data: letter, error: letterError } = await db.from("cbt_admission_letters").select("id,reference_no,student_id,course_id,entry_level,academic_session,letter_date,signatory_name,signatory_title,status,template_data").eq("student_id", candidate.id).eq("status", "Issued").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (letterError) return out({ error: "Could not load the admission letter." }, 500);
+    if (!letter) return out({ error: "No issued admission letter is available for this student. Contact the Admissions Office." }, 404);
+    const { data: course, error: courseError } = await db.from("cbt_courses").select("id,name,department").eq("id", letter.course_id).maybeSingle();
+    if (courseError || !course) return out({ error: "The programme linked to this admission letter could not be verified." }, 500);
+    return out({ letter, student: publicCandidate(candidate), course });
+  }
+
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
   if(req.method==="GET"&&route==="admin/academic/departments"){
