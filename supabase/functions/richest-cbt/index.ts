@@ -191,6 +191,10 @@ function studentExam(exam: any) {
   return {
     id: exam.id, title: exam.title, course: exam.course, kind: exam.kind,
     duration: exam.duration_minutes, questionCount: Array.isArray(exam.questions) ? exam.questions.length : 0,
+    malpracticeGuards:Array.isArray(exam.malpractice_guards)?exam.malpractice_guards:[],
+    malpracticeNotifications:exam.malpractice_notifications!==false,
+    autoSubmission:exam.auto_submission!==false,
+    autoLogout:exam.auto_logout!==false,
   };
 }
 Deno.serve(async (req: Request) => {
@@ -430,7 +434,7 @@ Deno.serve(async (req: Request) => {
     const shuffle=(items:any[])=>{for(let i=items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]];}return items;};
     if(exam.shuffle_options)questionSet=questionSet.map((q:any)=>{const options=q.options.map((value:string,index:number)=>({value,index}));shuffle(options);return {...q,options:options.map((x:any)=>x.value),answer:options.findIndex((x:any)=>x.index===q.answer)};});
     if(exam.shuffle_questions)shuffle(questionSet);
-    const snapshot = { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration_minutes: duration, pass_mark: Number(exam.pass_mark), max_attempts:maxAttempts, questions: questionSet };
+    const snapshot = { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration_minutes: duration, pass_mark: Number(exam.pass_mark), max_attempts:maxAttempts,malpractice_guards:Array.isArray(exam.malpractice_guards)?exam.malpractice_guards:[],malpractice_notifications:exam.malpractice_notifications!==false,auto_submission:exam.auto_submission!==false,auto_logout:exam.auto_logout!==false,questions: questionSet };
     const { data: attempt, error } = await db.from("cbt_attempts").insert({
       candidate_id: candidate.id, exam_id: exam.id, reg_no: reg, exam_snapshot: snapshot,
       answers: [], ends_at: endsAt, status: "active", activity: [], access_token_hash: await hashAccessToken(accessToken),
@@ -1022,6 +1026,8 @@ Deno.serve(async (req: Request) => {
         duration_minutes: exam.duration, pass_mark: exam.passMark, questions: exam.questions,
         shuffle_questions:exam.shuffleQuestions, shuffle_options:exam.shuffleOptions, max_attempts:exam.maxAttempts,
         starts_at:exam.startsAt, ends_at:exam.endsAt,
+        malpractice_guards:exam.malpracticeGuards,malpractice_notifications:exam.malpracticeNotifications,
+        auto_submission:exam.autoSubmission,auto_logout:exam.autoLogout,
         assigned_reg_nos: exam.assigned, status: "Published", created_by: user.id, updated_at: new Date().toISOString()
       }, { onConflict: "id" });
       if (cloudExamError) return out({ error: "Could not publish this approved assessment to the secure online CBT service." }, 400);
