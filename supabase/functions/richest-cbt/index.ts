@@ -552,6 +552,24 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_portal_pin_reset",entity_type:"student",entity_id:student.id,metadata:{regNo:student.reg_no}});
     return out({ok:true,regNo:student.reg_no,name:student.full_name,temporaryPin,message:"Share this temporary PIN privately. The student must replace it with a new 4-digit PIN."});
   }
+  if(req.method==="POST"&&route==="admin/student-pins/bulk-issue"){
+    if(forbidden(user,"students"))return out({error:"You do not have permission to issue student PINs."},403);
+    const {data:students,error}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level").eq("is_active",true).eq("pin_reset_required",true).order("department").order("course_of_study").order("level").order("full_name").limit(1000);
+    if(error)return out({error:"Could not load students awaiting PIN activation."},500);
+    const scoped=[]; for(const student of students||[])if(await inStudentScope(user,student))scoped.push(student);
+    if(!scoped.length)return out({issued:[],count:0,message:"No active students are awaiting initial PIN activation."});
+    const issued:any[]=[];
+    for(const student of scoped){
+      const bytes=crypto.getRandomValues(new Uint32Array(1));
+      const temporaryPin=String(1000+(bytes[0]%9000));
+      const secured=await makeStudentPassword(temporaryPin);
+      const {data:updated,error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:true,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id).eq("is_active",true).eq("pin_reset_required",true).select("id").maybeSingle();
+      if(updateError||!updated)continue;
+      issued.push({regNo:student.reg_no,name:student.full_name,department:student.department,course:student.course_of_study,level:student.level,temporaryPin});
+      await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_portal_bulk_pin_issued",entity_type:"student",entity_id:student.id,metadata:{regNo:student.reg_no}});
+    }
+    return out({issued,count:issued.length,requested:scoped.length,message:"Temporary PINs were generated. Download the one-time credential sheet and share each PIN privately."});
+  }
   if(req.method==="GET"&&route==="admin/academic/departments"){
     if(forbidden(user,"courses"))return out({error:"You do not have permission to manage departments."},403);
     const {data,error}=await db.from("cbt_settings").select("value").eq("key","departments").maybeSingle();
