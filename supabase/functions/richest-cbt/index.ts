@@ -66,8 +66,9 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
   if (current?.is_locked || (current && current.status !== "Draft")) return { error: "This result has been submitted, approved, published or locked. An authorised administrator must reopen it before editing." };
   const relevant = assessments || [];
   const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
+  const componentOf = (x:any) => x.result_component || (/\\bca[ _-]*1\\b|first ca/i.test(String(x.title||"")) ? "CA1" : /\\bca[ _-]*2\\b|second ca/i.test(String(x.title||"")) ? "CA2" : /exam/i.test(String(x.title||"")) ? "EXAM" : /classwork/i.test(String(x.title||"")) ? "CLASSWORK" : null);
   const group = (component: string, fallback: number, legacyType?: string) => {
-    const rows = relevant.filter((x: any) => x.result_component === component || (!x.result_component && legacyType && x.assessment_type === legacyType));
+    const rows = relevant.filter((x: any) => componentOf(x) === component || (component === "LEGACY_CA" && !componentOf(x) && x.assessment_type === "Test (CA)") || (!componentOf(x) && legacyType && x.assessment_type === legacyType));
     return { score: rows.reduce((n: number, x: any) => n + (scoreMap.get(x.id) || 0), 0), max: rows.reduce((n: number, x: any) => n + Number(x.max_marks), 0) || fallback };
   };
   const cw = group("CLASSWORK", 10, "Classwork");
