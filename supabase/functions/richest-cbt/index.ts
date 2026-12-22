@@ -56,6 +56,23 @@ async function signedStudentPhoto(value:unknown):Promise<string> {
  const {data,error}=await db.storage.from('cbt-student-photos').createSignedUrl(objectPath,300);
  return error?'':data?.signedUrl||'';
 }
+async function ensureCbtAttemptResult(attempt: any): Promise<{ result: any | null; error: any | null }> {
+  if (!attempt || attempt.status !== "submitted" || !attempt.submitted_at) {
+    return { result: null, error: new Error("Attempt has not been submitted.") };
+  }
+  const { data, error } = await db.from("cbt_results").upsert({
+    attempt_id: attempt.id,
+    candidate_id: attempt.candidate_id,
+    exam_id: attempt.exam_id,
+    reg_no: attempt.reg_no,
+    score: Number(attempt.score) || 0,
+    total: Number(attempt.total) || 0,
+    percentage: Number(attempt.percentage) || 0,
+    source: "online",
+    submitted_at: attempt.submitted_at,
+  }, { onConflict: "attempt_id" }).select("*").single();
+  return { result: data || null, error: error || null };
+}
 async function syncOnlineCbtResult(result: any): Promise<boolean> {
   try {
     const [{ data: assessment }, { data: student }] = await Promise.all([
@@ -455,6 +472,11 @@ Deno.serve(async (req: Request) => {
       const { data: a } = await db.from("cbt_attempts").select("*").eq("id", attemptId).eq("reg_no", reg).eq("access_token_hash", accessHash).maybeSingle();
       if (!a) return out({ error: "Saved examination was not found." }, 404);
       const snap = a.exam_snapshot;
+      if (a.status === "submitted") {
+        const { result: savedResult, error: saveError } = await ensureCbtAttemptResult(a);
+        if (saveError || !savedResult) return out({ error: "Your exam is submitted, but result recovery needs administrator review." }, 500);
+        await syncOnlineCbtResult(savedResult);
+      }
       const { data: candidateRecord } = await db.from("cbt_candidates").select("reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url").eq("id", a.candidate_id).maybeSingle();
       const candidate = candidateRecord ? { ...publicCandidate(candidateRecord), photo: await signedStudentPhoto(candidateRecord.photo_url) } : null;
       return out({ attemptId: a.id, endsAt: a.ends_at, status: a.status, submitted: a.status === "submitted", answers: a.answers || [], candidate, result: a.status === "submitted" ? { id: a.id, regNo: a.reg_no, examId: a.exam_id, score: a.score, total: a.total, percentage: a.percentage, date: a.submitted_at } : null, exam: { ...studentExam(snap), questions: (snap.questions || []).map((q: any) => ({ text: q.text, options: q.options })) } });
@@ -503,8 +525,10 @@ Deno.serve(async (req: Request) => {
       const { data: a } = await db.from("cbt_attempts").select("*").eq("id", attemptId).eq("reg_no", reg).eq("access_token_hash", accessHash).maybeSingle();
       if (!a) return out({ error: "Examination attempt was not found." }, 404);
       if (a.status === "submitted") {
-        const academicSynced = await syncOnlineCbtResult({ candidate_id: a.candidate_id, exam_id: a.exam_id, score: a.score, total: a.total });
-        return out({ ok: true, academicSynced, result: { id: a.id, regNo: a.reg_no, examId: a.exam_id, score: a.score, total: a.total, percentage: a.percentage, date: a.submitted_at } });
+        const { result: savedResult, error: saveError } = await ensureCbtAttemptResult(a);
+        if (saveError || !savedResult) return out({ error: "Exam is submitted, but its result could not be recovered. Please contact the Exam Officer." }, 500);
+        const academicSynced = await syncOnlineCbtResult(savedResult);
+        return out({ ok: true, academicSynced, result: { id: savedResult.id, regNo: a.reg_no, examId: a.exam_id, score: savedResult.score, total: savedResult.total, percentage: savedResult.percentage, date: savedResult.submitted_at } });
       }
       if (a.status !== "active" && a.status !== "paused") return out({ error: "This examination cannot be submitted." }, 409);
       const snapshot = a.exam_snapshot, qs = snapshot.questions || [], answers = Array.isArray(a.answers) ? a.answers : [];
