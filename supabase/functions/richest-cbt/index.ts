@@ -495,19 +495,23 @@ Deno.serve(async (req: Request) => {
     return out({student:{regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year},letters:(letters||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined}))});
   }
 
-  // Student self-service admission letter: verify the existing CBT password on every request.
-  if (req.method === "POST" && route === "student/admission-letter") {
-    const b = await body(req), reg = cleanReg(b.registrationNumber), password = String(b.password || "");
-    if (!reg || !password) return out({ error: "Enter your registration number and student password." }, 400);
-    const { data: candidate, error: candidateError } = await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,is_active,password_hash,password_salt").eq("reg_no", reg).eq("is_active", true).maybeSingle();
+  // Student self-service admission letter. Supabase email OTP establishes the identity;
+  // the verified auth email is matched to exactly one active candidate record.
+  if (req.method === "GET" && route === "student/admission-letter") {
+    const authorization = req.headers.get("Authorization") || "";
+    const accessToken = authorization.replace(/^Bearer\\s+/i, "").trim();
+    if (!accessToken) return out({ error: "Student sign-in is required." }, 401);
+    const { data: authData, error: authError } = await db.auth.getUser(accessToken);
+    const verifiedEmail = String(authData?.user?.email || "").trim().toLowerCase();
+    if (authError || !verifiedEmail) return out({ error: "Student session is invalid or expired. Sign in again." }, 401);
+    const { data: candidate, error: candidateError } = await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,is_active,email").ilike("email", verifiedEmail).eq("is_active", true).maybeSingle();
     if (candidateError) return out({ error: "Student account lookup failed." }, 500);
-    if (!candidate || !await verifyStudentPassword(candidate, password)) return out({ error: "Student registration number or password is incorrect." }, 401);
+    if (!candidate) return out({ error: "No active student record is linked to this verified email. Contact the Admissions Office." }, 404);
     const { data: letter, error: letterError } = await db.from("cbt_admission_letters").select("id,reference_no,student_id,course_id,entry_level,academic_session,letter_date,signatory_name,signatory_title,status,template_data").eq("student_id", candidate.id).eq("status", "Issued").order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (letterError) return out({ error: "Could not load the admission letter." }, 500);
-    if (!letter) return out({ error: "No issued admission letter is available for this student. Contact the Admissions Office." }, 404);
-    const { data: course, error: courseError } = await db.from("cbt_courses").select("id,name,department").eq("id", letter.course_id).maybeSingle();
-    if (courseError || !course) return out({ error: "The programme linked to this admission letter could not be verified." }, 500);
-    return out({ letter, student: publicCandidate(candidate), course });
+    const { data: course, error: courseError } = letter ? await db.from("cbt_courses").select("id,name,code,department").eq("id", letter.course_id).maybeSingle() : { data: null, error: null };
+    if (courseError) return out({ error: "The programme linked to this admission letter could not be verified." }, 500);
+    return out({ student: publicCandidate(candidate), letters: letter ? [{ ...letter, course }] : [] });
   }
 
   const user = await admin(req);
