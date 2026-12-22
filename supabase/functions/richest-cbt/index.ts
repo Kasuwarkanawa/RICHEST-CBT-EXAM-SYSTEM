@@ -56,6 +56,38 @@ async function signedStudentPhoto(value:unknown):Promise<string> {
  const {data,error}=await db.storage.from('cbt-student-photos').createSignedUrl(objectPath,300);
  return error?'':data?.signedUrl||'';
 }
+
+async function recalculateAcademicAggregate(assessment: any, student: any, actorId: string) {
+  const [{ data: assessments }, { data: scores }, { data: current }] = await Promise.all([
+    db.from("cbt_assessments").select("id,assessment_type,result_component,max_marks").eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester),
+    db.from("cbt_assessment_scores").select("assessment_id,score").eq("student_id", student.id),
+    db.from("cbt_academic_results").select("id,status,is_locked").eq("student_id", student.id).eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester).maybeSingle(),
+  ]);
+  if (current?.is_locked || (current && current.status !== "Draft")) return { error: "This result has been submitted, approved, published or locked. An authorised administrator must reopen it before editing." };
+  const relevant = assessments || [];
+  const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
+  const group = (component: string, fallback: number, legacyType?: string) => {
+    const rows = relevant.filter((x: any) => x.result_component === component || (!x.result_component && legacyType && x.assessment_type === legacyType));
+    return { score: rows.reduce((n: number, x: any) => n + (scoreMap.get(x.id) || 0), 0), max: rows.reduce((n: number, x: any) => n + Number(x.max_marks), 0) || fallback };
+  };
+  const cw = group("CLASSWORK", 10, "Classwork");
+  const ca1 = group("CA1", 0);
+  const ca2 = group("CA2", 0);
+  const legacyCa = group("LEGACY_CA", 20, "Test (CA)");
+  const ex = group("EXAM", 70, "Semester Exam");
+  const caScore = ca1.score + ca2.score + legacyCa.score;
+  const caMax = ca1.max + ca2.max + (legacyCa.max === 20 ? 0 : legacyCa.max);
+  const { data: result, error } = await db.from("cbt_academic_results").upsert({
+    student_id: student.id, course_id: assessment.course_id, level: assessment.level,
+    academic_session: assessment.academic_session, semester: assessment.semester,
+    classwork_score: cw.score, classwork_max: cw.max,
+    ca1_score: ca1.score, ca1_max: ca1.max, ca2_score: ca2.score, ca2_max: ca2.max,
+    ca_score: caScore, ca_max: caMax || 20, exam_score: ex.score, exam_max: ex.max,
+    status: "Draft", updated_by: actorId, updated_at: new Date().toISOString(),
+  }, { onConflict: "student_id,course_id,level,academic_session,semester" }).select("*").single();
+  return error ? { error: "Score saved, but the academic result could not be recalculated." } : { result };
+}
+
 async function ensureCbtAttemptResult(attempt: any): Promise<{ result: any | null; error: any | null }> {
   if (!attempt || attempt.status !== "submitted" || !attempt.submitted_at) {
     return { result: null, error: new Error("Attempt has not been submitted.") };
@@ -822,12 +854,14 @@ Deno.serve(async (req: Request) => {
         return { ...p, email: authData?.user?.email || "", photo_url: signed?.signedUrl || null, assignments: assignments || [] };
       }));
     }
+    const { data: allTeacherAllocations } = await db.from("cbt_subject_teacher_allocations").select("id,teacher_user_id,subject_id,course_id,level,academic_session,semester,is_active,created_at").order("created_at",{ascending:false}).limit(1000);
+    const teacherAllocations = (allTeacherAllocations || []).filter((x:any) => profile.role === "super_admin" || profile.role === "admin" || profile.role === "exam_officer" ? true : x.teacher_user_id === user.id);
     const { data: profilePhoto } = profile.photo_path ? await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path, 3600) : { data: null };
     return out({
       profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, photoUrl: profilePhoto?.signedUrl || null, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
       courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
-      assessments, scores, academicResults, admissionLetters, packages, adminAccounts,
+      assessments, scores, academicResults, admissionLetters, packages, adminAccounts, teacherAllocations,
       settings: {
         gradeBands: settingsRes.data?.find((x: any) => x.key === "grade_bands")?.value || [],
         admissionTemplate: settingsRes.data?.find((x: any) => x.key === "admission_template")?.value || {},
@@ -1081,6 +1115,142 @@ Deno.serve(async (req: Request) => {
     return out({ package: saved, payload: b.mode === "online" ? null : payload, onlinePublished: b.mode === "online" || b.mode === "both" });
   }
 
+
+  if (req.method === "POST" && route === "admin/academic/allocations") {
+    if (!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role)) return out({ error: "Only authorised academic administrators can allocate subjects to teachers." }, 403);
+    const b = await body(req);
+    if (!uuid(b.teacherUserId) || !uuid(b.subjectId) || !uuid(b.courseId) || !["100L","200L","300L"].includes(b.level) || !String(b.academicSession||"").trim()) return out({ error: "Select a teacher, subject, course, level and academic session." }, 400);
+    const [{ data: teacher }, { data: subject }] = await Promise.all([
+      db.from("cbt_admin_profiles").select("user_id,role,status").eq("user_id",b.teacherUserId).maybeSingle(),
+      db.from("cbt_subjects").select("id,course_id").eq("id",b.subjectId).maybeSingle(),
+    ]);
+    if (!teacher || teacher.status !== "active" || !["lecturer","teacher"].includes(teacher.role)) return out({ error: "Select an active Lecturer/Teacher account." }, 400);
+    if (!subject || subject.course_id !== b.courseId) return out({ error: "The selected subject does not belong to this course." }, 400);
+    const allocation = { teacher_user_id:b.teacherUserId, subject_id:b.subjectId, course_id:b.courseId, level:b.level, academic_session:String(b.academicSession).slice(0,80), semester:String(b.semester||"First Semester"), is_active:true, allocated_by:user.id, updated_at:new Date().toISOString() };
+    const { data, error } = await db.from("cbt_subject_teacher_allocations").upsert(allocation,{onConflict:"teacher_user_id,subject_id,level,academic_session,semester"}).select("*").single();
+    if (error) return out({ error:"Could not save teacher subject allocation." },400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"result_subject_allocated",entity_type:"teacher_allocation",entity_id:data.id,metadata:{teacherUserId:b.teacherUserId,subjectId:b.subjectId,level:b.level,session:b.academicSession}});
+    return out({ allocation:data });
+  }
+  const allocationRoute = route.match(/^admin\/academic\/allocations\/([0-9a-f-]+)$/i);
+  if (req.method === "DELETE" && allocationRoute && uuid(allocationRoute[1])) {
+    if (!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role)) return out({ error:"Only authorised academic administrators can remove allocations." },403);
+    const { error } = await db.from("cbt_subject_teacher_allocations").update({is_active:false,updated_at:new Date().toISOString()}).eq("id",allocationRoute[1]);
+    if (error) return out({error:"Could not deactivate teacher allocation."},400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"result_subject_allocation_removed",entity_type:"teacher_allocation",entity_id:allocationRoute[1]});
+    return out({ok:true});
+  }
+
+  if (req.method === "POST" && route === "admin/academic/scores/bulk") {
+    if (forbidden(user,"results")) return out({error:"You do not have permission to enter results."},403);
+    const b = await body(req), rows = Array.isArray(b.rows) ? b.rows : [];
+    if (!uuid(b.assessmentId) || !rows.length || rows.length > 500) return out({error:"Select an assessment and upload between 1 and 500 score rows."},400);
+    const {data: assessment} = await db.from("cbt_assessments").select("*").eq("id",b.assessmentId).maybeSingle();
+    if (!assessment) return out({error:"Assessment not found."},404);
+    const {data: course} = await db.from("cbt_courses").select("name,department").eq("id",assessment.course_id).maybeSingle();
+    if (!course) return out({error:"Assessment course was not found."},404);
+    if (user.cbtProfile.role === "lecturer") {
+      let allocationQuery = db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("is_active",true);
+      if (assessment.subject_id) allocationQuery = allocationQuery.eq("subject_id",assessment.subject_id);
+      const {data: allocation} = await allocationQuery.limit(1).maybeSingle();
+      if (!allocation) return out({error:"This assessment is not included in your subject allocation."},403);
+    }
+    const {data: students} = await db.from("cbt_candidates").select("id,reg_no,course_of_study,department,level,session").in("reg_no",rows.map((x:any)=>cleanReg(x.regNo||x.registrationNumber)).filter(Boolean));
+    const byReg = new Map((students||[]).map((s:any)=>[s.reg_no,s]));
+    const errors:any[]=[]; let saved=0;
+    for (let i=0;i<rows.length;i++) {
+      const row=rows[i]||{}, reg=cleanReg(row.regNo||row.registrationNumber), student=byReg.get(reg), score=Number(row.score);
+      let issue="";
+      if(!student) issue="Registration number not found.";
+      else if(student.level!==assessment.level || student.session!==assessment.academic_session || student.course_of_study!==course.name) issue="Student does not match assessment course, level and session.";
+      else if(!Number.isFinite(score)||score<0||score>Number(assessment.max_marks)) issue="Score is outside the permitted range.";
+      else if(user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id!==assessment.course_id) issue="Outside your assigned course.";
+      else if(user.cbtProfile.assigned_department && user.cbtProfile.assigned_department!==course.department) issue="Outside your assigned department.";
+      if(issue){errors.push({row:i+2,regNo:reg,error:issue});continue;}
+      const {data:existing}=await db.from("cbt_academic_results").select("status,is_locked").eq("student_id",student.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
+      if(existing?.is_locked || (existing && existing.status!=="Draft")){errors.push({row:i+2,regNo:reg,error:"Result is submitted, approved, published or locked."});continue;}
+      const {error:saveError}=await db.from("cbt_assessment_scores").upsert({assessment_id:assessment.id,student_id:student.id,score,remarks:String(row.remarks||"").slice(0,500),entered_by:user.id,updated_at:new Date().toISOString()},{onConflict:"assessment_id,student_id"});
+      if(saveError){errors.push({row:i+2,regNo:reg,error:"Could not save score."});continue;}
+      const calculated=await recalculateAcademicAggregate(assessment,student,user.id);
+      if((calculated as any).error){errors.push({row:i+2,regNo:reg,error:(calculated as any).error});continue;}
+      saved++;
+    }
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_scores_bulk_imported",entity_type:"assessment",entity_id:assessment.id,metadata:{submitted:rows.length,saved,rejected:errors.length}});
+    return out({submitted:rows.length,saved,rejected:errors.length,errors});
+  }
+
+  if (req.method === "POST" && route === "admin/academic/results/workflow") {
+    const b=await body(req), action=String(b.action||""), ids=Array.isArray(b.resultIds)?b.resultIds.filter(uuid):[];
+    if(!ids.length || ids.length>500 || !["submit","approve","publish","unpublish","lock","unlock"].includes(action)) return out({error:"Select result records and a valid workflow action."},400);
+    const role=user.cbtProfile.role;
+    if(action==="submit" && forbidden(user,"results")) return out({error:"You do not have permission to submit results."},403);
+    if(["approve","publish","unpublish","lock"].includes(action) && !["super_admin","admin","exam_officer"].includes(role)) return out({error:"Only authorised examination administrators can perform this action."},403);
+    if(action==="unlock" && role!=="super_admin") return out({error:"Only the Super Admin can unlock official results."},403);
+    const {data:records,error:readError}=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,status,is_locked").in("id",ids);
+    if(readError || !records?.length) return out({error:"Selected result records could not be loaded."},400);
+    if(role==="lecturer"){
+      for(const r of records){
+        const {data:allocation}=await db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",r.course_id).eq("level",r.level).eq("academic_session",r.academic_session).eq("semester",r.semester).eq("is_active",true).limit(1).maybeSingle();
+        if(!allocation)return out({error:"One or more selected results are outside your allocated subjects/classes."},403);
+      }
+    }
+    const transitions:any={submit:{from:["Draft"],to:"Submitted"},approve:{from:["Submitted"],to:"Approved"},publish:{from:["Approved"],to:"Published"},unpublish:{from:["Published"],to:"Approved"}};
+    if(transitions[action] && records.some((r:any)=>!transitions[action].from.includes(r.status))) return out({error:"Workflow transition is not valid. Results must move Draft → Submitted → Approved → Published."},409);
+    if(action==="lock" && records.some((r:any)=>!["Approved","Published"].includes(r.status))) return out({error:"Only approved or published results can be locked."},409);
+    if(action==="unlock" && records.some((r:any)=>!r.is_locked)) return out({error:"One or more selected results are not locked."},409);
+    const patch:any={updated_at:new Date().toISOString(),updated_by:user.id};
+    if(action==="submit"){patch.status="Submitted";patch.submitted_at=new Date().toISOString();}
+    if(action==="approve"){patch.status="Approved";patch.approved_by=user.id;patch.approved_at=new Date().toISOString();}
+    if(action==="publish"){patch.status="Published";patch.published_at=new Date().toISOString();}
+    if(action==="unpublish"){patch.status="Approved";patch.published_at=null;}
+    if(action==="lock"){patch.is_locked=true;patch.locked_at=new Date().toISOString();}
+    if(action==="unlock"){patch.is_locked=false;patch.locked_at=null;}
+    const {data,error}=await db.from("cbt_academic_results").update(patch).in("id",ids).select("id");
+    if(error)return out({error:"Could not apply result workflow action."},400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_results_"+action,entity_type:"results_batch",metadata:{resultIds:ids}});
+    return out({updated:data?.length||0,action});
+  }
+
+  if (req.method === "POST" && route === "admin/academic/results/remarks") {
+    if(forbidden(user,"results"))return out({error:"You do not have permission to update result remarks."},403);
+    const b=await body(req);
+    if(!uuid(b.resultId))return out({error:"Select a valid result."},400);
+    const {data:current}=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,status,is_locked").eq("id",b.resultId).maybeSingle();
+    if(!current)return out({error:"Result not found."},404);
+    if(current.is_locked || !["Draft","Submitted"].includes(current.status))return out({error:"This result is locked or has already been approved."},409);
+    if(user.cbtProfile.role==="lecturer"){
+      const {data:allocation}=await db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",current.course_id).eq("level",current.level).eq("academic_session",current.academic_session).eq("semester",current.semester).eq("is_active",true).limit(1).maybeSingle();
+      if(!allocation)return out({error:"This result is outside your allocated class."},403);
+    }
+    const affective=b.affectiveRatings&&typeof b.affectiveRatings==="object"?b.affectiveRatings:{};
+    const psychomotor=b.psychomotorRatings&&typeof b.psychomotorRatings==="object"?b.psychomotorRatings:{};
+    const allowed=["Excellent","Very Good","Good","Fair","Poor"];
+    if([...Object.values(affective),...Object.values(psychomotor)].some((v:any)=>!allowed.includes(String(v))))return out({error:"Behaviour ratings must use the approved rating scale."},400);
+    const patch:any={affective_ratings:affective,psychomotor_ratings:psychomotor,teacher_remarks:String(b.teacherRemarks||"").slice(0,1000),updated_by:user.id,updated_at:new Date().toISOString()};
+    if(["super_admin","admin","exam_officer"].includes(user.cbtProfile.role))patch.principal_remarks=String(b.principalRemarks||"").slice(0,1000);
+    const {data,error}=await db.from("cbt_academic_results").update(patch).eq("id",b.resultId).select("*").single();
+    if(error)return out({error:"Could not save result remarks and behavioural ratings."},400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_result_remarks_saved",entity_type:"result",entity_id:b.resultId});
+    return out({result:data});
+  }
+
+  if (req.method === "POST" && route === "admin/academic/result-pins") {
+    if(!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role))return out({error:"Only authorised administrators can issue result checker PINs."},403);
+    const b=await body(req),count=Math.max(1,Math.min(200,Math.floor(Number(b.count)||1)));
+    const session=String(b.academicSession||"").trim().slice(0,80),level=String(b.level||"").trim(),courseId=uuid(b.courseId)?b.courseId:null;
+    if(!session || (level && !["100L","200L","300L"].includes(level)))return out({error:"Enter a valid academic session and level."},400);
+    const issued:any[]=[];
+    for(let i=0;i<count;i++){
+      const pin=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>String(x%10)).join("");
+      const {salt,hash}=await makeStudentPassword(pin);
+      const {data,error}=await db.from("cbt_result_checker_pins").insert({pin_hash:hash,pin_salt:salt,pin_last4:pin.slice(-4),academic_session:session,level:level||null,course_id:courseId,max_uses:Math.max(1,Math.min(100,Number(b.maxUses)||1)),expires_at:b.expiresAt?new Date(b.expiresAt).toISOString():null,created_by:user.id}).select("id").single();
+      if(error)return out({error:"PIN batch could not be fully issued. Revoke the partial batch and retry."},500);
+      issued.push({id:data.id,pin,academicSession:session,level:level||"All levels"});
+    }
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"result_checker_pins_issued",entity_type:"result_checker_pin_batch",metadata:{count:issued.length,session,level}});
+    return out({issued,warning:"PINs are displayed once. Download and distribute securely; plaintext PINs are not stored."});
+  }
+
   if (req.method === "POST" && route === "admin/academic/scores") {
     if (forbidden(user, "results")) return out({ error: "You do not have permission to enter scores." }, 403);
     const b = await body(req), score = Number(b.score);
@@ -1095,26 +1265,19 @@ Deno.serve(async (req: Request) => {
     if (assessment.level !== student.level || assessment.academic_session !== student.session || student.course_of_study !== scoreCourse?.name) return out({ error: "The student does not match this assessment's course, level and session." }, 400);
     if (user.cbtProfile.assigned_course_id && assessment.course_id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
     if (user.cbtProfile.assigned_department && scoreCourse?.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
+    const { data: existingResult } = await db.from("cbt_academic_results").select("status,is_locked").eq("student_id",student.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
+    if (existingResult?.is_locked || (existingResult && existingResult.status !== "Draft")) return out({error:"This result has been submitted, approved, published or locked."},409);
+    if (user.cbtProfile.role === "lecturer") {
+      let allocationQuery = db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("is_active",true);
+      if (assessment.subject_id) allocationQuery = allocationQuery.eq("subject_id",assessment.subject_id);
+      const {data: allocation} = await allocationQuery.limit(1).maybeSingle();
+      if (!allocation) return out({error:"This assessment is not included in your subject allocation."},403);
+    }
     const { error: scoreError } = await db.from("cbt_assessment_scores").upsert({ assessment_id: assessment.id, student_id: student.id, score, remarks: String(b.remarks || "").slice(0,500), entered_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "assessment_id,student_id" });
     if (scoreError) return out({ error: "Could not save assessment score." }, 400);
-    const { data: course } = await db.from("cbt_courses").select("name").eq("id", assessment.course_id).single();
-    const [{ data: assessments }, { data: scores }] = await Promise.all([
-      db.from("cbt_assessments").select("id,assessment_type,max_marks").eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester),
-      db.from("cbt_assessment_scores").select("assessment_id,score").eq("student_id", student.id),
-    ]);
-    const relevant = (assessments || []).filter((x: any) => ["Classwork","Test (CA)","Semester Exam"].includes(x.assessment_type));
-    const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
-    const group = (kind: string, fallback: number) => {
-      const rows = relevant.filter((x: any) => x.assessment_type === kind);
-      return { score: rows.reduce((n: number,x: any) => n + (scoreMap.get(x.id) || 0),0), max: rows.reduce((n: number,x: any) => n + Number(x.max_marks),0) || fallback };
-    };
-    const cw = group("Classwork",10), ca = group("Test (CA)",20), ex = group("Semester Exam",70);
-    const { data: result, error: resultError } = await db.from("cbt_academic_results").upsert({
-      student_id: student.id, course_id: assessment.course_id, level: assessment.level, academic_session: assessment.academic_session, semester: assessment.semester,
-      classwork_score: cw.score, classwork_max: cw.max, ca_score: ca.score, ca_max: ca.max, exam_score: ex.score, exam_max: ex.max,
-      status: "Draft", updated_by: user.id,
-    }, { onConflict: "student_id,course_id,level,academic_session,semester" }).select("*").single();
-    if (resultError) return out({ error: "Score saved, but the aggregate result could not be recalculated." }, 500);
+    const recalculated = await recalculateAcademicAggregate(assessment,student,user.id);
+    if ((recalculated as any).error) return out({error:(recalculated as any).error},409);
+    const result = (recalculated as any).result;
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_score_saved", entity_type: "result", entity_id: result.id, metadata: { regNo: student.reg_no, assessmentId: assessment.id } });
     return out({ scoreSaved: true, result });
   }
