@@ -1,0 +1,44 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
+test('Results Management schema reuses RICHEST records and protects private allocation/PIN tables', () => {
+  const sql = read('supabase/migrations/20261223010000_students_results_management_foundation.sql');
+  assert.match(sql, /alter table public\.cbt_academic_results/i);
+  assert.match(sql, /ca1_score/i);
+  assert.match(sql, /ca2_score/i);
+  assert.match(sql, /affective_ratings/i);
+  assert.match(sql, /psychomotor_ratings/i);
+  assert.match(sql, /create table if not exists public\.cbt_subject_teacher_allocations/i);
+  assert.match(sql, /create table if not exists public\.cbt_result_checker_pins/i);
+  assert.match(sql, /enable row level security/i);
+  assert.match(sql, /revoke all on public\.cbt_subject_teacher_allocations from anon, authenticated/i);
+  assert.match(sql, /revoke all on public\.cbt_result_checker_pins from anon, authenticated/i);
+  assert.match(sql, /grant all on public\.cbt_result_checker_pins to service_role/i);
+});
+
+test('Results Management Edge Function enforces teacher allocation and result state transitions', () => {
+  const source = read('supabase/functions/richest-cbt/index.ts');
+  assert.match(source, /admin\/academic\/allocations/);
+  assert.match(source, /admin\/academic\/scores\/bulk/);
+  assert.match(source, /admin\/academic\/results\/workflow/);
+  assert.match(source, /admin\/academic\/result-pins/);
+  assert.match(source, /This assessment is not included in your subject allocation/);
+  assert.match(source, /This result has been submitted, approved, published or locked/);
+  assert.match(source, /Draft.*Submitted.*Approved.*Published/);
+  assert.match(source, /makeStudentPassword\(pin\)/);
+});
+
+test('Results Management workspace is registered in the Super Admin CPanel', () => {
+  const app = read('src/App.tsx');
+  const component = read('src/StudentsResultsManagement.tsx');
+  assert.match(app, /StudentsResultsManagement/);
+  assert.match(app, /results-management/);
+  for (const feature of ['Bulk result upload','Master Broadsheet','Result verification & approval','Student report card','Result checker scratch cards']) {
+    assert.ok(component.includes(feature), 'Missing workspace feature: ' + feature);
+  }
+});

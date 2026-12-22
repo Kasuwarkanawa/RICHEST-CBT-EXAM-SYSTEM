@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { CheckCircle2, ClipboardList, Download, FileSpreadsheet, Lock, Printer, RefreshCw, Upload, Users } from 'lucide-react';
+import { cloudRequest } from './cloud';
+import './students-results.css';
+
+type AnyRow = Record<string, any>;
+type View = 'overview'|'scores'|'allocations'|'workflow'|'report-cards'|'broadsheet'|'pins';
+const VIEWS: {id:View;label:string}[] = [
+ {id:'overview',label:'Overview'},{id:'scores',label:'Score Entry'},{id:'allocations',label:'Subject Allocation'},
+ {id:'workflow',label:'Approval & Locking'},{id:'report-cards',label:'Report Cards'},{id:'broadsheet',label:'Master Broadsheet'},{id:'pins',label:'Scratch Cards'}
+];
+const AFFECTIVE=['Punctuality','Neatness','Attendance','Attentiveness','Cooperation','Leadership','Honesty','Courtesy'];
+const PSYCHOMOTOR=['Handwriting','Sports','Practical Skills','Manipulation of Tools','Drawing','Coordination'];
+const RATING=['Excellent','Very Good','Good','Fair','Poor'];
+const csvRows=(text:string):string[][]=>{
+ const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}
+ row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows;
+};
+const csvDownload=(name:string,rows:any[][])=>{
+ const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+};
+export default function StudentsResultsManagement({token,active=true}:{token:string;active?:boolean}){
+ const [view,setView]=useState<View>('overview'),[data,setData]=useState<AnyRow>({students:[],courses:[],assessments:[],scores:[],academicResults:[],teacherAllocations:[]});
+ const [subjects,setSubjects]=useState<AnyRow[]>([]),[teachers,setTeachers]=useState<AnyRow[]>([]);
+ const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const [assessmentId,setAssessmentId]=useState(''),[studentId,setStudentId]=useState(''),[score,setScore]=useState(''),[scoreRemarks,setScoreRemarks]=useState('');
+ const [bulkFile,setBulkFile]=useState<File|null>(null),[selectedResults,setSelectedResults]=useState<string[]>([]);
+ const [teacherId,setTeacherId]=useState(''),[courseId,setCourseId]=useState(''),[subjectId,setSubjectId]=useState(''),[level,setLevel]=useState('100L'),[session,setSession]=useState('2025/2026'),[semester,setSemester]=useState('First Semester');
+ const [studentFilter,setStudentFilter]=useState(''),[resultFilter,setResultFilter]=useState('all'),[selectedStudent,setSelectedStudent]=useState(''),[selectedResult,setSelectedResult]=useState<AnyRow|null>(null);
+ const [affective,setAffective]=useState<AnyRow>({}),[psychomotor,setPsychomotor]=useState<AnyRow>({}),[teacherRemarks,setTeacherRemarks]=useState(''),[principalRemarks,setPrincipalRemarks]=useState('');
+ const [pinCount,setPinCount]=useState('20'),[pinMaxUses,setPinMaxUses]=useState('1'),[pinRows,setPinRows]=useState<AnyRow[]>([]),[pinSession,setPinSession]=useState('2025/2026'),[pinLevel,setPinLevel]=useState('100L'),[pinCourseId,setPinCourseId]=useState('');
+ const loadData=useCallback(async()=>{
+  if(!token)return;setLoading(true);
+  try{
+   const [academic,subjectData,teacherData]=await Promise.all([
+    cloudRequest('/admin/academic/bootstrap',token),
+    cloudRequest('/admin/academic/subjects',token),
+    cloudRequest('/admin/academic/teachers',token).catch(()=>({teachers:[]}))
+   ]);
+   setData(academic);setSubjects(subjectData.subjects||[]);setTeachers(teacherData.teachers||[]);
+   if(!courseId&&academic.courses?.length)setCourseId(academic.courses[0].id);if(!pinCourseId&&academic.courses?.length)setPinCourseId(academic.courses[0].id);
+  }catch(e){setNotice(e instanceof Error?e.message:'Could not load Results Management records.');}
+  finally{setLoading(false);}
+ },[token,courseId,pinCourseId]);
+ useEffect(()=>{if(active)void loadData();},[active,loadData]);
+ const students:AnyRow[]=data.students||[],courses:AnyRow[]=data.courses||[],assessments:AnyRow[]=data.assessments||[],results:AnyRow[]=data.academicResults||[],allocations:AnyRow[]=data.teacherAllocations||[];
+ const selectedAssessment=assessments.find(x=>x.id===assessmentId);
+ const eligibleStudents=useMemo(()=>students.filter(s=>s.isActive!==false&&(!selectedAssessment||(s.level===selectedAssessment.level&&s.session===selectedAssessment.academic_session&&s.courseOfStudy===courses.find(c=>c.id===selectedAssessment.course_id)?.name))),[students,selectedAssessment,courses]);
+ const filteredResults=useMemo(()=>results.filter(r=>resultFilter==='all'||r.status===resultFilter),[results,resultFilter]);
+ const resultByStudent=useMemo(()=>results.filter(r=>!selectedStudent||r.student_id===selectedStudent),[results,selectedStudent]);
+ const student=(id:string)=>students.find(s=>s.id===id);
+ const course=(id:string)=>courses.find(c=>c.id===id);
+ const subject=(id:string)=>subjects.find(s=>s.id===id);
+ const teacher=(id:string)=>teachers.find(t=>t.user_id===id);
+ const selectedIds=selectedResults.filter(id=>filteredResults.some(r=>r.id===id));
+ const doWorkflow=async(action:string,ids=selectedIds)=>{
+  if(!ids.length)return;setBusy(true);
+  try{const r=await cloudRequest('/admin/academic/results/workflow',token,{action,resultIds:ids});setNotice((r.updated||0)+' result(s): '+action+' successful.');setSelectedResults([]);await loadData();}
+  catch(e){setNotice(e instanceof Error?e.message:'Workflow action failed.');}finally{setBusy(false);}
+ };
+ const saveScore=async(e:FormEvent)=>{
+  e.preventDefault();if(!assessmentId||!studentId)return;setBusy(true);
+  try{await cloudRequest('/admin/academic/scores',token,{assessmentId,studentId,score:Number(score),remarks:scoreRemarks});setNotice('Score saved and aggregate result recalculated.');setScore('');setScoreRemarks('');await loadData();}
+  catch(e){setNotice(e instanceof Error?e.message:'Score could not be saved.');}finally{setBusy(false);}
+ };
+ const uploadBulk=async()=>{
+  if(!bulkFile||!assessmentId)return;setBusy(true);
+  try{
+   const lines=csvRows(await bulkFile.text());if(lines.length<2)throw new Error('CSV must contain a header and at least one result row.');
+   const headers=lines[0].map(x=>x.trim().toLowerCase().replace(/[ _-]/g,''));const regIndex=headers.findIndex(x=>['registrationnumber','regno','matricno'].includes(x));const scoreIndex=headers.indexOf('score');const remarksIndex=headers.indexOf('remarks');
+   if(regIndex<0||scoreIndex<0)throw new Error('CSV headers must include Registration Number and Score.');
+   const rows=lines.slice(1).map(r=>({regNo:r[regIndex],score:Number(r[scoreIndex]),remarks:remarksIndex>=0?r[remarksIndex]:''}));
+   const response=await cloudRequest('/admin/academic/scores/bulk',token,{assessmentId,rows});
+   setNotice('Bulk upload: '+response.saved+' saved, '+response.rejected+' rejected.');
+   if(response.errors?.length)csvDownload('RICHEST-result-upload-errors.csv',[['Row','Registration Number','Error'],...response.errors.map((x:any)=>[x.row,x.regNo,x.error])]);
+   await loadData();
+  }catch(e){setNotice(e instanceof Error?e.message:'Bulk upload failed.');}finally{setBusy(false);}
+ };
+ const allocate=async(e:React.FormEvent)=>{
+  e.preventDefault();setBusy(true);
+  try{await cloudRequest('/admin/academic/allocations',token,{teacherUserId:teacherId,courseId,subjectId,level,academicSession:session,semester});setNotice('Teacher subject allocation saved.');await loadData();}
+  catch(e){setNotice(e instanceof Error?e.message:'Allocation failed.');}finally{setBusy(false);}
+ };
+ const removeAllocation=async(id:string)=>{
+  if(!window.confirm('Deactivate this teacher allocation?'))return;setBusy(true);
+  try{await cloudRequest('/admin/academic/allocations/'+id,token,undefined,'DELETE');setNotice('Allocation deactivated.');await loadData();}
+  catch(e){setNotice(e instanceof Error?e.message:'Could not deactivate allocation.');}finally{setBusy(false);}
+ };
+ const saveRemarks=async()=>{
+  if(!selectedResult)return;setBusy(true);
+  try{await cloudRequest('/admin/academic/results/remarks',token,{resultId:selectedResult.id,affectiveRatings:affective,psychomotorRatings:psychomotor,teacherRemarks,principalRemarks});setNotice('Behaviour ratings and remarks saved.');await loadData();}
+  catch(e){setNotice(e instanceof Error?e.message:'Remarks could not be saved.');}finally{setBusy(false);}
+ };
+ const generatePins=async()=>{
+  setBusy(true);try{const r=await cloudRequest('/admin/academic/result-pins',token,{count:Number(pinCount),maxUses:Number(pinMaxUses),academicSession:pinSession,level:pinLevel,courseId:pinCourseId});setPinRows(r.issued||[]);setNotice('Scratch card PINs generated. They are displayed once; download and distribute securely.');}
+  catch(e){setNotice(e instanceof Error?e.message:'PIN generation failed.');}finally{setBusy(false);}
+ };
+ const printReport=()=>window.print();
+ const ranked:AnyRow[]=useMemo(()=>{
+  const rows=results.filter(r=>r.status==='Published'&&r.level===level&&r.academic_session===session&&(!courseId||r.course_id===courseId));
+  const sorted=[...rows].sort((a,b)=>Number(b.total_score||0)-Number(a.total_score||0));
+  const ranks=new Map<string,number>();let previous:number|null=null,rank=0;
+  sorted.forEach((r,i)=>{const value=Number(r.total_score||0);if(previous===null||value<previous)rank=i+1;ranks.set(r.id,rank);previous=value;});
+  return sorted.map(r=>({...r,classPosition:ranks.get(r.id)}));
+ },[results,level,session]);
+ const average=ranked.length?ranked.reduce((n,r)=>n+Number(r.total_score||0),0)/ranked.length:0;
+ const visibleResults=filteredResults.filter(r=>{const s=student(r.student_id);const q=studentFilter.trim().toLowerCase();return !q||[s?.name,s?.regNo,course(r.course_id)?.name].some(v=>String(v||'').toLowerCase().includes(q));});
+ const role=String(data.profile?.role||'');
+ const isLecturer=role==='lecturer'||role==='teacher';
+ const isSuperAdmin=role==='super_admin';
+ const isAcademicAdmin=['super_admin','admin','exam_officer'].includes(role);
+ const visibleViews=VIEWS.filter(v=>!isLecturer||!['allocations','pins'].includes(v.id));
+ if(!active)return null;
+ return <section className="srm-shell">
+  <header className="srm-header"><div><span className="srm-kicker">RICHEST • SUPER ADMIN CONTROL PANEL</span><h1>Students Results Management</h1><p>Academic score entry, verification, publication and student report cards.</p></div><button className="srm-refresh" onClick={()=>void loadData()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
+  <nav className="srm-nav">{visibleViews.map(v=><button key={v.id} className={view===v.id?'active':''} onClick={()=>setView(v.id)}>{v.label}</button>)}</nav>
+  {notice&&<div className="srm-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss">×</button></div>}
+  {loading?<div className="srm-empty">Loading academic records…</div>:<>
+  {view==='overview'&&<div className="srm-grid">
+   {[['Registered students',students.length,Users],['Academic assessments',assessments.length,ClipboardList],['Result records',results.length,FileSpreadsheet],['Published results',results.filter(r=>r.status==='Published').length,CheckCircle2]].map(([label,value,Icon]:any)=><article className="srm-stat" key={label}><Icon/><span>{label}</span><b>{value}</b></article>)}
+   <article className="srm-panel srm-wide"><h2>Results workflow</h2><div className="srm-flow"><span>Draft</span><i>→</i><span>Submitted</span><i>→</i><span>Approved</span><i>→</i><span>Published</span><i>→</i><span>Locked</span></div><p>Teachers submit scores for review. Examination administrators approve; authorised staff publish. Locked results cannot be edited until the Super Admin unlocks them.</p></article>
+   <article className="srm-panel srm-wide"><h2>Class performance snapshot</h2><div className="srm-chart">{['100L','200L','300L'].map(l=>{const rows=results.filter(r=>r.level===l&&r.status==='Published');const avg=rows.length?rows.reduce((n,r)=>n+Number(r.total_score||0),0)/rows.length:0;return <div key={l}><span>{l}</span><div><i style={{width:Math.max(0,Math.min(100,avg))+'%'}}/></div><b>{avg.toFixed(1)}%</b></div>;})}</div></article>
+  </div>}
+  {view==='scores'&&<div className="srm-grid srm-content-grid">
+   <article className="srm-panel srm-wide"><h2>Individual score entry</h2><form className="srm-form" onSubmit={saveScore}>
+    <label>Assessment<select required value={assessmentId} onChange={e=>{setAssessmentId(e.target.value);setStudentId('');}}><option value="">Select assessment</option>{assessments.map(a=><option key={a.id} value={a.id}>{a.title} · {a.result_component||a.assessment_type} · {a.level} · {a.academic_session}</option>)}</select></label>
+    <label>Student<select required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">Select student</option>{eligibleStudents.map(s=><option key={s.id} value={s.id}>{s.regNo} — {s.name}</option>)}</select></label>
+    <label>Score (maximum {selectedAssessment?.max_marks??'—'})<input type="number" min="0" max={selectedAssessment?.max_marks??100} step="0.01" required value={score} onChange={e=>setScore(e.target.value)}/></label>
+    <label>Remarks<input value={scoreRemarks} onChange={e=>setScoreRemarks(e.target.value)} maxLength={500}/></label>
+    <button className="srm-primary" disabled={busy}>Save score & calculate</button>
+   </form></article>
+   <article className="srm-panel srm-wide"><h2>Bulk result upload</h2><p>CSV columns: Registration Number, Score, Remarks. The server checks student course, level, session, assessment maximum and teacher allocation.</p><div className="srm-inline"><button className="srm-secondary" onClick={()=>csvDownload('RICHEST-results-template.csv',[['Registration Number','Score','Remarks'],['RICHEST/100/001','75','']])}><Download size={15}/> Download CSV template</button><input type="file" accept=".csv,text/csv" onChange={e=>setBulkFile(e.target.files?.[0]||null)}/><button className="srm-primary" disabled={busy||!bulkFile||!assessmentId} onClick={()=>void uploadBulk()}><Upload size={15}/> Upload CSV</button></div></article>
+  </div>}
+  {view==='allocations'&&<div className="srm-grid">
+   <article className="srm-panel srm-wide"><h2>Allocate subject to teacher</h2><form className="srm-form" onSubmit={allocate}>
+    <label>Teacher<select required value={teacherId} onChange={e=>setTeacherId(e.target.value)}><option value="">Select teacher</option>{teachers.map(t=><option key={t.user_id} value={t.user_id}>{t.display_name||t.staff_id||t.user_id} · {t.role}</option>)}</select></label>
+    <label>Course<select required value={courseId} onChange={e=>{setCourseId(e.target.value);setSubjectId('');}}><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+    <label>Subject<select required value={subjectId} onChange={e=>setSubjectId(e.target.value)}><option value="">Select subject</option>{subjects.filter(s=>s.course_id===courseId&&s.level===level&&s.academic_session===session).map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name}</option>)}</select></label>
+    <label>Level<select value={level} onChange={e=>setLevel(e.target.value)}>{['100L','200L','300L'].map(x=><option key={x}>{x}</option>)}</select></label>
+    <label>Academic session<input required value={session} onChange={e=>setSession(e.target.value)}/></label>
+    <label>Semester<select value={semester} onChange={e=>setSemester(e.target.value)}><option>First Semester</option><option>Second Semester</option></select></label>
+    <button className="srm-primary" disabled={busy}>Save allocation</button>
+   </form></article>
+   <article className="srm-panel srm-wide"><h2>Active teacher allocations</h2><div className="srm-table-wrap"><table><thead><tr><th>Teacher</th><th>Subject</th><th>Course</th><th>Class</th><th>Session</th><th>Action</th></tr></thead><tbody>{allocations.filter(a=>a.is_active).map(a=><tr key={a.id}><td>{teacher(a.teacher_user_id)?.display_name||a.teacher_user_id}</td><td>{subject(a.subject_id)?.subject_name||'Subject'}</td><td>{course(a.course_id)?.name||'Course'}</td><td>{a.level}</td><td>{a.academic_session}</td><td><button className="srm-danger" onClick={()=>void removeAllocation(a.id)}>Deactivate</button></td></tr>)}{!allocations.length&&<tr><td colSpan={6}>No subject allocations yet.</td></tr>}</tbody></table></div></article>
+  </div>}
+  {view==='workflow'&&<article className="srm-panel"><div className="srm-panel-heading"><div><h2>Result verification & approval</h2><p>Draft → Submitted → Approved → Published. Locking is separate from publication.</p></div><select value={resultFilter} onChange={e=>setResultFilter(e.target.value)}><option value="all">All statuses</option>{['Draft','Submitted','Approved','Published'].map(x=><option key={x}>{x}</option>)}</select></div>
+   <div className="srm-actions"><button onClick={()=>void doWorkflow('submit')} disabled={busy||!selectedIds.length}>Submit selected</button>{isAcademicAdmin&&<><button onClick={()=>void doWorkflow('approve')} disabled={busy||!selectedIds.length}>Approve</button><button onClick={()=>void doWorkflow('publish')} disabled={busy||!selectedIds.length}>Publish</button><button onClick={()=>void doWorkflow('unpublish')} disabled={busy||!selectedIds.length}>Unpublish</button><button onClick={()=>void doWorkflow('lock')} disabled={busy||!selectedIds.length}><Lock size={14}/> Lock</button></>}{isSuperAdmin&&<button onClick={()=>void doWorkflow('unlock')} disabled={busy||!selectedIds.length}>Unlock (Super Admin)</button>}</div>
+   <div className="srm-table-wrap"><table><thead><tr><th><input type="checkbox" checked={visibleResults.length>0&&visibleResults.every(r=>selectedResults.includes(r.id))} onChange={e=>setSelectedResults(e.target.checked?visibleResults.map(r=>r.id):[])}/></th><th>Student</th><th>Course / Level</th><th>Session</th><th>Total</th><th>Grade</th><th>Status</th><th>Lock</th></tr></thead><tbody>{visibleResults.map(r=><tr key={r.id}><td><input type="checkbox" checked={selectedResults.includes(r.id)} onChange={e=>setSelectedResults(p=>e.target.checked?[...p,r.id]:p.filter(x=>x!==r.id))}/></td><td>{student(r.student_id)?.name}<small>{student(r.student_id)?.regNo}</small></td><td>{course(r.course_id)?.name}<small>{r.level}</small></td><td>{r.academic_session}<small>{r.semester}</small></td><td>{Number(r.total_score||0).toFixed(2)}%</td><td>{r.grade||'—'}</td><td><span className={'srm-status '+String(r.status||'Draft').toLowerCase()}>{r.status}</span></td><td>{r.is_locked?'Locked':'Open'}</td></tr>)}{!visibleResults.length&&<tr><td colSpan={8}>No result records found.</td></tr>}</tbody></table></div>
+  </article>}
+  {view==='report-cards'&&<div className="srm-grid">
+   <article className="srm-panel srm-wide"><h2>Student report card</h2><label className="srm-single-label">Select student<select value={selectedStudent} onChange={e=>setSelectedStudent(e.target.value)}><option value="">Select student</option>{students.map(s=><option key={s.id} value={s.id}>{s.regNo} — {s.name}</option>)}</select></label>
+    {selectedStudent&&<><div className="srm-report" id="srm-print-report"><header><img src="/richest-school-logo.png" alt="College crest"/><div className="srm-student-photo">{student(selectedStudent)?.photo?<img src={student(selectedStudent)?.photo} alt="Student photograph"/>:<span>PHOTO</span>}</div><div><h1>HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO</h1><h2>STUDENT STATEMENT OF RESULTS</h2></div></header><p><b>Student:</b> {student(selectedStudent)?.name}　<b>Registration No:</b> {student(selectedStudent)?.regNo}</p><p><b>Course:</b> {student(selectedStudent)?.courseOfStudy}　<b>Level:</b> {student(selectedStudent)?.level}　<b>Session:</b> {student(selectedStudent)?.session}</p><table><thead><tr><th>Semester</th><th>Classwork</th><th>CA1</th><th>CA2</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>{resultByStudent.filter(r=>r.status==='Published').map(r=><tr key={r.id}><td>{r.semester}</td><td>{r.classwork_score}/{r.classwork_max}</td><td>{r.ca1_score}/{r.ca1_max}</td><td>{r.ca2_score}/{r.ca2_max}</td><td>{r.exam_score}/{r.exam_max}</td><td>{Number(r.total_score||0).toFixed(2)}%</td><td>{r.grade}</td></tr>)}</tbody></table><div className="srm-report-behaviour">{resultByStudent.filter(r=>r.status==='Published').map(r=><section key={r.id}><b>{r.semester} — Affective & Psychomotor Assessment</b><p>Affective: {Object.entries(r.affective_ratings||{}).map(([k,v])=>k+': '+String(v)).join(' · ')||'Not rated'}</p><p>Psychomotor: {Object.entries(r.psychomotor_ratings||{}).map(([k,v])=>k+': '+String(v)).join(' · ')||'Not rated'}</p><p>Teacher remarks: {r.teacher_remarks||'—'}</p><p>Principal remarks: {r.principal_remarks||'—'}</p></section>)}</div><div className="srm-report-signatures"><span>Class Teacher</span><span>Head of Department</span><span>Provost / Principal</span></div></div><button className="srm-primary" onClick={printReport}><Printer size={15}/> Print / Save as PDF</button></>}
+   </article>
+   {selectedResult&&<article className="srm-panel srm-wide"><h2>Behavioural ratings & remarks</h2><div className="srm-rating-grid">{[...AFFECTIVE.map(x=>({x,type:'affective'})),...PSYCHOMOTOR.map(x=>({x,type:'psychomotor'}))].map(({x,type})=><label key={type+x}>{x}<select value={(type==='affective'?affective:psychomotor)[x]||''} onChange={e=>(type==='affective'?setAffective:setPsychomotor)(p=>({...p,[x]:e.target.value}))}><option value="">Select rating</option>{RATING.map(v=><option key={v}>{v}</option>)}</select></label>)}</div><label>Teacher remarks<textarea value={teacherRemarks} onChange={e=>setTeacherRemarks(e.target.value)}/></label>{isAcademicAdmin&&<label>Principal remarks<textarea value={principalRemarks} onChange={e=>setPrincipalRemarks(e.target.value)}/></label>}<button className="srm-primary" onClick={()=>void saveRemarks()} disabled={busy}>Save ratings & remarks</button></article>}
+   <article className="srm-panel srm-wide"><h2>Select result for behavioural assessment</h2><div className="srm-table-wrap"><table><thead><tr><th>Student</th><th>Session</th><th>Semester</th><th>Status</th><th>Action</th></tr></thead><tbody>{results.filter(r=>!selectedStudent||r.student_id===selectedStudent).map(r=><tr key={r.id}><td>{student(r.student_id)?.name}</td><td>{r.academic_session}</td><td>{r.semester}</td><td>{r.status}</td><td><button className="srm-secondary" onClick={()=>{setSelectedResult(r);setAffective(r.affective_ratings||{});setPsychomotor(r.psychomotor_ratings||{});setTeacherRemarks(r.teacher_remarks||'');setPrincipalRemarks(r.principal_remarks||'');}}>Edit remarks</button></td></tr>)}</tbody></table></div></article>
+  </div>}
+  {view==='broadsheet'&&<article className="srm-panel srm-printable"><div className="srm-panel-heading"><div><h2>Master Broadsheet</h2><p>Published class results and calculated class positions.</p></div><div className="srm-inline"><select value={courseId} onChange={e=>setCourseId(e.target.value)}><option value="">All courses</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><select value={level} onChange={e=>setLevel(e.target.value)}>{['100L','200L','300L'].map(x=><option key={x}>{x}</option>)}</select><input value={session} onChange={e=>setSession(e.target.value)} aria-label="Academic session"/></div></div><div className="srm-average">Class average: <b>{average.toFixed(2)}%</b> · Students with published results: <b>{ranked.length}</b></div><div className="srm-table-wrap"><table><thead><tr><th>Position</th><th>Registration No.</th><th>Student</th><th>Course</th><th>Classwork</th><th>CA1</th><th>CA2</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead><tbody>{ranked.map(r=><tr key={r.id}><td>{r.classPosition}</td><td>{student(r.student_id)?.regNo}</td><td>{student(r.student_id)?.name}</td><td>{course(r.course_id)?.name}</td><td>{r.classwork_score}</td><td>{r.ca1_score}</td><td>{r.ca2_score}</td><td>{r.exam_score}</td><td>{Number(r.total_score||0).toFixed(2)}</td><td>{r.grade}</td></tr>)}{!ranked.length&&<tr><td colSpan={10}>No published results match this class/session.</td></tr>}</tbody></table></div><button className="srm-primary" onClick={printReport}><Printer size={15}/> Print broadsheet</button></article>}
+  {view==='pins'&&<div className="srm-grid"><article className="srm-panel srm-wide"><h2>Result checker scratch cards</h2><p>Generate single-use or limited-use PINs. The server stores only salted PBKDF2 hashes and displays each plaintext PIN once.</p><div className="srm-form"><label>Number of PINs<input type="number" min="1" max="200" value={pinCount} onChange={e=>setPinCount(e.target.value)}/></label><label>Maximum uses per PIN<input type="number" min="1" max="100" value={pinMaxUses} onChange={e=>setPinMaxUses(e.target.value)}/></label><label>Course<select value={pinCourseId} onChange={e=>setPinCourseId(e.target.value)}><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Session<input value={pinSession} onChange={e=>setPinSession(e.target.value)}/></label><label>Level<select value={pinLevel} onChange={e=>setPinLevel(e.target.value)}><option>100L</option><option>200L</option><option>300L</option></select></label></div><button className="srm-primary" onClick={()=>void generatePins()} disabled={busy}>Generate PINs</button></article>
+   {!!pinRows.length&&<article className="srm-panel srm-wide"><div className="srm-panel-heading"><h2>Newly generated PINs — shown once</h2><button className="srm-secondary" onClick={()=>csvDownload('RICHEST-result-checker-PINs.csv',[['PIN','Session','Level'],...pinRows.map(p=>[p.pin,p.academicSession,p.level])])}><Download size={15}/> Download CSV</button></div><div className="srm-pin-grid">{pinRows.map(p=><div key={p.id}><b>{p.pin}</b><small>{p.academicSession} · {p.level}</small></div>)}</div><p className="srm-warning">Store this file securely and distribute it privately. Once you leave this screen, the plaintext PINs cannot be recovered.</p></article>}
+  </div>}
+  </>}
+ </section>;
+}
