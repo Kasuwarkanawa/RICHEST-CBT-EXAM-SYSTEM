@@ -599,6 +599,7 @@ Deno.serve(async (req: Request) => {
     if(!["approved","rejected"].includes(String(b.status)))return out({error:"Choose approve or reject."},400);
     const now=new Date().toISOString();
     if(b.status==="approved"){
+      const {data:course}=await db.from("cbt_courses").select("name,department").eq("id",request.course_id).maybeSingle();
       const email=String(request.email||"").trim().toLowerCase();
       if(!/^\\S+@\\S+\\.\\S+$/.test(email))return out({error:"A valid student email is required before portal access can be activated."},400);
       const {data:priorCandidate}=await db.from("cbt_candidates").select("id,is_active").eq("reg_no",request.reg_no).maybeSingle();
