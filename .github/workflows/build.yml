@@ -12,7 +12,12 @@ on:
           - online
           - both
       build_installers:
-        description: 'Build Windows installers only after all modules are accepted'
+        description: 'Build the supported Windows 10/11 installer after all modules are accepted'
+        required: true
+        default: false
+        type: boolean
+      include_legacy_windows:
+        description: 'UNSAFE LEGACY ONLY: build for Windows 7/8/8.1 using Electron 22, which no longer receives security updates'
         required: true
         default: false
         type: boolean
@@ -71,7 +76,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   windows-installer-legacy:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true
+    if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true && inputs.include_legacy_windows == true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -80,6 +85,9 @@ jobs:
           node-version: 22
       - name: Install project dependencies
         run: npm install
+      - name: Warn about unsupported legacy Windows runtime
+        run: Write-Host 'WARNING: Electron 22 is end-of-life and receives no security updates. Use only on isolated legacy PCs; Windows 10/11 is the recommended supported target.'
+        shell: pwsh
       - name: Switch to legacy Windows runtime
         run: |
           npm pkg set 'devDependencies.electron=22.3.27'
