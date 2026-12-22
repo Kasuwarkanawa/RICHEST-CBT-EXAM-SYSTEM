@@ -601,7 +601,7 @@ Deno.serve(async (req: Request) => {
     if(b.status==="approved"){
       const {data:course}=await db.from("cbt_courses").select("name,department").eq("id",request.course_id).maybeSingle();
       const email=String(request.email||"").trim().toLowerCase();
-      if(!/^\\S+@\\S+\\.\\S+$/.test(email))return out({error:"A valid student email is required before portal access can be activated."},400);
+      if(!/^\S+@\S+\.\S+$/.test(email))return out({error:"A valid student email is required before portal access can be activated."},400);
       const {data:priorCandidate}=await db.from("cbt_candidates").select("id,is_active").eq("reg_no",request.reg_no).maybeSingle();
       const {data:portalAuth,error:portalAuthError}=await db.auth.admin.createUser({email,password:newAccessToken(),email_confirm:false});
       if(portalAuthError||!portalAuth.user)return out({error:"Could not create the secure student portal account. The email may already belong to another account; contact the Super Admin to resolve it."},409);
