@@ -485,9 +485,10 @@ Deno.serve(async (req: Request) => {
     const b=await body(req),reg=cleanReg(b.registrationNumber),temporaryPin=String(b.temporaryPin||""),newPin=String(b.newPin||"");
     if(!reg||!/^\d{4}$/.test(temporaryPin)||!/^\d{4}$/.test(newPin))return out({error:"Enter your Registration Number and both 4-digit PINs."},400);
     if(temporaryPin===newPin)return out({error:"Choose a new PIN different from the temporary PIN."},400);
-    const {data:student,error}=await db.from("cbt_candidates").select("id,password_hash,password_salt,pin_reset_required,is_active").eq("reg_no",reg).maybeSingle();
+    const {data:student,error}=await db.from("cbt_candidates").select("id,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(error)return out({error:"Could not verify the student record."},500);
     if(!student||!student.is_active)return out({error:"Student record was not found or is inactive."},404);
+    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
     if(!student.pin_reset_required)return out({error:"Your PIN is already active. Please use normal login."},409);
     if(!await verifyStudentPassword(student,temporaryPin)){const attempts=Number(student.pin_failed_attempts||0)+1;await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or temporary PIN is incorrect."},attempts>=5?429:401);}
     const secured=await makeStudentPassword(newPin);
@@ -502,7 +503,9 @@ Deno.serve(async (req: Request) => {
     const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,phone_number,email,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(studentError)return out({error:"Could not verify the student record."},500);
     if(!student||!student.is_active)return out({error:"Student record was not found or is inactive. Contact the Registry."},404);
-    if(!await verifyStudentPassword(student,pin))return out({error:"Registration Number or PIN is incorrect."},401);
+    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
+    if(!await verifyStudentPassword(student,pin)){const attempts=Number(student.pin_failed_attempts||0)+1;await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or PIN is incorrect."},attempts>=5?429:401);}
+    await db.from("cbt_candidates").update({pin_failed_attempts:0,pin_locked_until:null}).eq("id",student.id);
     if(student.pin_reset_required)return out({requiresPinSetup:true,message:"Create your private 4-digit PIN to activate your student dashboard."});
     const [{data:letters,error:letterError},{data:results,error:resultError},{data:scores,error:scoreError}]=await Promise.all([
       db.from("cbt_admission_letters").select("id,reference_no,letter_date,entry_level,academic_session,signatory_name,signatory_title,template_data,created_at,cbt_courses(name,code,department)").eq("student_id",student.id).eq("status","Issued").order("created_at",{ascending:false}).limit(20),
