@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import { CheckCircle2, ClipboardList, Download, FileSpreadsheet, Lock, Printer, RefreshCw, Upload, Users } from 'lucide-react';
 import { cloudRequest } from './cloud';
 import './students-results.css';
@@ -60,7 +61,7 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
   try{const r=await cloudRequest('/admin/academic/results/workflow',token,{action,resultIds:ids});setNotice((r.updated||0)+' result(s): '+action+' successful.');setSelectedResults([]);await loadData();}
   catch(e){setNotice(e instanceof Error?e.message:'Workflow action failed.');}finally{setBusy(false);}
  };
- const saveScore=async(e:React.FormEvent)=>{
+ const saveScore=async(e:FormEvent)=>{
   e.preventDefault();if(!assessmentId||!studentId)return;setBusy(true);
   try{await cloudRequest('/admin/academic/scores',token,{assessmentId,studentId,score:Number(score),remarks:scoreRemarks});setNotice('Score saved and aggregate result recalculated.');setScore('');setScoreRemarks('');await loadData();}
   catch(e){setNotice(e instanceof Error?e.message:'Score could not be saved.');}finally{setBusy(false);}
