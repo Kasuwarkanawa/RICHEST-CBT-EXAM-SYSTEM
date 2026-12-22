@@ -619,7 +619,7 @@ Deno.serve(async (req: Request) => {
       const {data:pins,error:pinError}=await db.from("cbt_result_checker_pins").select("id,pin_hash,pin_salt,academic_session,level,course_id,max_uses,use_count,expires_at").eq("pin_last4",pin.slice(-4)).eq("is_active",true).limit(100);
       if(pinError)return out({error:"Could not verify the result scratch card."},500);
       for(const candidatePin of pins||[]){
-        if(candidatePin.course_id!==course.id||candidatePin.level!==student.level||candidatePin.academic_session!==student.session||Number(candidatePin.use_count)>=Number(candidatePin.max_uses)||(candidatePin.expires_at&&new Date(candidatePin.expires_at).getTime()<=Date.now()))continue;
+        if(candidatePin.student_id!==student.id||candidatePin.course_id!==course.id||candidatePin.level!==student.level||candidatePin.academic_session!==student.session||Number(candidatePin.use_count)>=Number(candidatePin.max_uses)||(candidatePin.expires_at&&new Date(candidatePin.expires_at).getTime()<=Date.now()))continue;
         if(await passwordDigest(pin,candidatePin.pin_salt)===candidatePin.pin_hash){matchedScratchCard=candidatePin;break;}
       }
       if(!matchedScratchCard)return out({error:"Scratch card PIN is invalid, expired, already used or not assigned to this student's course/session."},401);
@@ -1289,20 +1289,22 @@ Deno.serve(async (req: Request) => {
 
   if (req.method === "POST" && route === "admin/academic/result-pins") {
     if(!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role))return out({error:"Only authorised administrators can issue result checker PINs."},403);
-    const b=await body(req),count=Math.max(1,Math.min(200,Math.floor(Number(b.count)||1)));
+    const b=await body(req),studentId=uuid(b.studentId)?b.studentId:null;
     const session=String(b.academicSession||"").trim().slice(0,80),level=String(b.level||"").trim(),courseId=uuid(b.courseId)?b.courseId:null;
-    if(!session || !courseId || (level && !["100L","200L","300L"].includes(level)))return out({error:"Select a course, academic session and valid level."},400);
+    if(!studentId||!session||!courseId||!["100L","200L","300L"].includes(level))return out({error:"Select one student, course, academic session and valid level."},400);
     if(!await inCourseLevelScope(user,courseId,level))return out({error:"This course and level are outside your authorised academic scope."},403);
-    const issued:any[]=[];
-    for(let i=0;i<count;i++){
-      const pin=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>String(x%10)).join("");
-      const {salt,hash}=await makeStudentPassword(pin);
-      const {data,error}=await db.from("cbt_result_checker_pins").insert({pin_hash:hash,pin_salt:salt,pin_last4:pin.slice(-4),academic_session:session,level:level||null,course_id:courseId,max_uses:Math.max(1,Math.min(100,Number(b.maxUses)||1)),expires_at:b.expiresAt?new Date(b.expiresAt).toISOString():null,created_by:user.id}).select("id").single();
-      if(error)return out({error:"PIN batch could not be fully issued. Revoke the partial batch and retry."},500);
-      issued.push({id:data.id,pin,academicSession:session,level:level||"All levels"});
-    }
-    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"result_checker_pins_issued",entity_type:"result_checker_pin_batch",metadata:{count:issued.length,session,level}});
-    return out({issued,warning:"PINs are displayed once. Download and distribute securely; plaintext PINs are not stored."});
+    const [{data:student},{data:course}]=await Promise.all([
+      db.from("cbt_candidates").select("id,reg_no,course_of_study,department,level,session,is_active").eq("id",studentId).maybeSingle(),
+      db.from("cbt_courses").select("id,name").eq("id",courseId).maybeSingle(),
+    ]);
+    if(!student||!student.is_active||!course||student.course_of_study!==course.name||student.level!==level||student.session!==session)return out({error:"The selected student does not match the chosen course, level and session."},400);
+    if(!await inStudentScope(user,student))return out({error:"Student is outside your authorised academic scope."},403);
+    const pin=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>String(x%10)).join("");
+    const {salt,hash}=await makeStudentPassword(pin);
+    const {data,error}=await db.from("cbt_result_checker_pins").insert({student_id:student.id,pin_hash:hash,pin_salt:salt,pin_last4:pin.slice(-4),academic_session:session,level,course_id:courseId,max_uses:Math.max(1,Math.min(5,Number(b.maxUses)||1)),expires_at:b.expiresAt?new Date(b.expiresAt).toISOString():null,created_by:user.id}).select("id").single();
+    if(error)return out({error:"Could not issue the student-specific result PIN."},500);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"result_checker_pin_issued",entity_type:"result_checker_pin",entity_id:data.id,metadata:{studentId:student.id,regNo:student.reg_no,session,level}});
+    return out({issued:[{id:data.id,pin,regNo:student.reg_no,studentName:student.full_name||"",academicSession:session,level}],warning:"This PIN is linked to this registration number only. It is displayed once; download and distribute securely."});
   }
 
   if (req.method === "POST" && route === "admin/academic/scores") {
