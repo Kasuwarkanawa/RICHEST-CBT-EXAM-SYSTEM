@@ -376,7 +376,17 @@ const server = http.createServer(async (req, res) => {
         const importedDate = source === 'offline_import' && typeof body.date === 'string' && !Number.isNaN(Date.parse(body.date)) ? body.date : new Date().toISOString();
         const result = { id: String(body.id || crypto.randomUUID()), regNo, examId, score, total, percentage: Math.round(score / total * 10000) / 100, date: importedDate, source };
         const index = db.results.findIndex(x => x.id === result.id);
-        if (index >= 0) db.results[index] = result; else db.results.unshift(result);
+        if (index >= 0) {
+          const existing = db.results[index];
+          const sameRecord = existing.regNo === result.regNo
+            && existing.examId === result.examId
+            && Number(existing.score) === result.score
+            && Number(existing.total) === result.total
+            && String(existing.date) === result.date;
+          if (!sameRecord) return json(res, 409, { error: 'Result ID already exists with different data. The conflicting result was not applied.' });
+          return json(res, 200, { ...existing, alreadyImported: source === 'offline_import' });
+        }
+        db.results.unshift(result);
         audit(source === 'offline_import' ? 'offline_result_imported' : 'manual_result_saved', { regNo, examId, resultId: result.id });
         saveDb();
         return json(res, 201, result);
