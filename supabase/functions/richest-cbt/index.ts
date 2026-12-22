@@ -1116,6 +1116,12 @@ Deno.serve(async (req: Request) => {
   }
 
 
+  if(req.method==="GET"&&route==="admin/academic/teachers"){
+    if(!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role))return out({error:"Only authorised academic administrators can view the teacher directory."},403);
+    const {data,error}=await db.from("cbt_admin_profiles").select("user_id,display_name,staff_id,assigned_department,role,status").in("role",["lecturer","teacher"]).eq("status","active").order("display_name");
+    if(error)return out({error:"Could not load active teachers."},500);
+    return out({teachers:data||[]});
+  }
   if (req.method === "POST" && route === "admin/academic/allocations") {
     if (!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role)) return out({ error: "Only authorised academic administrators can allocate subjects to teachers." }, 403);
     const b = await body(req);
