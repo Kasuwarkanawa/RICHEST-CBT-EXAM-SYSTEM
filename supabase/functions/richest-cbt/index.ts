@@ -477,6 +477,9 @@ Deno.serve(async (req: Request) => {
       const { data: a } = await db.from("cbt_attempts").select("*").eq("id", attemptId).eq("reg_no", reg).eq("access_token_hash", accessHash).maybeSingle();
       if (!a || !["active", "paused", "suspended"].includes(a.status)) return out({ error: "This examination is not active." }, 409);
       const nowMs=Date.now(),now = new Date(nowMs).toISOString();
+      if(a.status==="active"&&nowMs>=new Date(a.ends_at).getTime()&&a.exam_snapshot?.auto_submission===false){
+        return out({ok:true,status:"expired",endsAt:a.ends_at,activeAlerts:[]});
+      }
       if(a.status==="active"&&nowMs>=new Date(a.ends_at).getTime()&&a.exam_snapshot?.auto_submission!==false){
         const qs=Array.isArray(a.exam_snapshot?.questions)?a.exam_snapshot.questions:[],answers=Array.isArray(a.answers)?a.answers:[];
         const score=qs.reduce((n:number,q:any,i:number)=>n+(Number.isInteger(answers[i])&&answers[i]===q.answer?1:0),0),total=qs.length,percentage=total?Math.round(score/total*10000)/100:0;
