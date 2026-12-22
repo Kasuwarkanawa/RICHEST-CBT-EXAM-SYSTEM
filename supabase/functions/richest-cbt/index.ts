@@ -596,7 +596,7 @@ Deno.serve(async (req: Request) => {
   }
   if(req.method==="POST"&&route==="student/portal-login"){
     const b=await body(req),reg=cleanReg(b.registrationNumber),pin=String(b.pin||"");
-    if(!reg||!pin||!/^\\d{4}$|^\\d{8}$/.test(pin))return out({error:"Enter your Registration Number and a valid 4-digit student PIN or 8-digit result scratch-card PIN."},400);
+    if(!reg||!pin||!/^\d{4}$|^\d{8}$/.test(pin))return out({error:"Enter your Registration Number and a valid 4-digit student PIN or 8-digit result scratch-card PIN."},400);
     const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,phone_number,email,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(studentError)return out({error:"Could not verify the student record."},500);
     if(!student||!student.is_active)return out({error:"Student record was not found or is inactive. Contact the Registry."},404);
