@@ -1294,7 +1294,7 @@ Deno.serve(async (req: Request) => {
     if(!studentId||!session||!courseId||!["100L","200L","300L"].includes(level))return out({error:"Select one student, course, academic session and valid level."},400);
     if(!await inCourseLevelScope(user,courseId,level))return out({error:"This course and level are outside your authorised academic scope."},403);
     const [{data:student},{data:course}]=await Promise.all([
-      db.from("cbt_candidates").select("id,reg_no,course_of_study,department,level,session,is_active").eq("id",studentId).maybeSingle(),
+      db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,department,level,session,is_active").eq("id",studentId).maybeSingle(),
       db.from("cbt_courses").select("id,name").eq("id",courseId).maybeSingle(),
     ]);
     if(!student||!student.is_active||!course||student.course_of_study!==course.name||student.level!==level||student.session!==session)return out({error:"The selected student does not match the chosen course, level and session."},400);
