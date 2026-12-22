@@ -1157,3 +1157,55 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .printing-result .statement-header strong,.printing-result .statement-table th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 @page{size:A4 portrait;margin:8mm}
+
+/* RICHEST Student Admission Portal */
+.student-portal-page{min-height:100vh;background:#f2f6f3;padding:22px;color:#17382e}
+.student-portal-header{max-width:1100px;margin:0 auto 22px;display:grid;grid-template-columns:auto 88px 1fr;gap:18px;align-items:center;padding:18px;background:#fff;border:1px solid #d8e5dd;border-radius:14px}
+.student-portal-header>img{width:82px;height:82px;object-fit:contain}
+.student-portal-header h2{font:700 18px/1.3 Georgia,serif;color:#14574f;margin:0 0 5px}
+.student-portal-header b{display:block;font-size:12px;letter-spacing:.08em;color:#9a6b20}
+.student-portal-header small{display:block;color:#60756b;margin-top:5px}
+.student-portal-login,.student-portal-content{max-width:1100px;margin:0 auto;background:#fff;border:1px solid #d8e5dd;border-radius:14px;padding:24px}
+.student-portal-login{max-width:520px}
+.student-portal-login h1,.student-portal-toolbar h1{margin:4px 0 8px;color:#154f43}
+.student-portal-login label{display:block;font-weight:600;margin:16px 0 8px}
+.student-portal-login input{display:block;width:100%;margin-top:6px;padding:12px;border:1px solid #b8c9bf;border-radius:8px;font:inherit}
+.student-portal-message{padding:11px 13px;border-radius:8px;background:#edf6f0;color:#23553f;font-size:13px}
+.student-portal-toolbar{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:18px;padding-bottom:16px;border-bottom:1px solid #d8e5dd}
+.student-portal-toolbar p{margin:0;color:#63756c;font-size:13px}
+.student-admission-letter{max-width:900px;margin:0 auto;background:#fffdf5;color:#202722;font:13px/1.48 Arial,sans-serif}
+.student-admission-frame{position:relative;isolation:isolate;overflow:hidden;border:9px double #17675f;outline:1px solid #b99b5d;outline-offset:-15px;padding:30px 34px 24px;min-height:1050px}
+.student-admission-frame:before{content:"";position:absolute;z-index:-1;inset:0;background:url('./richest-school-logo.png') no-repeat center 53%/360px auto;opacity:.075;pointer-events:none}
+.student-admission-head{display:grid;grid-template-columns:122px 1fr;gap:16px;align-items:center;text-align:center;padding:10px 4px 20px;border-bottom:2px solid #b99b5d}
+.student-admission-head>img{width:116px;height:116px;object-fit:contain}
+.student-admission-head h2{font:700 21px/1.22 Georgia,serif;color:#15594f;margin:0 0 5px}
+.student-admission-head h3{font:700 16px Georgia,serif;color:#15594f;margin:0 0 13px}
+.student-admission-head b{display:block;font-size:12px;margin:8px 0 17px}
+.student-admission-head strong{display:inline-block;background:#a13b34;color:#fff5df;border:3px ridge #c6a65d;padding:8px 18px;font:700 19px Georgia,serif}
+.student-admission-meta{display:flex;justify-content:space-between;gap:16px;margin:19px 0 12px;font-size:12px;font-weight:600}
+.student-admission-fields{margin-bottom:18px}
+.student-admission-fields p{display:flex;align-items:baseline;gap:7px;border-bottom:1px solid #71877e;min-height:28px;margin:0;padding:3px 0;font-size:12px}
+.student-admission-fields p span{margin-left:auto;white-space:nowrap}
+.student-admission-frame>p{margin:10px 0}
+.student-admission-underline{border-bottom:1px solid #71877e;padding-bottom:3px}
+.student-admission-conditions{padding-left:23px;margin:5px 0 13px}
+.student-admission-conditions li{padding-left:3px;margin:3px 0}
+.student-admission-signatures{display:grid;grid-template-columns:1fr 112px 1fr;gap:12px;align-items:end;text-align:center;margin:30px 0 12px}
+.student-admission-signatures>div{display:flex;flex-direction:column;gap:3px}
+.student-admission-signatures>div span{border-bottom:1px solid #536d64;height:23px;font-size:0}
+.student-admission-signatures>div b{font-size:12px}
+.student-admission-signatures img{width:100px;height:100px;object-fit:contain;justify-self:center}
+.student-admission-frame>small{display:block;text-align:center;font-size:9px;margin-top:12px}
+.student-admission-actions{display:flex;justify-content:center;margin:18px auto}
+.student-portal-empty{padding:22px;border:1px dashed #b8c9bf;border-radius:10px;text-align:center}
+@media(max-width:680px){.student-portal-page{padding:10px}.student-portal-header{grid-template-columns:1fr 64px;gap:10px;padding:12px}.student-portal-header>.back-home{grid-column:1/-1}.student-portal-header>img{grid-column:2;grid-row:2;width:60px;height:60px}.student-portal-header>div{grid-column:1;grid-row:2}.student-portal-header h2{font-size:14px}.student-portal-content,.student-portal-login{padding:14px}.student-admission-frame{padding:18px 14px;border-width:6px;min-height:0;font-size:11px}.student-admission-head{grid-template-columns:65px 1fr;gap:8px}.student-admission-head>img{width:62px;height:62px}.student-admission-head h2{font-size:12px}.student-admission-head h3{font-size:10px}.student-admission-head b{font-size:9px}.student-admission-head strong{font-size:11px;padding:5px}.student-admission-fields p{font-size:10px;flex-wrap:wrap}.student-admission-signatures{grid-template-columns:1fr 60px 1fr;gap:5px}.student-admission-signatures img{width:58px;height:58px}.student-portal-toolbar{align-items:flex-start}.student-portal-toolbar h1{font-size:20px}}
+@media print{
+ body:has(.student-admission-letter) *{visibility:hidden!important}
+ body:has(.student-admission-letter) .student-admission-letter,body:has(.student-admission-letter) .student-admission-letter *{visibility:visible!important}
+ body:has(.student-admission-letter) .student-admission-letter{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;margin:0!important}
+ body:has(.student-admission-letter) .student-admission-frame{min-height:0;padding:9mm 9mm 7mm;border-width:7px}
+ body:has(.student-admission-letter) .student-admission-head h2{font-size:17pt}
+ body:has(.student-admission-letter) .student-admission-head h3{font-size:13pt}
+ body:has(.student-admission-letter) .student-admission-frame{font-size:10pt;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body:has(.student-admission-letter) .student-admission-actions{display:none!important}
+}
