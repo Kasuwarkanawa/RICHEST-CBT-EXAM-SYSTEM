@@ -481,6 +481,20 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if(req.method==="GET"&&route==="student/admission-letter"){
+    const studentUser=await identify(req);
+    if(!studentUser)return out({error:"Student sign-in required. Verify your registered email address."},401);
+    const {data:portalProfile,error:profileError}=await db.from("cbt_student_portal_profiles").select("student_id,email,status").eq("user_id",studentUser.id).maybeSingle();
+    if(profileError)return out({error:"Student portal access is not configured. Contact the Admissions Office."},500);
+    if(!portalProfile||portalProfile.status!=="active")return out({error:"This student portal account is not active. Contact the Admissions Office."},403);
+    if(String(studentUser.email||"").toLowerCase()!==String(portalProfile.email||"").toLowerCase())return out({error:"The verified email does not match the College student account."},403);
+    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year").eq("id",portalProfile.student_id).eq("is_active",true).maybeSingle();
+    if(studentError||!student)return out({error:"The active student record could not be found."},404);
+    const {data:letters,error:letterError}=await db.from("cbt_admission_letters").select("id,reference_no,letter_date,entry_level,academic_session,signatory_name,signatory_title,template_data,created_at,cbt_courses(name,code,department)").eq("student_id",student.id).eq("status","Issued").order("created_at",{ascending:false}).limit(20);
+    if(letterError)return out({error:"Could not load the official admission letter."},500);
+    return out({student:{regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year},letters:(letters||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined}))});
+  }
+
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
   if(req.method==="GET"&&route==="admin/academic/departments"){
@@ -585,13 +599,18 @@ Deno.serve(async (req: Request) => {
     if(!["approved","rejected"].includes(String(b.status)))return out({error:"Choose approve or reject."},400);
     const now=new Date().toISOString();
     if(b.status==="approved"){
-      const {data:course}=await db.from("cbt_courses").select("name,department").eq("id",request.course_id).maybeSingle();
+      const email=String(request.email||"").trim().toLowerCase();
+      if(!/^\\S+@\\S+\\.\\S+$/.test(email))return out({error:"A valid student email is required before portal access can be activated."},400);
+      const {data:priorCandidate}=await db.from("cbt_candidates").select("id,is_active").eq("reg_no",request.reg_no).maybeSingle();
+      const {data:portalAuth,error:portalAuthError}=await db.auth.admin.createUser({email,password:newAccessToken(),email_confirm:false});
+      if(portalAuthError||!portalAuth.user)return out({error:"Could not create the secure student portal account. The email may already belong to another account; contact the Super Admin to resolve it."},409);
       const initial=await makeStudentPassword(request.reg_no);
-      const {error:candidateError}=await db.from("cbt_candidates").upsert({reg_no:request.reg_no,full_name:request.full_name,department:course?.department||"",course_of_study:course?.name||"",level:request.level,session:request.session,academic_year:request.academic_year,photo_url:request.photo_url,phone_number:request.phone_number,email:request.email,password_hash:initial.hash,password_salt:initial.salt,is_active:true,updated_at:now},{onConflict:"reg_no"});
-      if(candidateError)return out({error:"Could not activate the student CBT account."},400);
-      const {data:candidate}=await db.from("cbt_candidates").select("id").eq("reg_no",request.reg_no).single();
+      const {data:candidate,error:candidateError}=await db.from("cbt_candidates").upsert({reg_no:request.reg_no,full_name:request.full_name,department:course?.department||"",course_of_study:course?.name||"",level:request.level,session:request.session,academic_year:request.academic_year,photo_url:request.photo_url,phone_number:request.phone_number,email:email,password_hash:initial.hash,password_salt:initial.salt,is_active:true,updated_at:now},{onConflict:"reg_no"}).select("id").single();
+      if(candidateError||!candidate){await db.auth.admin.deleteUser(portalAuth.user.id);return out({error:"Could not activate the student CBT account."},400);}
+      const {error:portalLinkError}=await db.from("cbt_student_portal_profiles").insert({user_id:portalAuth.user.id,student_id:candidate.id,email,status:"active"});
+      if(portalLinkError){await db.auth.admin.deleteUser(portalAuth.user.id);if(!priorCandidate)await db.from("cbt_candidates").update({is_active:false,updated_at:now}).eq("id",candidate.id);return out({error:"The student CBT account was prepared, but secure portal linking failed. Do not approve again; contact the Super Admin to reconcile the account."},500);}
       const rows=(request.selected_subject_ids||[]).map((subjectId:string)=>({candidate_id:candidate.id,subject_id:subjectId,academic_session:request.session,semester:request.semester||"First Semester"}));
-      if(rows.length){const {error:subjectError}=await db.from("cbt_candidate_subjects").upsert(rows,{onConflict:"candidate_id,subject_id,academic_session,semester"});if(subjectError)return out({error:"Account activated but subject enrolment needs administrator review."},500);}
+      if(rows.length){const {error:subjectError}=await db.from("cbt_candidate_subjects").upsert(rows,{onConflict:"candidate_id,subject_id,academic_session,semester"});if(subjectError)return out({error:"Portal account created, but subject enrolment needs administrator review."},500);}
     }
     const {data,error}=await db.from("cbt_student_registrations").update({status:b.status,review_note:String(b.note||"").slice(0,500),reviewed_by:user.id,reviewed_at:now,updated_at:now}).eq("id",id).select("*").single();
     if(error)return out({error:"Could not update registration status."},400);
