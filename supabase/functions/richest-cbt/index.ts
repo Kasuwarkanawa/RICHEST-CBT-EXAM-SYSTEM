@@ -296,8 +296,8 @@ Deno.serve(async (req: Request) => {
     return out({subjects:[...preferred.values()].map(({academic_session,...subject})=>subject)});
   }
   if (req.method === "POST" && route === "public/student-registration") {
-    const b=await body(req),reg=cleanReg(b.registrationNumber),firstName=String(b.firstName||"").trim(),lastName=String(b.lastName||"").trim(),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),level=String(b.level||"").trim(),courseId=String(b.courseId||""),semester=String(b.semester||"First Semester").trim(),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),photoMime=String(b.photoMime||""),photoBase64=String(b.photoBase64||""),ids=Array.isArray(b.subjectIds)?[...new Set(b.subjectIds.filter(uuid))]:[];
-    if(!reg||!firstName||firstName.length>80||!lastName||lastName.length>80||!session||session.length>40||!academicYear||academicYear.length>40||!["100L","200L","300L"].includes(level)||!uuid(courseId)||phone.length<7||phone.length>40||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!["image/jpeg","image/png","image/webp"].includes(photoMime)||!photoBase64||photoBase64.length>4194304||!ids.length)return out({error:"Enter valid student details, a JPG/PNG/WebP passport photo up to 3 MB, and at least one subject."},400);
+    const b=await body(req),reg=cleanReg(b.registrationNumber),firstName=String(b.firstName||"").trim(),lastName=String(b.lastName||"").trim(),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),level=String(b.level||"").trim(),courseId=String(b.courseId||""),semester=String(b.semester||"First Semester").trim(),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),pin=String(b.pin||""),photoMime=String(b.photoMime||""),photoBase64=String(b.photoBase64||""),ids=Array.isArray(b.subjectIds)?[...new Set(b.subjectIds.filter(uuid))]:[];
+    if(!/^\\d{4}$/.test(pin)||!reg||!firstName||firstName.length>80||!lastName||lastName.length>80||!session||session.length>40||!academicYear||academicYear.length>40||!["100L","200L","300L"].includes(level)||!uuid(courseId)||phone.length<7||phone.length>40||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!["image/jpeg","image/png","image/webp"].includes(photoMime)||!photoBase64||photoBase64.length>4194304||!ids.length)return out({error:"Enter valid student details, a 4-digit PIN, a JPG/PNG/WebP passport photo up to 3 MB, and at least one subject."},400);
     let photoBytes:Uint8Array;
     try{const binary=atob(photoBase64);if(binary.length>3*1024*1024)return out({error:"Passport photo exceeds the 3 MB limit."},413);photoBytes=Uint8Array.from(binary,(c)=>c.charCodeAt(0));}catch{return out({error:"The selected passport photo could not be decoded."},400);}
     const validImage=photoMime==="image/jpeg"?photoBytes[0]===0xff&&photoBytes[1]===0xd8&&photoBytes[2]===0xff:photoMime==="image/png"?[137,80,78,71,13,10,26,10].every((v,i)=>photoBytes[i]===v):String.fromCharCode(...photoBytes.slice(0,4))==="RIFF"&&String.fromCharCode(...photoBytes.slice(8,12))==="WEBP";
@@ -316,11 +316,11 @@ Deno.serve(async (req: Request) => {
     if(selectedCodes.error||new Set((selectedCodes.data||[]).map((x:any)=>x.subject_code)).size!==ids.length)return out({error:"Duplicate curriculum subjects were selected. Refresh the subject list and try again."},400);
     const {data:existing}=await db.from("cbt_student_registrations").select("id,status").eq("reg_no",reg).eq("session",session).eq("academic_year",academicYear).maybeSingle();
     if(existing)return out({error:existing.status==="pending"?"Registration is awaiting approval.":"A registration has already been submitted for this session."},409);
-    const photoExt=photoMime==="image/jpeg"?"jpg":photoMime==="image/png"?"png":"webp";
+    const securedPin=await makeStudentPassword(pin);\n    const photoExt=photoMime==="image/jpeg"?"jpg":photoMime==="image/png"?"png":"webp";
     const photoPath=reg.replace(/[^A-Z0-9_-]/g,"_")+"/"+crypto.randomUUID()+"."+photoExt;
     const {error:uploadError}=await db.storage.from("cbt-student-photos").upload(photoPath,photoBytes,{contentType:photoMime,upsert:false});
     if(uploadError)return out({error:"Passport photo could not be saved privately. Please try again."},400);
-    const {error}=await db.from("cbt_student_registrations").insert({reg_no:reg,full_name:official.full_name,course_id:courseId,level,session,academic_year:academicYear,semester,phone_number:phone,email,photo_url:photoPath,selected_subject_ids:ids,status:"pending"});
+    const {error}=await db.from("cbt_student_registrations").insert({reg_no:reg,full_name:official.full_name,course_id:courseId,level,session,academic_year:academicYear,semester,phone_number:phone,email,photo_url:photoPath,selected_subject_ids:ids,pin_hash:securedPin.hash,pin_salt:securedPin.salt,status:"pending"});
     if(error){await db.storage.from("cbt-student-photos").remove([photoPath]);return out({error:"Registration could not be submitted."},400);}
     await db.from("cbt_audit_logs").insert({action:"student_self_registration_submitted",entity_type:"student_registration",metadata:{regNo:reg,courseId,level,session,subjectCount:ids.length}});
     return out({ok:true,status:"pending",message:"Registration submitted. Wait for administrator approval."},201);
@@ -656,7 +656,7 @@ Deno.serve(async (req: Request) => {
 
   if(req.method==="GET"&&route==="admin/academic/student-registrations"){
     if(forbidden(user,"students"))return out({error:"You do not have permission to review registrations."},403);
-    const {data,error}=await db.from("cbt_student_registrations").select("*,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);
+    const {data,error}=await db.from("cbt_student_registrations").select("id,reg_no,full_name,course_id,level,session,academic_year,semester,phone_number,email,photo_url,selected_subject_ids,status,review_note,reviewed_by,reviewed_at,created_at,updated_at,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);
     if(error)return out({error:"Could not load student registrations."},500);
     const scoped=await Promise.all((data||[]).map(async(r:any)=>await inCourseLevelScope(user,r.course_id,r.level)?r:null));
     const registrations=await Promise.all(scoped.filter(Boolean).map(async(r:any)=>({...r,photo_url:await signedStudentPhoto(String(r.photo_url||''))})));
@@ -679,14 +679,14 @@ Deno.serve(async (req: Request) => {
       const {data:portalAuth,error:portalAuthError}=await db.auth.admin.createUser({email,password:newAccessToken(),email_confirm:false});
       if(portalAuthError||!portalAuth.user)return out({error:"Could not create the secure student portal account. The email may already belong to another account; contact the Super Admin to resolve it."},409);
       const initial=await makeStudentPassword(request.reg_no);
-      const {data:candidate,error:candidateError}=await db.from("cbt_candidates").upsert({reg_no:request.reg_no,full_name:request.full_name,department:course?.department||"",course_of_study:course?.name||"",level:request.level,session:request.session,academic_year:request.academic_year,photo_url:request.photo_url,phone_number:request.phone_number,email:email,password_hash:initial.hash,password_salt:initial.salt,is_active:true,updated_at:now},{onConflict:"reg_no"}).select("id").single();
+      const {data:candidate,error:candidateError}=await db.from("cbt_candidates").upsert({reg_no:request.reg_no,full_name:request.full_name,department:course?.department||"",course_of_study:course?.name||"",level:request.level,session:request.session,academic_year:request.academic_year,photo_url:request.photo_url,phone_number:request.phone_number,email:email,password_hash:request.pin_hash&&request.pin_salt?request.pin_hash:initial.hash,password_salt:request.pin_hash&&request.pin_salt?request.pin_salt:initial.salt,pin_reset_required:!(request.pin_hash&&request.pin_salt),pin_failed_attempts:0,pin_locked_until:null,is_active:true,updated_at:now},{onConflict:"reg_no"}).select("id").single();
       if(candidateError||!candidate){await db.auth.admin.deleteUser(portalAuth.user.id);return out({error:"Could not activate the student CBT account."},400);}
       const {error:portalLinkError}=await db.from("cbt_student_portal_profiles").insert({user_id:portalAuth.user.id,student_id:candidate.id,email,status:"active"});
       if(portalLinkError){await db.auth.admin.deleteUser(portalAuth.user.id);if(!priorCandidate)await db.from("cbt_candidates").update({is_active:false,updated_at:now}).eq("id",candidate.id);return out({error:"The student CBT account was prepared, but secure portal linking failed. Do not approve again; contact the Super Admin to reconcile the account."},500);}
       const rows=(request.selected_subject_ids||[]).map((subjectId:string)=>({candidate_id:candidate.id,subject_id:subjectId,academic_session:request.session,semester:request.semester||"First Semester"}));
       if(rows.length){const {error:subjectError}=await db.from("cbt_candidate_subjects").upsert(rows,{onConflict:"candidate_id,subject_id,academic_session,semester"});if(subjectError)return out({error:"Portal account created, but subject enrolment needs administrator review."},500);}
     }
-    const {data,error}=await db.from("cbt_student_registrations").update({status:b.status,review_note:String(b.note||"").slice(0,500),reviewed_by:user.id,reviewed_at:now,updated_at:now}).eq("id",id).select("*").single();
+    const {data,error}=await db.from("cbt_student_registrations").update({status:b.status,pin_hash:null,pin_salt:null,review_note:String(b.note||"").slice(0,500),reviewed_by:user.id,reviewed_at:now,updated_at:now}).eq("id",id).select("*").single();
     if(error)return out({error:"Could not update registration status."},400);
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_registration_"+b.status,entity_type:"student_registration",entity_id:id,metadata:{regNo:request.reg_no}});
     return out({registration:data});
