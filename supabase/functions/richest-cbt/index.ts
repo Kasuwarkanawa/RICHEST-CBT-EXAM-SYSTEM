@@ -999,14 +999,21 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.assigned_department && user.cbtProfile.assigned_department !== course.department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const { data: enrolled, error: studentError } = await db.from("cbt_candidates").select("reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url").eq("course_of_study",course.name).eq("level",assessment.level).eq("session",assessment.academic_session).eq("is_active",true).order("reg_no").limit(2000);
     if (studentError) return out({ error: "Could not load the enrolled students for this assessment." }, 500);
+    const settings=b.packageSettings&&typeof b.packageSettings==="object"?b.packageSettings:{};
+    const duration=Math.max(1,Math.min(600,Number(settings.duration)||assessment.duration_minutes||30));
+    const selectedLevels=Array.isArray(settings.levels)?[...new Set(settings.levels.map((v:any)=>String(v)))]:[assessment.level];
+    const allowedLevels=["100L","200L","300L"];
+    if(!selectedLevels.length||selectedLevels.some((v:string)=>!allowedLevels.includes(v)))return out({error:"Select valid student levels."},400);
+    if(settings.department&&settings.department!==course.department)return out({error:"The selected department does not match the assessment course."},400);
     const requestedRegNos = Array.isArray(b.studentRegNos) ? [...new Set(b.studentRegNos.map((v: any) => String(v || "").trim().toUpperCase()).filter(Boolean))] : null;
-    if (requestedRegNos && !requestedRegNos.length) return out({ error: "Select at least one eligible student for this CBT package." }, 400);
-    const eligibleRows = enrolled || [];
-    const selectedRows = requestedRegNos ? eligibleRows.filter((s: any) => requestedRegNos.includes(String(s.reg_no).toUpperCase())) : eligibleRows;
-    if (requestedRegNos && selectedRows.length !== requestedRegNos.length) return out({ error: "One or more selected students are not active in this course, level and academic session." }, 400);
+    if (!requestedRegNos?.length) return out({ error: "Select at least one eligible student for this CBT package." }, 400);
+    const {data:eligibleRows,error:eligibleError}=await db.from("cbt_candidates").select("reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url").eq("course_of_study",course.name).eq("department",course.department).in("level",selectedLevels).eq("session",assessment.academic_session).eq("is_active",true).order("reg_no").limit(2000);
+    if(eligibleError)return out({error:"Could not load students in the selected department and levels."},500);
+    const selectedRows = (eligibleRows||[]).filter((s:any)=>requestedRegNos.includes(String(s.reg_no).toUpperCase()));
+    if (selectedRows.length !== requestedRegNos.length) return out({ error: "One or more selected students are not active in this department, level and academic session." }, 400);
     const candidates = selectedRows.map((s: any) => ({ regNo: s.reg_no, name: s.full_name, department: s.department, courseOfStudy: s.course_of_study, level: s.level, session: s.session, academicYear: s.academic_year, photoUrl: s.photo_url || null }));
     if (!candidates.length) return out({ error: "No active students are registered for this course and level. Register students before generating the package." }, 409);
-    const exam = { id: assessment.id, title: assessment.title, course: course.name, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration: assessment.duration_minutes || 30, passMark: 50, maxAttempts:assessment.max_attempts||1, shuffleQuestions:Boolean(assessment.shuffle_questions), shuffleOptions:Boolean(assessment.shuffle_options), startsAt:assessment.starts_at||null, endsAt:assessment.ends_at||null, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
+    const exam = { id: assessment.id, title: assessment.title, course: course.name, department:course.department, levels:selectedLevels, kind: assessment.assessment_type === "Semester Exam" ? "Examination" : "Test", duration, passMark: 50, maxAttempts:assessment.max_attempts||1, shuffleQuestions:Boolean(assessment.shuffle_questions), shuffleOptions:Boolean(assessment.shuffle_options), startsAt:assessment.starts_at||null, endsAt:assessment.ends_at||null, malpracticeGuards:Array.isArray(settings.guards)?settings.guards.filter((x:any)=>["tab_hidden","window_blur","fullscreen_exit","copy_attempt","paste_attempt","context_menu","developer_tools_shortcut"].includes(x)):[], malpracticeNotifications:settings.notifications!==false, autoSubmission:settings.autoSubmit!==false, autoLogout:settings.autoLogout!==false, questions: assessment.cbt_questions, assigned: candidates.map((s: any) => s.regNo), status: "Published" };
     const runtimeTargets = { legacyElectron22: versions.some((v: string) => ["Windows 7","Windows 8","Windows 8.1"].includes(v)), modernElectron: versions.some((v: string) => ["Windows 10","Windows 11"].includes(v)) };
     const compatibility = runtimeTargets.legacyElectron22 && runtimeTargets.modernElectron ? "legacy-and-modern-installers-required" : runtimeTargets.legacyElectron22 ? "legacy-electron-22-required" : "modern-electron";
     if (b.mode === "online" || b.mode === "both") {
