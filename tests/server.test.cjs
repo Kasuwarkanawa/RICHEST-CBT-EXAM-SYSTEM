@@ -166,6 +166,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
       body: JSON.stringify({
         id: 'test-exam-001', title: 'Automated LAN Test', course: 'ICT',
         kind: 'Examination', duration: 10, passMark: 50,
+        malpracticeGuards: ['tab_hidden'], malpracticeNotifications: true, autoSubmission: false, autoLogout: false,
         questions: [
           { text: 'Two plus two?', options: ['3', '4'], answer: 1 },
           { text: 'Capital of Nigeria?', options: ['Abuja', 'Kano'], answer: 0 }
@@ -232,6 +233,9 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.equal(lookup.status, 200);
     const lookupData = await lookup.json();
     assert.equal(lookupData.exams.length, 1);
+    assert.equal(lookupData.exams[0].autoSubmission, false);
+    assert.equal(lookupData.exams[0].autoLogout, false);
+    assert.deepEqual(lookupData.exams[0].malpracticeGuards, ['tab_hidden']);
     assert.equal(lookupData.candidate.courseOfStudy, 'Community Health');
     assert.equal(lookupData.candidate.session, '2026/2027');
     assert.equal(lookupData.candidate.academicYear, '2026');
@@ -286,18 +290,16 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', activity: 'paste_attempt' })
     });
-    assert.equal((await pasteSignal.json()).activeAlerts.length, 2);
+    assert.equal((await pasteSignal.json()).activeAlerts.length, 1);
     const liveMonitor = await fetch(baseUrl + '/api/admin/monitor', { headers: adminHeaders });
     assert.equal(liveMonitor.status, 200);
     const liveData = await liveMonitor.json();
     assert.equal(liveData.students.length, 1);
-    assert.equal(liveData.alerts.length, 2);
+    assert.equal(liveData.alerts.length, 1);
     const dismissAlert = await fetch(baseUrl + '/api/admin/alerts/' + liveData.alerts[0].id + '/dismiss', {
       method: 'POST', headers: adminHeaders
     });
     assert.equal(dismissAlert.status, 200);
-    const dismissRemaining = await fetch(baseUrl + '/api/admin/alerts/' + liveData.alerts[1].id + '/dismiss', { method: 'POST', headers: adminHeaders });
-    assert.equal(dismissRemaining.status, 200);
     const afterDismissHeartbeat = await fetch(baseUrl + '/api/candidate/attempt/' + started.attemptId + '/heartbeat', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001' })

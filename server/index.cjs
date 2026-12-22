@@ -112,10 +112,11 @@ function persistAttempts() {
 }
 function scheduleAttempt(attempt) {
   if (!attempt || attempt.submitted || attempt.status === 'paused' || attempt.status === 'suspended') return;
+  if(Date.now()>=attempt.endsAt&&attempt.examSnapshot?.autoSubmission===false){attempt.status='expired';persistAttempts();saveDb();return;}
   const previous = attemptTimers.get(attempt.id);
   if (previous) clearTimeout(previous);
   const remaining = Math.max(0, attempt.endsAt - Date.now());
-  const timer = setTimeout(() => completeAttempt(attempt, [], true), remaining);
+  const timer = setTimeout(() => {if(attempt.examSnapshot?.autoSubmission===false){attempt.status='expired';attempt.expiredAt=new Date().toISOString();persistAttempts();saveDb();}else completeAttempt(attempt, [], true);}, remaining);
   attemptTimers.set(attempt.id, timer);
   if (typeof timer.unref === 'function') timer.unref();
 }
@@ -167,10 +168,10 @@ function cleanQuestion(q) {
   return { text: q.text.slice(0, 2000), options: q.options.map(x => x.slice(0, 500)), answer: q.answer };
 }
 function safeExam(exam) {
-  return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, passMark: exam.passMark, questions: exam.questions.map(({ text, options }) => ({ text, options })), assigned: exam.assigned, status: exam.status };
+  return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, passMark: exam.passMark, questions: exam.questions.map(({ text, options }) => ({ text, options })), assigned: exam.assigned, status: exam.status,malpracticeGuards:Array.isArray(exam.malpracticeGuards)?exam.malpracticeGuards:['tab_hidden','window_blur','fullscreen_exit','copy_attempt','paste_attempt','context_menu','developer_tools_shortcut'],malpracticeNotifications:exam.malpracticeNotifications!==false,autoSubmission:exam.autoSubmission!==false,autoLogout:exam.autoLogout!==false };
 }
 function sendCandidateExam(exam) {
-  return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, questionCount: exam.questions.length };
+  return { id: exam.id, title: exam.title, course: exam.course, kind: exam.kind, duration: exam.duration, passMark:exam.passMark, questionCount: exam.questions.length,malpracticeGuards:Array.isArray(exam.malpracticeGuards)?exam.malpracticeGuards:['tab_hidden','window_blur','fullscreen_exit','copy_attempt','paste_attempt','context_menu','developer_tools_shortcut'],malpracticeNotifications:exam.malpracticeNotifications!==false,autoSubmission:exam.autoSubmission!==false,autoLogout:exam.autoLogout!==false };
 }
 function completeAttempt(attempt, answers, forcedByTimer) {
   if (!attempt || attempt.submitted) return null;
@@ -404,7 +405,8 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req);
         const questions = Array.isArray(body.questions) ? body.questions.map(cleanQuestion) : [];
         if (!body.title || !body.course || !Number.isInteger(Number(body.duration)) || Number(body.duration) < 1 || questions.some(q => !q)) return json(res, 400, { error: 'Exam details or MCQ questions are invalid.' });
-        const exam = { id: String(body.id || crypto.randomUUID()), title: String(body.title).slice(0, 200), course: String(body.course).slice(0, 120), kind: body.kind === 'Test' ? 'Test' : 'Examination', duration: Number(body.duration), passMark: Math.min(100, Math.max(0, Number(body.passMark || 0))), questions, assigned: Array.isArray(body.assigned) ? [...new Set(body.assigned.map(x => String(x).toUpperCase()))] : [], status: body.status === 'Published' && questions.length && body.assigned?.length ? 'Published' : 'Draft' };
+        const allowedGuards=['tab_hidden','window_blur','fullscreen_exit','copy_attempt','paste_attempt','context_menu','developer_tools_shortcut'];
+        const exam = { id: String(body.id || crypto.randomUUID()), title: String(body.title).slice(0, 200), course: String(body.course).slice(0, 120), kind: body.kind === 'Test' ? 'Test' : 'Examination', duration: Number(body.duration), passMark: Math.min(100, Math.max(0, Number(body.passMark || 0))), questions, assigned: Array.isArray(body.assigned) ? [...new Set(body.assigned.map(x => String(x).toUpperCase()))] : [],malpracticeGuards:Array.isArray(body.malpracticeGuards)?[...new Set(body.malpracticeGuards.filter(x=>allowedGuards.includes(x)))]:allowedGuards,malpracticeNotifications:body.malpracticeNotifications!==false,autoSubmission:body.autoSubmission!==false,autoLogout:body.autoLogout!==false,status: body.status === 'Published' && questions.length && body.assigned?.length ? 'Published' : 'Draft' };
         const index = db.exams.findIndex(x => x.id === exam.id); if (index >= 0) db.exams[index] = exam; else db.exams.push(exam);
         audit('exam_saved', { examId: exam.id, status: exam.status }); saveDb(); return json(res, 201, safeExam(exam));
       }
@@ -442,7 +444,9 @@ const server = http.createServer(async (req, res) => {
       if (String(body.registrationNumber || '').trim().toUpperCase() !== attempt.regNo) return json(res, 403, { error: 'Registration number does not match this attempt.' });
       attempt.lastSeenAt = new Date().toISOString();
       const activityType = String(body.activity || 'heartbeat').slice(0, 60);
-      if (activityType !== 'heartbeat') {
+      const examConfig=attempt.examSnapshot||db.exams.find(e=>e.id===attempt.examId);
+      const configuredGuards=Array.isArray(examConfig?.malpracticeGuards)?examConfig.malpracticeGuards:null;
+      if (activityType !== 'heartbeat' && (!configuredGuards || configuredGuards.includes(activityType))) {
         attempt.activity = [...(attempt.activity || []), { type: activityType, at: attempt.lastSeenAt }].slice(-200);
         if (['tab_hidden', 'window_blur', 'fullscreen_exit', 'copy_attempt', 'paste_attempt', 'context_menu', 'print_attempt', 'view_source_attempt', 'developer_tools_shortcut'].includes(activityType)) {
           const recent = db.alerts.find(x => x.attemptId === id && x.type === activityType && Date.now() - Date.parse(x.createdAt) < 30000);
