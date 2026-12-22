@@ -481,6 +481,23 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if(req.method==="POST"&&route==="student/portal-login"){
+    const b=await body(req),reg=cleanReg(b.registrationNumber),pin=String(b.pin||"");
+    if(!reg||!pin||pin.length>128)return out({error:"Enter your Registration Number and PIN."},400);
+    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,password_hash,password_salt,is_active").eq("reg_no",reg).maybeSingle();
+    if(studentError)return out({error:"Could not verify the student record."},500);
+    if(!student||!student.is_active)return out({error:"Student record was not found or is inactive. Contact the Registry."},404);
+    if(!await verifyStudentPassword(student,pin))return out({error:"Registration Number or PIN is incorrect."},401);
+    const [{data:letters,error:letterError},{data:results,error:resultError},{data:scores,error:scoreError}]=await Promise.all([
+      db.from("cbt_admission_letters").select("id,reference_no,letter_date,entry_level,academic_session,signatory_name,signatory_title,template_data,created_at,cbt_courses(name,code,department)").eq("student_id",student.id).eq("status","Issued").order("created_at",{ascending:false}).limit(20),
+      db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca_score,ca_max,exam_score,exam_max,status,cbt_courses(name,code)").eq("student_id",student.id).order("academic_session",{ascending:false}).limit(100),
+      db.from("cbt_assessment_scores").select("id,score,remarks,assessment:cbt_assessments(title,assessment_type,max_marks,status)").eq("student_id",student.id).order("updated_at",{ascending:false}).limit(200)
+    ]);
+    if(letterError||resultError||scoreError)return out({error:"Student dashboard records could not be loaded. Contact the Registry."},500);
+    const photo=await signedStudentPhoto(student.photo_url);
+    return out({student:{regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,photo},letters:(letters||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(results||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:scores||[]});
+  }
+
   if(req.method==="GET"&&route==="student/admission-letter"){
     const studentUser=await identify(req);
     if(!studentUser)return out({error:"Student sign-in required. Verify your registered email address."},401);
