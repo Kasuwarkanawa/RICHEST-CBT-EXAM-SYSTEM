@@ -47,7 +47,7 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
  useEffect(()=>{if(active)void loadData();},[active,loadData]);
  const students:AnyRow[]=data.students||[],courses:AnyRow[]=data.courses||[],assessments:AnyRow[]=data.assessments||[],results:AnyRow[]=data.academicResults||[],allocations:AnyRow[]=data.teacherAllocations||[];
  const selectedAssessment=assessments.find(x=>x.id===assessmentId);
- const eligibleStudents=useMemo(()=>students.filter(s=>s.isActive!==false&&(!selectedAssessment||(s.level===selectedAssessment.level&&s.session===selectedAssessment.academic_session&&s.courseOfStudy===courses.find(c=>c.id===selectedAssessment.course_id)?.name)),[students,selectedAssessment,courses]);
+ const eligibleStudents=useMemo(()=>students.filter(s=>s.isActive!==false&&(!selectedAssessment||(s.level===selectedAssessment.level&&s.session===selectedAssessment.academic_session&&s.courseOfStudy===courses.find(c=>c.id===selectedAssessment.course_id)?.name))),[students,selectedAssessment,courses]);
  const filteredResults=useMemo(()=>results.filter(r=>resultFilter==='all'||r.status===resultFilter),[results,resultFilter]);
  const resultByStudent=useMemo(()=>results.filter(r=>!selectedStudent||r.student_id===selectedStudent),[results,selectedStudent]);
  const student=(id:string)=>students.find(s=>s.id===id);
