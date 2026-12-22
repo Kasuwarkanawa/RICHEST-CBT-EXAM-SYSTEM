@@ -1115,3 +1115,5 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 .dashboard-footer{display:flex;flex-direction:column;align-items:center;gap:8px}
 .wizard-credit-dashboard{margin:4px auto 0;background:#103b2a;color:#e7f0e9}
 @media(max-width:600px){.wizard-credit{padding:14px 12px}.wizard-contact{flex-direction:column;gap:5px}.wizard-contact span{text-align:center}.wizard-login-footer{margin-bottom:12px}.dashboard-footer{padding:0 4px}}
+
+.candidate-exam-summary{margin:18px 0;padding:18px;border:1px solid #dce7df;border-radius:12px;background:#f7faf7}.candidate-exam-summary h3{margin:0 0 14px;color:#174b36;font-size:16px}.candidate-exam-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.candidate-exam-summary-grid>div{display:grid;gap:5px}.candidate-exam-summary-grid small{font-size:10px;font-weight:800;letter-spacing:.06em;color:#607468}.candidate-exam-summary-grid b{font-size:14px;color:#193c2b}@media(max-width:420px){.candidate-exam-summary-grid{grid-template-columns:1fr 1fr;gap:10px}.candidate-exam-summary{padding:14px}}
