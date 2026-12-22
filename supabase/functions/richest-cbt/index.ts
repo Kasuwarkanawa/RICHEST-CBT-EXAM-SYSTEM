@@ -295,6 +295,26 @@ Deno.serve(async (req: Request) => {
     }
     return out({subjects:[...preferred.values()].map(({academic_session,...subject})=>subject)});
   }
+  if(req.method==="POST"&&route==="public/student-account/pin-update"){
+    const b=await body(req),reg=cleanReg(b.registrationNumber),currentPin=String(b.currentPin||""),newPin=String(b.newPin||"");
+    if(!reg||!/^[0-9]{4}$/.test(newPin))return out({error:"Enter your Registration Number and a new 4-digit PIN."},400);
+    const {data:student,error}=await db.from("cbt_candidates").select("id,reg_no,password_hash,password_salt,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
+    if(error)return out({error:"Could not verify the existing student account."},500);
+    if(!student||!student.is_active)return out({accountUpdated:false});
+    if(!/^[0-9]{4}$/.test(currentPin))return out({error:"This Registration Number already has an account. Enter the current 4-digit PIN to update its login PIN."},400);
+    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
+    if(!await verifyStudentPassword(student,currentPin)){
+      const attempts=Number(student.pin_failed_attempts||0)+1;
+      await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);
+      return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Current PIN is incorrect. Existing account was not changed."},attempts>=5?429:401);
+    }
+    if(currentPin===newPin)return out({error:"Choose a new PIN different from your current PIN."},400);
+    const secured=await makeStudentPassword(newPin);
+    const {data:updated,error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:false,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id).eq("is_active",true).select("id").maybeSingle();
+    if(updateError||!updated)return out({error:"Could not update the existing student login PIN. No profile or academic records were changed."},500);
+    await db.from("cbt_audit_logs").insert({action:"student_existing_account_pin_updated",entity_type:"student",entity_id:student.id,metadata:{regNo:reg}});
+    return out({accountUpdated:true,message:"Existing student account PIN updated successfully. Your student ID, results, subjects and other records were preserved. Sign in using your Registration Number and new PIN."});
+  }
   if (req.method === "POST" && route === "public/student-registration") {
     const b=await body(req),reg=cleanReg(b.registrationNumber),firstName=String(b.firstName||"").trim(),lastName=String(b.lastName||"").trim(),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),level=String(b.level||"").trim(),courseId=String(b.courseId||""),semester=String(b.semester||"First Semester").trim(),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),pin=String(b.pin||""),photoMime=String(b.photoMime||""),photoBase64=String(b.photoBase64||""),ids=Array.isArray(b.subjectIds)?[...new Set(b.subjectIds.filter(uuid))]:[];
     if(!/^\d{4}$/.test(pin)||!reg||!firstName||firstName.length>80||!lastName||lastName.length>80||!session||session.length>40||!academicYear||academicYear.length>40||!["100L","200L","300L"].includes(level)||!uuid(courseId)||phone.length<7||phone.length>40||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!["image/jpeg","image/png","image/webp"].includes(photoMime)||!photoBase64||photoBase64.length>4194304||!ids.length)return out({error:"Enter valid student details, a 4-digit PIN, a JPG/PNG/WebP passport photo up to 3 MB, and at least one subject."},400);
