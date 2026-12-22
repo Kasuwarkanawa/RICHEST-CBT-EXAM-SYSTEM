@@ -819,14 +819,18 @@ Deno.serve(async (req: Request) => {
       return out({ error: "Could not load academic workspace records." }, 500);
     }
     const course = (courseRes.data || []).find((x: any) => x.id === profile.assigned_course_id);
-    const { data: officerAssignments } = await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id);
+    const [{ data: officerAssignments }, { data: teacherSubjectAllocations }] = await Promise.all([
+      db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id),
+      db.from("cbt_subject_teacher_allocations").select("course_id,subject_id,level,academic_session,semester").eq("teacher_user_id",user.id).eq("is_active",true),
+    ]);
     const assignedCourseIds = [...new Set((officerAssignments || []).map((x:any)=>x.course_id))];
     const assignedLevels = Array.isArray(profile.assigned_levels) ? profile.assigned_levels : ["100L","200L","300L"];
     const students = (studentRes.data || []).filter((x: any) =>
       (!profile.assigned_course_id || x.course_of_study === course?.name) &&
       (!profile.assigned_department || x.department === profile.assigned_department || assignedCourseIds.length>0) &&
       (!assignedLevels.length || assignedLevels.includes(x.level)) &&
-      (!assignedCourseIds.length || officerAssignments.some((a:any)=>a.course_id===courseRes.data?.find((c:any)=>c.name===x.course_of_study)?.id && a.level===x.level))
+      (!assignedCourseIds.length || officerAssignments.some((a:any)=>a.course_id===courseRes.data?.find((c:any)=>c.name===x.course_of_study)?.id && a.level===x.level)) &&
+      (profile.role !== "lecturer" || (teacherSubjectAllocations || []).some((a:any)=>a.course_id===courseRes.data?.find((c:any)=>c.name===x.course_of_study)?.id && a.level===x.level && a.academic_session===x.session))
     );
     const scopedIds = new Set(students.map((x: any) => x.id));
     const allowedCourseIds = new Set((courseRes.data || []).filter((x: any) => !profile.assigned_department || x.department === profile.assigned_department).map((x: any) => x.id));
@@ -834,7 +838,8 @@ Deno.serve(async (req: Request) => {
       (!profile.assigned_course_id || x.course_id === profile.assigned_course_id) &&
       (!profile.assigned_department || allowedCourseIds.has(x.course_id) || assignedCourseIds.includes(x.course_id)) &&
       (!assignedLevels.length || assignedLevels.includes(x.level)) &&
-      (!assignedCourseIds.length || officerAssignments.some((a:any)=>a.course_id===x.course_id && a.level===x.level))
+      (!assignedCourseIds.length || officerAssignments.some((a:any)=>a.course_id===x.course_id && a.level===x.level)) &&
+      (profile.role !== "lecturer" || (teacherSubjectAllocations || []).some((a:any)=>a.course_id===x.course_id && a.subject_id===x.subject_id && a.level===x.level && a.academic_session===x.academic_session && a.semester===x.semester))
     );
     const assessmentIds = new Set(assessments.map((x: any) => x.id));
     const packages = (packageRes.data || []).filter((x: any) => assessmentIds.has(x.assessment_id));
