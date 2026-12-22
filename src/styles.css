@@ -1117,3 +1117,43 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 @media(max-width:600px){.wizard-credit{padding:14px 12px}.wizard-contact{flex-direction:column;gap:5px}.wizard-contact span{text-align:center}.wizard-login-footer{margin-bottom:12px}.dashboard-footer{padding:0 4px}}
 
 .candidate-exam-summary{margin:18px 0;padding:18px;border:1px solid #dce7df;border-radius:12px;background:#f7faf7}.candidate-exam-summary h3{margin:0 0 14px;color:#174b36;font-size:16px}.candidate-exam-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.candidate-exam-summary-grid>div{display:grid;gap:5px}.candidate-exam-summary-grid small{font-size:10px;font-weight:800;letter-spacing:.06em;color:#607468}.candidate-exam-summary-grid b{font-size:14px;color:#193c2b}@media(max-width:420px){.candidate-exam-summary-grid{grid-template-columns:1fr 1fr;gap:10px}.candidate-exam-summary{padding:14px}}
+
+/* Official individual Statement of Results */
+.statement-print-control{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:18px 0 24px;padding:16px;border:1px solid #dce8df;border-radius:12px;background:#f7faf7}
+.statement-print-control .select-label{min-width:260px;flex:1}
+.statement-of-results{max-width:1000px;padding:18px;background:#fff;color:#172f25;font-family:Arial,sans-serif}
+.statement-frame{border:7px double #17665e;padding:20px 22px;min-height:1050px;position:relative;background:#fff}
+.statement-frame:before{content:"";position:absolute;inset:10px;border:1px solid #c5a96b;pointer-events:none}
+.statement-header{display:grid;grid-template-columns:118px 1fr;gap:18px;align-items:center;text-align:center;padding:10px 18px 18px;border-bottom:2px solid #b99a5a}
+.statement-header>img{width:112px;height:112px;object-fit:contain}
+.statement-header h1{font:bold 22px/1.25 Georgia,serif;color:#14574f;margin:0 0 5px}
+.statement-header h2{font:bold 17px Georgia,serif;color:#14574f;margin:0 0 12px}
+.statement-header b{display:block;font-size:12px;color:#202b26;margin:8px 0 16px}
+.statement-header strong{display:inline-block;background:#a23c35;color:#fff;padding:8px 26px;font:bold 21px Georgia,serif;letter-spacing:.5px}
+.statement-student,.statement-table-wrap,.statement-summary{border:1px solid #42766e;margin:25px 0 18px;position:relative;padding:16px 12px 12px}
+.statement-student h3,.statement-table-wrap h3,.statement-summary h3{position:absolute;top:-14px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#f8f7ef;border:1px solid #42766e;padding:4px 14px;margin:0;font:bold 14px Arial;color:#202b26}
+.statement-student>div{display:grid;grid-template-columns:1fr 1fr;gap:13px 22px;padding-top:6px;font-size:12px}
+.statement-student span{border-bottom:1px solid #9aa9a3;padding-bottom:5px}
+.statement-student b{font-weight:700;margin-left:4px}
+.statement-table{width:100%;border-collapse:collapse;font-size:10px;margin-top:7px}
+.statement-table th{background:#17665e;color:#fff;padding:9px 5px;border:1px solid #fff;text-align:center}
+.statement-table td{border:1px solid #6d8981;padding:8px 5px;text-align:center;min-height:28px}
+.statement-table td:nth-child(3){text-align:left;min-width:140px}
+.statement-summary>div{display:grid;grid-template-columns:1fr 1fr;gap:13px 20px;padding-top:6px;font-size:11px}
+.statement-summary span{border-bottom:1px solid #a3b2ab;padding-bottom:5px}
+.statement-certification{margin:25px 4px 10px;font-size:12px}
+.statement-certification>div{display:grid;grid-template-columns:1fr 110px 1fr;align-items:end;gap:12px;margin:20px 0 10px;text-align:center}
+.statement-certification img{width:92px;height:92px;object-fit:contain;justify-self:center}
+.statement-certification small{display:block;text-align:center;font-weight:bold;font-size:9px;margin-top:10px}
+.statement-footnote{font-size:9px;text-align:center;color:#53675d;border-top:1px solid #b8c7bf;padding-top:8px}
+@media print{
+ .printing-result .statement-of-results{display:block!important;max-width:none;width:100%;padding:0;margin:0;border:0;box-shadow:none}
+ .printing-result .statement-frame{min-height:0;padding:10mm 9mm;border:6px double #17665e}
+ .printing-result .statement-header h1{font-size:17pt}
+ .printing-result .statement-header h2{font-size:13pt}
+ .printing-result .statement-table{font-size:8pt}
+ .printing-result .statement-table th,.printing-result .statement-table td{padding:5px 3px}
+ .printing-result .statement-student,.printing-result .statement-table-wrap,.printing-result .statement-summary{break-inside:avoid}
+ .printing-result .statement-header strong,.printing-result .statement-table th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@page{size:A4 portrait;margin:8mm}
