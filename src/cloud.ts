@@ -175,3 +175,14 @@ export async function getStaffInvite(token: string) {
   if (!response.ok || !data.valid) throw new Error('This staff registration link is invalid, expired, or already used.');
   return data as {valid:boolean;role:string;department?:string;expiresAt?:string};
 }
+
+export async function studentPortalRequest(path: string, accessToken: string) {
+  const response = await fetch(CBT_API + path, {
+    method: 'GET',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Student portal request failed.');
+  return data;
+}
