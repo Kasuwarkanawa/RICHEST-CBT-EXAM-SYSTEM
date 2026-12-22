@@ -481,13 +481,32 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if(req.method==="POST"&&route==="student/portal-set-pin"){
+    const b=await body(req),reg=cleanReg(b.registrationNumber),temporaryPin=String(b.temporaryPin||""),newPin=String(b.newPin||"");
+    if(!reg||!/^\d{4}$/.test(temporaryPin)||!/^\d{4}$/.test(newPin))return out({error:"Enter your Registration Number and both 4-digit PINs."},400);
+    if(temporaryPin===newPin)return out({error:"Choose a new PIN different from the temporary PIN."},400);
+    const {data:student,error}=await db.from("cbt_candidates").select("id,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
+    if(error)return out({error:"Could not verify the student record."},500);
+    if(!student||!student.is_active)return out({error:"Student record was not found or is inactive."},404);
+    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
+    if(!student.pin_reset_required)return out({error:"Your PIN is already active. Please use normal login."},409);
+    if(!await verifyStudentPassword(student,temporaryPin)){const attempts=Number(student.pin_failed_attempts||0)+1;await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or temporary PIN is incorrect."},attempts>=5?429:401);}
+    const secured=await makeStudentPassword(newPin);
+    const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:false,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id).eq("pin_reset_required",true);
+    if(updateError)return out({error:"Could not save your new student PIN."},500);
+    await db.from("cbt_audit_logs").insert({action:"student_portal_pin_created",entity_type:"student",entity_id:student.id});
+    return out({ok:true,message:"Your private PIN has been created."});
+  }
   if(req.method==="POST"&&route==="student/portal-login"){
     const b=await body(req),reg=cleanReg(b.registrationNumber),pin=String(b.pin||"");
     if(!reg||!pin||pin.length>128)return out({error:"Enter your Registration Number and PIN."},400);
-    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,password_hash,password_salt,is_active").eq("reg_no",reg).maybeSingle();
+    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,phone_number,email,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(studentError)return out({error:"Could not verify the student record."},500);
     if(!student||!student.is_active)return out({error:"Student record was not found or is inactive. Contact the Registry."},404);
-    if(!await verifyStudentPassword(student,pin))return out({error:"Registration Number or PIN is incorrect."},401);
+    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
+    if(!await verifyStudentPassword(student,pin)){const attempts=Number(student.pin_failed_attempts||0)+1;await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or PIN is incorrect."},attempts>=5?429:401);}
+    await db.from("cbt_candidates").update({pin_failed_attempts:0,pin_locked_until:null}).eq("id",student.id);
+    if(student.pin_reset_required)return out({requiresPinSetup:true,message:"Create your private 4-digit PIN to activate your student dashboard."});
     const [{data:letters,error:letterError},{data:results,error:resultError},{data:scores,error:scoreError}]=await Promise.all([
       db.from("cbt_admission_letters").select("id,reference_no,letter_date,entry_level,academic_session,signatory_name,signatory_title,template_data,created_at,cbt_courses(name,code,department)").eq("student_id",student.id).eq("status","Issued").order("created_at",{ascending:false}).limit(20),
       db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca_score,ca_max,exam_score,exam_max,status,cbt_courses(name,code)").eq("student_id",student.id).order("academic_session",{ascending:false}).limit(100),
@@ -495,7 +514,7 @@ Deno.serve(async (req: Request) => {
     ]);
     if(letterError||resultError||scoreError)return out({error:"Student dashboard records could not be loaded. Contact the Registry."},500);
     const photo=await signedStudentPhoto(student.photo_url);
-    return out({student:{regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,photo},letters:(letters||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(results||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:scores||[]});
+    return out({student:{regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo},letters:(letters||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(results||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:scores||[]});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
@@ -514,6 +533,25 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if(req.method==="GET"&&route==="admin/student-pins"){
+    if(forbidden(user,"students"))return out({error:"You do not have permission to manage student PINs."},403);
+    const {data:students,error}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,pin_reset_required,is_active").order("full_name").limit(1000);
+    if(error)return out({error:"Could not load student PIN management records."},500);
+    const scoped=[]; for(const student of students||[])if(await inStudentScope(user,student))scoped.push({id:student.id,regNo:student.reg_no,name:student.full_name,department:student.department,course:student.course_of_study,level:student.level,session:student.session,pinStatus:student.pin_reset_required?"Reset required":"Active",isActive:student.is_active});
+    return out({students:scoped});
+  }
+  const pinReset=route.match(/^admin\/student-pins\/([0-9a-f-]+)\/reset$/i);
+  if(req.method==="POST"&&pinReset&&uuid(pinReset[1])){
+    if(forbidden(user,"students"))return out({error:"You do not have permission to reset student PINs."},403);
+    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level").eq("id",pinReset[1]).maybeSingle();
+    if(studentError||!student)return out({error:"Student record not found."},404);
+    if(!await inStudentScope(user,student))return out({error:"This student is outside your assigned course or department."},403);
+    const bytes=crypto.getRandomValues(new Uint32Array(1)),temporaryPin=String(1000+(bytes[0]%9000)),secured=await makeStudentPassword(temporaryPin);
+    const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:true,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id);
+    if(updateError)return out({error:"Could not reset this student PIN."},500);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_portal_pin_reset",entity_type:"student",entity_id:student.id,metadata:{regNo:student.reg_no}});
+    return out({ok:true,regNo:student.reg_no,name:student.full_name,temporaryPin,message:"Share this temporary PIN privately. The student must replace it with a new 4-digit PIN."});
+  }
   if(req.method==="GET"&&route==="admin/academic/departments"){
     if(forbidden(user,"courses"))return out({error:"You do not have permission to manage departments."},403);
     const {data,error}=await db.from("cbt_settings").select("value").eq("key","departments").maybeSingle();
