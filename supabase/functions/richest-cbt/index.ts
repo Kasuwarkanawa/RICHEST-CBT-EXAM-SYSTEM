@@ -1262,7 +1262,8 @@ Deno.serve(async (req: Request) => {
     if(!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role))return out({error:"Only authorised administrators can issue result checker PINs."},403);
     const b=await body(req),count=Math.max(1,Math.min(200,Math.floor(Number(b.count)||1)));
     const session=String(b.academicSession||"").trim().slice(0,80),level=String(b.level||"").trim(),courseId=uuid(b.courseId)?b.courseId:null;
-    if(!session || (level && !["100L","200L","300L"].includes(level)))return out({error:"Enter a valid academic session and level."},400);
+    if(!session || !courseId || (level && !["100L","200L","300L"].includes(level)))return out({error:"Select a course, academic session and valid level."},400);
+    if(!await inCourseLevelScope(user,courseId,level))return out({error:"This course and level are outside your authorised academic scope."},403);
     const issued:any[]=[];
     for(let i=0;i<count;i++){
       const pin=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>String(x%10)).join("");
