@@ -1209,3 +1209,16 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  body:has(.student-admission-letter) .student-admission-frame{font-size:10pt;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  body:has(.student-admission-letter) .student-admission-actions{display:none!important}
 }
+
+
+/* Candidate result screen shown immediately after automatic or manual submission. */
+.candidate-result-card{width:min(760px,calc(100% - 32px));margin:32px auto;padding:clamp(22px,5vw,42px);background:#fff;border:1px solid #dce7e1;border-radius:18px;box-shadow:0 16px 44px rgba(9,54,33,.10)}
+.candidate-result-card h1{margin:8px 0 4px;color:#093621}
+.candidate-result-score{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:24px 0;padding:24px;border-radius:14px;background:#edf6f0;color:#093621}
+.candidate-result-score strong{font-size:clamp(28px,6vw,42px)}
+.candidate-result-score span{font-size:clamp(24px,5vw,34px);font-weight:800}
+.candidate-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+.candidate-result-grid>div{display:grid;gap:6px;padding:14px;border:1px solid #e2e9e5;border-radius:10px;min-width:0}
+.candidate-result-grid small{font-size:11px;color:#64746b;font-weight:700;letter-spacing:.06em}
+.candidate-result-grid b{overflow-wrap:anywhere;color:#183d2a}
+@media(max-width:520px){.candidate-result-grid{grid-template-columns:1fr}.candidate-result-score{align-items:flex-start;flex-direction:column}}
