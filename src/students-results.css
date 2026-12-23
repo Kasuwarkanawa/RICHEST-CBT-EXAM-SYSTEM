@@ -18,3 +18,14 @@
  .srm-flow span{padding:7px 9px;font-size:12px}
  .srm-table-wrap{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 }
+
+/* Student-wise score entry and GPA summary */
+.srm-subform{margin-top:16px;padding-top:16px;border-top:1px solid #e3ebe5}
+.srm-exam-entry{margin-top:18px;padding-top:16px;border-top:1px solid #e3ebe5}
+.srm-exam-entry h3{margin:0 0 8px;color:#153e2d;font-size:16px}
+.srm-exam-entry td input{width:120px;max-width:100%;min-width:0}
+.srm-gpa-preview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.srm-gpa-preview>div{display:grid;gap:5px;padding:12px;border:1px solid #dce8df;background:#f3f8f4;border-radius:9px}
+.srm-gpa-preview span{font-size:12px;color:#5d7467}
+.srm-gpa-preview b{font-size:20px;color:#0f5132}
+@media(max-width:560px){.srm-gpa-preview{grid-template-columns:repeat(2,minmax(0,1fr))}}
