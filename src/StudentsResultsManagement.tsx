@@ -107,7 +107,7 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
   const ranks=new Map<string,number>();let previous:number|null=null,rank=0;
   sorted.forEach((r,i)=>{const value=Number(r.total_score||0);if(previous===null||value<previous)rank=i+1;ranks.set(r.id,rank);previous=value;});
   return sorted.map(r=>({...r,classPosition:ranks.get(r.id)}));
- },[results,level,session]);
+ },[results,level,session,courseId]);
  const average=ranked.length?ranked.reduce((n,r)=>n+Number(r.total_score||0),0)/ranked.length:0;
  const subjectRanked=useMemo(()=>broadsheetSubjectId?subjectResults.filter(r=>r.status==='Published'&&r.subject_id===broadsheetSubjectId&&r.level===level&&r.academic_session===session&&(!courseId||r.course_id===courseId)).sort((a,b)=>Number(b.total_score||0)-Number(a.total_score||0)):[],[subjectResults,broadsheetSubjectId,level,session,courseId]);
  const subjectAverage=subjectRanked.length?subjectRanked.reduce((n,r)=>n+Number(r.total_score||0),0)/subjectRanked.length:0;
