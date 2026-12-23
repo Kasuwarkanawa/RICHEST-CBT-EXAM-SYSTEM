@@ -82,19 +82,14 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     return {score:matches.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0),max:matches.reduce((n:number,x:any)=>n+Number(x.max_marks),0)||fallback,count:matches.length};
   };
   const calculate=(rows:any[])=>{
-    // Academic exam total is strictly C/A (20) + Semester Exam (80).
-    // Classwork is tracked separately and must not silently change the 100-mark denominator.
-    const cw=groupRows(rows,"CLASSWORK",10,"Classwork");
+    // C/A is one 20-mark budget shared by Test, Assignment and Classwork.
+    const cw=groupRows(rows,"CLASSWORK",0,"Classwork");
     const ca1=groupRows(rows,"CA1",0),ca2=groupRows(rows,"CA2",0);
-    const legacyCa=groupRows(rows,"LEGACY_CA",20,"Test (CA)");
+    const caRows=rows.filter((x:any)=>["Test (CA)","Assignment","Classwork"].includes(x.assessment_type)||["CA1","CA2"].includes(componentOf(x)));
+    const caScore=caRows.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0);
+    const caMax=20;
     const ex=groupRows(rows,"EXAM",80,"Semester Exam");
-    const caScore=ca1.score+ca2.score+legacyCa.score;
-    const hasLegacyCa=legacyCa.count>0;
-    const hasLegacyCaParts=ca1.count>0||ca2.count>0;
-    const caMax=hasLegacyCaParts?ca1.max+ca2.max:(hasLegacyCa?legacyCa.max:20);
-    const rawTotal=caScore+ex.score;
-    const maxTotal=caMax+ex.max;
-    const totalScore=maxTotal?Number((rawTotal/maxTotal*100).toFixed(2)):0;
+    const totalScore=Number((caScore+ex.score).toFixed(2));
     const band=gradeBands.find((x:any)=>totalScore>=Number(x.minimum));
     return {cw,ca1,ca2,caScore,caMax,ex,totalScore,grade:band?.grade||null,gradePoint:Number(band?.gradePoint??band?.grade_point??0),remarks:String(band?.remark||band?.remarks||"")};
   };
@@ -142,7 +137,7 @@ async function validateStudentSubjectScores(record:any) {
   const {data:assessments,error}=await db.from("cbt_assessments").select("id,assessment_type,result_component,subject_id")
     .eq("course_id",record.course_id).eq("level",record.level).eq("academic_session",record.academic_session).eq("semester",record.semester).not("subject_id","is",null);
   if(error)return {error:"Could not verify subject assessment completeness."};
-  const required=(assessments||[]).filter((a:any)=>a.result_component||["Classwork","Test (CA)","Semester Exam"].includes(a.assessment_type));
+  const required=(assessments||[]).filter((a:any)=>a.result_component||["Classwork","Assignment","Test (CA)","Semester Exam"].includes(a.assessment_type));
   if(!required.length)return {missing:0};
   const {data:scores,error:scoreError}=await db.from("cbt_assessment_scores").select("assessment_id").eq("student_id",record.student_id).in("assessment_id",required.map((a:any)=>a.id));
   if(scoreError)return {error:"Could not verify student subject scores."};
@@ -1172,7 +1167,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "POST" && route === "admin/academic/assessments") {
     if (forbidden(user, "assessments")) return out({ error: "You do not have permission to manage assessments." }, 403);
     const b = await body(req);
-    if (!String(b.title || "").trim() || !uuid(b.courseId) || !["Classwork","Test (CA)","Semester Exam"].includes(b.assessmentType) || !["100L","200L","300L"].includes(b.level) || !String(b.academicSession || "").trim() || !(Number(b.maxMarks) > 0)) return out({ error: "Enter a title, course, level, session, assessment type and valid maximum marks." }, 400);
+    if (!String(b.title || "").trim() || !uuid(b.courseId) || !["Classwork","Assignment","Test (CA)","Semester Exam"].includes(b.assessmentType) || !["100L","200L","300L"].includes(b.level) || !String(b.academicSession || "").trim() || !(Number(b.maxMarks) > 0)) return out({ error: "Enter a title, course, level, session, assessment type and valid maximum marks." }, 400);
     if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== b.courseId) return out({ error: "This account is restricted to its assigned course." }, 403);
     const { data: assessmentCourse } = await db.from("cbt_courses").select("department").eq("id", b.courseId).maybeSingle();
     if (!assessmentCourse) return out({ error: "Selected course was not found." }, 404);
@@ -1188,10 +1183,17 @@ Deno.serve(async (req: Request) => {
     const allowedTypes = ["Classwork", "Assignment", "Test (CA)", "Semester Exam"];
     if (!allowedTypes.includes(String(b.assessmentType || ""))) return out({ error: "Assessment type must be Classwork, Assignment, Test (CA), or Semester Exam." }, 400);
     if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length !== 5 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 4)) return out({ error: "Each objective question must contain exactly five complete options A–E and one valid correct answer." }, 400);
-    if (!questions.length) return out({ error: "Add at least one objective A–E question before saving this assessment." }, 400);
+    if (b.assessmentType === "Semester Exam" && !questions.length) return out({ error: "A Semester Exam requires at least one objective A–E question." }, 400);
+    if (["Classwork","Assignment","Test (CA)"].includes(b.assessmentType)) {
+      if (Number(b.maxMarks) > 20) return out({error:"A C/A assessment cannot exceed 20 marks."},400);
+      const {data:caAssessments,error:caReadError}=await db.from("cbt_assessments").select("max_marks").eq("subject_id",b.subjectId).eq("course_id",b.courseId).eq("level",b.level).eq("academic_session",String(b.academicSession).trim()).eq("semester",String(b.semester || "First Semester")).in("assessment_type",["Classwork","Assignment","Test (CA)"]);
+      if(caReadError)return out({error:"Could not verify the subject's C/A mark allocation."},500);
+      const allocated=(caAssessments||[]).reduce((sum:number,row:any)=>sum+Number(row.max_marks||0),0);
+      if(allocated+Number(b.maxMarks)>20)return out({error:"C/A allocation would exceed 20 marks. Reduce an existing Test, Assignment or Classwork maximum first."},400);
+    } else if (Number(b.maxMarks)!==80) return out({error:"Semester Exam maximum marks must be exactly 80."},400);
     const assessmentTitle = String(b.title).trim().slice(0,200);
     const inferredComponent = String(b.resultComponent || (/\\bca[ _-]*1\\b|first ca/i.test(assessmentTitle) ? "CA1" : /\\bca[ _-]*2\\b|second ca/i.test(assessmentTitle) ? "CA2" : /exam/i.test(assessmentTitle) ? "EXAM" : /classwork/i.test(assessmentTitle) ? "CLASSWORK" : ""));
-    const row: any = { title: assessmentTitle, result_component: ["CLASSWORK","CA1","CA2","EXAM"].includes(inferredComponent) ? inferredComponent : null, subject_id: uuid(b.subjectId) ? b.subjectId : null, course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), shuffle_questions: Boolean(b.shuffleQuestions), shuffle_options: Boolean(b.shuffleOptions), max_attempts: Math.max(1,Math.min(10,Number(b.maxAttempts)||1)), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: deliveryMode === "cbt" ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
+    const row: any = { title: assessmentTitle, result_component: ["CLASSWORK","CA1","CA2","EXAM"].includes(inferredComponent) ? inferredComponent : null, subject_id: uuid(b.subjectId) ? b.subjectId : null, course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), shuffle_questions: Boolean(b.shuffleQuestions), shuffle_options: Boolean(b.shuffleOptions), max_attempts: Math.max(1,Math.min(10,Number(b.maxAttempts)||1)), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: questions.length ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
     const { data, error } = await db.from("cbt_assessments").insert(row).select("*").single();
     if (error) return out({ error: "Could not create assessment." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_assessment_created", entity_type: "assessment", entity_id: data.id });
@@ -1201,7 +1203,7 @@ Deno.serve(async (req: Request) => {
   if (assessmentRoute && req.method === "PUT" && uuid(assessmentRoute[1])) {
     if (forbidden(user, "assessments")) return out({ error: "You do not have permission to edit assessments." }, 403);
     const b = await body(req), patch: any = { updated_at: new Date().toISOString() };
-    const { data: currentAssessment } = await db.from("cbt_assessments").select("course_id,level").eq("id",assessmentRoute[1]).maybeSingle();
+    const { data: currentAssessment } = await db.from("cbt_assessments").select("course_id,level,subject_id,academic_session,semester,assessment_type").eq("id",assessmentRoute[1]).maybeSingle();
     if (!currentAssessment) return out({ error: "Assessment was not found." }, 404);
     if (!await inCourseLevelScope(user,currentAssessment.course_id,currentAssessment.level)) return out({ error: "This assessment is outside your assigned course/level scope." }, 403);
     if (user.cbtProfile.assigned_course_id && currentAssessment.course_id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
@@ -1212,7 +1214,19 @@ Deno.serve(async (req: Request) => {
     if (b.title !== undefined) patch.title = String(b.title).trim().slice(0,200);
     if (b.status !== undefined && ["Active","Scheduled","Closed"].includes(b.status)) patch.status = b.status;
     if (b.durationMinutes !== undefined) patch.duration_minutes = b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null;
-    if (b.maxMarks !== undefined) patch.max_marks = Number(b.maxMarks);
+    if (b.maxMarks !== undefined) {
+      if (user.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can change assessment mark allocations."},403);
+      const proposed=Number(b.maxMarks);
+      if(!Number.isFinite(proposed)||proposed<=0)return out({error:"Enter a valid maximum mark."},400);
+      if(["Classwork","Assignment","Test (CA)"].includes(currentAssessment.assessment_type)){
+        if(proposed>20)return out({error:"A C/A assessment cannot exceed 20 marks."},400);
+        const {data:otherCa,error:otherCaError}=await db.from("cbt_assessments").select("max_marks").eq("subject_id",currentAssessment.subject_id).eq("course_id",currentAssessment.course_id).eq("level",currentAssessment.level).eq("academic_session",currentAssessment.academic_session).eq("semester",currentAssessment.semester).in("assessment_type",["Classwork","Assignment","Test (CA)"]).neq("id",assessmentRoute[1]);
+        if(otherCaError)return out({error:"Could not verify the subject's C/A allocation."},500);
+        const allocated=(otherCa||[]).reduce((sum:number,row:any)=>sum+Number(row.max_marks||0),0);
+        if(allocated+proposed>20)return out({error:"C/A allocation cannot exceed 20 marks across Test, Assignment and Classwork."},400);
+      } else if(currentAssessment.assessment_type==="Semester Exam"&&proposed!==80)return out({error:"Semester Exam maximum marks must remain 80."},400);
+      patch.max_marks=proposed;
+    }
     const { data, error } = await db.from("cbt_assessments").update(patch).eq("id", assessmentRoute[1]).select("*").single();
     if (error) return out({ error: "Could not update assessment." }, 400);
     return out({ assessment: data });
