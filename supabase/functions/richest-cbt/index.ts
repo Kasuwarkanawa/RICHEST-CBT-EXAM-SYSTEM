@@ -1473,14 +1473,31 @@ Deno.serve(async (req: Request) => {
     if (!ids.length) return out({ error: "Select at least one result to publish." }, 400);
     const { data: gradeSetting } = await db.from("cbt_settings").select("value").eq("key","grade_bands").maybeSingle();
     if (!Array.isArray(gradeSetting?.value) || gradeSetting.value.length === 0) return out({ error: "Configure the College-approved A–F grade boundaries in System Settings before publishing official results." }, 400);
-    const { data: selectedRows, error: selectedError } = await db.from("cbt_academic_results").select("id,grade,status,course_id,level,academic_session,semester").in("id",ids);
+    const { data: selectedRows, error: selectedError } = await db.from("cbt_academic_results").select("id,student_id,grade,status,course_id,level,academic_session,semester").in("id",ids);
     if (selectedError || (selectedRows || []).length !== ids.length) return out({error:"Some selected results could not be loaded."},400);
     if ((selectedRows || []).some((x: any) => x.status !== "Approved")) return out({error:"Results must be submitted and approved before they can be published. Use the Draft → Submitted → Approved workflow first."},409);
     if ((selectedRows || []).some((x: any) => !x.grade)) return out({ error: "Some selected results do not yet have a configured grade. Update the grade policy and recalculate before publishing." }, 400);
     const { data, error } = await db.from("cbt_academic_results").update({ status: "Published", published_at: new Date().toISOString(), updated_by: user.id, updated_at: new Date().toISOString() }).in("id", ids).select("id");
     if (error) return out({ error: "Could not publish selected results." }, 400);
+    for(const r of selectedRows||[]){
+      const {error:subjectPublishError}=await db.from("cbt_subject_results").update({status:"Published",published_at:new Date().toISOString(),updated_by:user.id,updated_at:new Date().toISOString()}).eq("student_id",r.student_id).eq("course_id",r.course_id).eq("level",r.level).eq("academic_session",r.academic_session).eq("semester",r.semester);
+      if(subjectPublishError)return out({error:"Overall results published, but subject results could not be published."},500);
+    }
     const seenScopes=new Set<string>();
-    for(const r of selectedRows||[]){const key=[r.course_id,r.level,r.academic_session,r.semester].join("|");if(seenScopes.has(key))continue;seenScopes.add(key);const positionResult=await recalculateClassPositions(r);if((positionResult as any).error)return out({error:(positionResult as any).error},500);}
+    for(const r of selectedRows||[]){
+      const key=[r.course_id,r.level,r.academic_session,r.semester].join("|");
+      if(seenScopes.has(key))continue;seenScopes.add(key);
+      const positionResult=await recalculateClassPositions(r);
+      if((positionResult as any).error)return out({error:(positionResult as any).error},500);
+    }
+    const {data:subjectScopes}=await db.from("cbt_subject_results").select("subject_id,course_id,level,academic_session,semester").in("student_id",(selectedRows||[]).map((r:any)=>r.student_id)).eq("status","Published");
+    const seenSubjects=new Set<string>();
+    for(const r of subjectScopes||[]){
+      const key=[r.subject_id,r.course_id,r.level,r.academic_session,r.semester].join("|");
+      if(seenSubjects.has(key))continue;seenSubjects.add(key);
+      const positionResult=await recalculateSubjectPositions(r);
+      if((positionResult as any).error)return out({error:(positionResult as any).error},500);
+    }
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_results_published", entity_type: "results_batch", metadata: { resultIds: ids } });
     return out({ published: data?.length || 0 });
   }
