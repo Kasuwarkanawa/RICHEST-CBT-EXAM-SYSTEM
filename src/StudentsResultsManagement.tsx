@@ -18,6 +18,10 @@ const csvRows=(text:string):string[][]=>{
  for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}
  row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows;
 };
+const jsonDownload=(name:string,payload:any)=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+};
 const csvDownload=(name:string,rows:any[][])=>{
  const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
@@ -118,9 +122,24 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
  const isSuperAdmin=role==='super_admin';
  const isAcademicAdmin=['super_admin','admin','exam_officer'].includes(role);
  const visibleViews=VIEWS.filter(v=>!isLecturer||!['allocations','pins'].includes(v.id));
+ const downloadBackup=()=>{
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+  jsonDownload('RICHEST-Results-Backup-'+stamp+'.json',{
+   backupType:'RICHEST_STUDENTS_RESULTS_MANAGEMENT',
+   schemaVersion:1,
+   generatedAt:new Date().toISOString(),
+   exportScope:{role,academicSession:session,level,courseId:courseId||null},
+   data:{
+    courses,subjects,
+    students:students.map(x=>({id:x.id,regNo:x.regNo,name:x.name,department:x.department,courseOfStudy:x.courseOfStudy,level:x.level,session:x.session,academicYear:x.academicYear})),
+    assessments,scores:data.scores||[],academicResults:results,subjectResults,teacherAllocations:allocations
+   },
+   securityNote:'This export excludes authentication credentials, password hashes, student PIN hashes and scratch-card PIN hashes.'
+  });
+ };
  if(!active)return null;
  return <section className="srm-shell">
-  <header className="srm-header"><div><span className="srm-kicker">RICHEST • SUPER ADMIN CONTROL PANEL</span><h1>Students Results Management</h1><p>Academic score entry, verification, publication and student report cards.</p></div><button className="srm-refresh" onClick={()=>void loadData()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
+  <header className="srm-header"><div><span className="srm-kicker">RICHEST • SUPER ADMIN CONTROL PANEL</span><h1>Students Results Management</h1><p>Academic score entry, verification, publication and student report cards.</p></div><div className="srm-inline">{isAcademicAdmin&&<button className="srm-secondary" onClick={downloadBackup}><Download size={15}/> Download Results Backup</button>}<button className="srm-refresh" onClick={()=>void loadData()} disabled={loading}><RefreshCw size={16}/> Refresh</button></div></header>
   <nav className="srm-nav">{visibleViews.map(v=><button key={v.id} className={view===v.id?'active':''} onClick={()=>setView(v.id)}>{v.label}</button>)}</nav>
   {notice&&<div className="srm-notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss">×</button></div>}
   {loading?<div className="srm-empty">Loading academic records…</div>:<>
