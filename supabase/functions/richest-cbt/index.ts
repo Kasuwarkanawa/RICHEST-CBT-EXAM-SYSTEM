@@ -1179,7 +1179,6 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.assigned_department && assessmentCourse.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     if (!await inCourseLevelScope(user,b.courseId,b.level)) return out({ error: "This assessment level is outside your assigned course/level scope." }, 403);
     const questions = Array.isArray(b.questions) ? b.questions : [];
-    const deliveryMode = "cbt";
     const allowedTypes = ["Classwork", "Assignment", "Test (CA)", "Semester Exam"];
     if (!allowedTypes.includes(String(b.assessmentType || ""))) return out({ error: "Assessment type must be Classwork, Assignment, Test (CA), or Semester Exam." }, 400);
     if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length !== 5 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 4)) return out({ error: "Each objective question must contain exactly five complete options A–E and one valid correct answer." }, 400);
