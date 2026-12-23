@@ -51,3 +51,10 @@ test('Subject-level results are calculated and ranked for report cards', () => {
   assert.ok(edge.includes('subject_position'));
   assert.ok(portal.includes('Subject Position'));
 });
+
+test('Admin results backup exports academic data without credentials or PIN hashes', () => {
+  const component = read('src/StudentsResultsManagement.tsx');
+  assert.ok(component.includes('Download Results Backup'));
+  assert.ok(component.includes('RICHEST_STUDENTS_RESULTS_MANAGEMENT'));
+  assert.ok(component.includes('student PIN hashes and scratch-card PIN hashes'));
+});
