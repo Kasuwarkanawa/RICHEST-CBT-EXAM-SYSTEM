@@ -922,17 +922,17 @@ Deno.serve(async (req: Request) => {
   }
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
     const profile = user.cbtProfile;
-    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, letterRes, settingsRes, packageRes] = await Promise.all([
+    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, subjectResultRes, letterRes, settingsRes, packageRes] = await Promise.all([
       db.from("cbt_courses").select("*").order("name"),
       db.from("cbt_candidates").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_assessments").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_assessment_scores").select("*").limit(5000),
-      db.from("cbt_academic_results").select("*").order("updated_at", { ascending: false }).limit(5000),
+      db.from("cbt_academic_results").select("*").order("updated_at", { ascending: false }).limit(5000),\n      db.from("cbt_subject_results").select("*").order("updated_at", { ascending: false }).limit(10000),
       db.from("cbt_admission_letters").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_settings").select("key,value").in("key", ["grade_bands","admission_template"]),
       db.from("cbt_packages").select("id,assessment_id,windows_versions,mode,status,created_at").order("created_at",{ascending:false}).limit(500),
     ]);
-    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || letterRes.error || settingsRes.error || packageRes.error) {
+    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || subjectResultRes.error || letterRes.error || settingsRes.error || packageRes.error) {
       return out({ error: "Could not load academic workspace records." }, 500);
     }
     const course = (courseRes.data || []).find((x: any) => x.id === profile.assigned_course_id);
@@ -962,6 +962,7 @@ Deno.serve(async (req: Request) => {
     const packages = (packageRes.data || []).filter((x: any) => assessmentIds.has(x.assessment_id));
     const scores = (scoreRes.data || []).filter((x: any) => scopedIds.has(x.student_id) && assessmentIds.has(x.assessment_id));
     const academicResults = (resultRes.data || []).filter((x: any) => scopedIds.has(x.student_id));
+    const subjectResults = (subjectResultRes.data || []).filter((x:any)=>scopedIds.has(x.student_id)&&(!profile.assigned_course_id||x.course_id===profile.assigned_course_id)&&(!assignedCourseIds.length||officerAssignments.some((a:any)=>a.course_id===x.course_id&&a.level===x.level))&&(profile.role!=="lecturer"||(teacherSubjectAllocations||[]).some((a:any)=>a.course_id===x.course_id&&a.subject_id===x.subject_id&&a.level===x.level&&a.academic_session===x.academic_session&&a.semester===x.semester)));
     const admissionLetters = (letterRes.data || []).filter((x: any) => scopedIds.has(x.student_id));
     const { count: adminCount } = await db.from("cbt_admin_profiles").select("user_id", { count: "exact", head: true }).eq("status", "active");
     let adminAccounts: any[] = [];
@@ -984,7 +985,7 @@ Deno.serve(async (req: Request) => {
       profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, photoUrl: profilePhoto?.signedUrl || null, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
       courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
-      assessments, scores, academicResults, admissionLetters, packages, adminAccounts, teacherAllocations,
+      assessments, scores, academicResults, subjectResults, admissionLetters, packages, adminAccounts, teacherAllocations,
       settings: {
         gradeBands: settingsRes.data?.find((x: any) => x.key === "grade_bands")?.value || [],
         admissionTemplate: settingsRes.data?.find((x: any) => x.key === "admission_template")?.value || {},
