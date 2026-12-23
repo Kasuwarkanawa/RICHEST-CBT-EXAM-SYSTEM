@@ -1283,6 +1283,10 @@ Deno.serve(async (req: Request) => {
       if(issue){errors.push({row:i+2,regNo:reg,error:issue});continue;}
       const {data:existing}=await db.from("cbt_academic_results").select("status,is_locked").eq("student_id",student.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
       if(existing?.is_locked || (existing && existing.status!=="Draft")){errors.push({row:i+2,regNo:reg,error:"Result is submitted, approved, published or locked."});continue;}
+      if(assessment.subject_id){
+        const {data:subjectResult}=await db.from("cbt_subject_results").select("status,is_locked").eq("student_id",student.id).eq("subject_id",assessment.subject_id).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
+        if(subjectResult?.is_locked||(subjectResult&&subjectResult.status!=="Draft")){errors.push({row:i+2,regNo:reg,error:"Subject result is already submitted, approved, published or locked."});continue;}
+      }
       const {error:saveError}=await db.from("cbt_assessment_scores").upsert({assessment_id:assessment.id,student_id:student.id,score,remarks:String(row.remarks||"").slice(0,500),entered_by:user.id,updated_at:new Date().toISOString()},{onConflict:"assessment_id,student_id"});
       if(saveError){errors.push({row:i+2,regNo:reg,error:"Could not save score."});continue;}
       const calculated=await recalculateAcademicAggregate(assessment,student,user.id);
@@ -1393,6 +1397,10 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.assigned_department && scoreCourse?.department !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     const { data: existingResult } = await db.from("cbt_academic_results").select("status,is_locked").eq("student_id",student.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
     if (existingResult?.is_locked || (existingResult && existingResult.status !== "Draft")) return out({error:"This result has been submitted, approved, published or locked."},409);
+    if(assessment.subject_id){
+      const {data:subjectResult}=await db.from("cbt_subject_results").select("status,is_locked").eq("student_id",student.id).eq("subject_id",assessment.subject_id).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
+      if(subjectResult?.is_locked||(subjectResult&&subjectResult.status!=="Draft"))return out({error:"This subject result has been submitted, approved, published or locked."},409);
+    }
     if (user.cbtProfile.role === "lecturer") {
       if (!assessment.subject_id) return out({error:"This assessment must be linked to an official subject before a lecturer can enter scores."},400);
       let allocationQuery = db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",assessment.course_id).eq("subject_id",assessment.subject_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("is_active",true);
