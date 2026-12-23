@@ -49,6 +49,8 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  const [editingStudent,setEditingStudent]=useState<Student|null>(null);
  const [showStudentForm,setShowStudentForm]=useState(false);
  const [showCourseForm,setShowCourseForm]=useState(false);
+ const [showDepartmentForm,setShowDepartmentForm]=useState(false);
+ const [showSubjectForm,setShowSubjectForm]=useState(false);
  const [showAssessmentForm,setShowAssessmentForm]=useState(false);
  const [assessmentDelivery,setAssessmentDelivery]=useState<'paper'|'cbt'>('cbt');
  const [packageVersions,setPackageVersions]=useState<string[]>(['Windows 10','Windows 11']);
@@ -177,6 +179,15 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  const saveCourse=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const f=new FormData(e.currentTarget);const payload={code:String(f.get('code')||''),name:String(f.get('name')||''),department:String(f.get('department')||''),description:String(f.get('description')||'')};
   setBusy(true);try{await request('/courses',payload);await loadData();setShowCourseForm(false);announce('Course created.');}catch(e){announce(e instanceof Error?e.message:'Course could not be created.');}finally{setBusy(false);}
+ };
+
+ const saveDepartment=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const form=e.currentTarget;const name=String(new FormData(form).get('name')||'').trim();if(!name)return;
+  setBusy(true);try{const result=await request('/departments',{name});setDepartments(Array.isArray(result.departments)?result.departments:[]);form.reset();setShowDepartmentForm(false);announce('Department added.');}catch(err){announce(err instanceof Error?err.message:'Department could not be added.');}finally{setBusy(false);}
+ };
+ const saveSubject=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);const payload={courseId:String(f.get('courseId')||''),subjectCode:String(f.get('subjectCode')||''),subjectName:String(f.get('subjectName')||''),level:String(f.get('level')||'100L'),session:String(f.get('session')||'2025/2026'),semester:String(f.get('semester')||'First Semester'),creditUnits:Number(f.get('creditUnits')||3),durationHours:Number(f.get('durationHours')||1)};
+  setBusy(true);try{const result=await request('/subjects',payload);setSubjects(old=>[...old,result.subject].sort((a,b)=>a.subject_code.localeCompare(b.subject_code)));setShowSubjectForm(false);announce('Subject added to the selected course.');}catch(err){announce(err instanceof Error?err.message:'Subject could not be added.');}finally{setBusy(false);}
  };
  const toggleCourse=async(course:Course)=>{
   setBusy(true);try{await request('/courses/'+course.id,{isActive:!course.is_active},'PUT');await loadData();announce('Course status updated.');}catch(e){announce(e instanceof Error?e.message:'Course status could not be updated.');}finally{setBusy(false);}
@@ -362,6 +373,17 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
    {section==='courses'&&<div className="academic-content">
     <div className="academic-section-title"><div><h2>Health Science Courses</h2><p>Programmes available for 100L, 200L and 300L</p></div>{can('courses')&&<button className="academic-primary" onClick={()=>setShowCourseForm(v=>!v)}><Plus size={16}/> Add Course</button>}</div>
     {showCourseForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveCourse}><Field label="Course Code"><input name="code" required placeholder="e.g. CHEW"/></Field><Field label="Course Name"><input name="name" required placeholder="Official course name"/></Field><Field label="Department"><select name="department" required defaultValue=""><option value="">Select department</option>{Array.from(new Set([...departments,...(data.courses||[]).map(c=>c.department).filter(Boolean)])).sort().map(d=><option key={d} value={d}>{d}</option>)}</select></Field><Field label="Description"><input name="description" placeholder="Short programme description"/></Field><button className="academic-primary" disabled={busy}>Save Course</button></form></div>}
+
+    <div className="academic-row-actions academic-master-actions">{can('courses')&&<><button type="button" className="academic-secondary" onClick={()=>setShowDepartmentForm(v=>!v)}>Add Department</button><button type="button" className="academic-secondary" onClick={()=>setShowSubjectForm(v=>!v)}>Add Subject</button></>}</div>
+    {showDepartmentForm&&<div className="academic-form-panel"><h3>Add Department</h3><form className="academic-form-grid" onSubmit={saveDepartment}><Field label="Department Name"><input name="name" required minLength={3} placeholder="e.g. Community Health"/></Field><button className="academic-primary" disabled={busy}>Save Department</button></form></div>}
+    {showSubjectForm&&<div className="academic-form-panel"><h3>Add Subject</h3><form className="academic-form-grid" onSubmit={saveSubject}>
+     <Field label="Course"><select name="courseId" required defaultValue=""><option value="">Select course</option>{courses.filter(x=>x.is_active).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+     <Field label="Subject Code"><input name="subjectCode" required placeholder="e.g. CHE 101"/></Field><Field label="Subject Name"><input name="subjectName" required placeholder="Subject title"/></Field>
+     <Field label="Level"><select name="level">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field><Field label="Academic Session"><input name="session" required defaultValue="2025/2026"/></Field>
+     <Field label="Semester"><select name="semester"><option>First Semester</option><option>Second Semester</option></select></Field><Field label="Credit Units"><input name="creditUnits" type="number" min="1" max="20" defaultValue="3"/></Field><Field label="Duration Hours"><input name="durationHours" type="number" min="1" max="500" defaultValue="45"/></Field>
+     <button className="academic-primary" disabled={busy}>Save Subject</button>
+    </form></div>}
+    <div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Subject Code</th><th>Subject Name</th><th>Course</th><th>Level</th><th>Session</th></tr></thead><tbody>{subjects.map(s=><tr key={s.id}><td>{s.subject_code}</td><td>{s.subject_name}</td><td>{courses.find(x=>x.id===s.course_id)?.name||'—'}</td><td>{s.level}</td><td>{s.academic_session}</td></tr>)}{!subjects.length&&<tr><td colSpan={5} className="academic-empty">No subjects added yet.</td></tr>}</tbody></table></div>
     <div className="academic-course-grid">{courses.map(c=><article className="academic-course-card" key={c.id}><div className="academic-course-icon"><BookOpen size={21}/></div><div className="academic-course-code">{c.code}</div><h3>{c.name}</h3><p>{c.department}</p><div className="academic-course-levels">{(c.levels||LEVELS).map(l=><span key={l}>{l}</span>)}</div><footer><span className={'academic-status '+(c.is_active?'good':'muted-status')}>{c.is_active?'Active':'Suspended'}</span>{can('courses')&&<button onClick={()=>void toggleCourse(c)}>{c.is_active?'Deactivate':'Activate'}</button>}</footer></article>)}</div>
    </div>}
    {section==='assessments'&&<div className="academic-content">
