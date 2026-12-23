@@ -52,7 +52,7 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
  const examAssessment=(a:AnyRow)=>componentOf(a)==='EXAM'||a.assessment_type==='Semester Exam'||String(a.title||'').toLowerCase().includes('exam');
  const componentMatches=(a:AnyRow)=>kind==='Assignment'?a.assessment_type==='Assignment':kind==='Test'?['Test','Test (CA)'].includes(a.assessment_type):a.assessment_type==='Classwork';
  const availableAssessments=scopedAssessments.filter(a=>!examAssessment(a)&&componentMatches(a)&&(!subjectId||a.subject_id===subjectId));
- const examRows=scopedSubjects.map(s=>({subject:s,assessment:scopedAssessments.find(a=>a.subject_id===s.id&&examAssessment(a))})).filter(x=>x.assessment);
+ const examRows=scopedSubjects.flatMap(s=>{const assessment=scopedAssessments.find(a=>a.subject_id===s.id&&examAssessment(a));return assessment?[{subject:s,assessment}]:[];});
  const selectedStudent=students.find(s=>s.id===studentId);
  const studentSubjectResults=subjectResults.filter(r=>r.student_id===studentId);
  const weighted=(rows:AnyRow[])=>{const credits=rows.reduce((n,r)=>n+Number(r.credit_units||1),0);return credits?rows.reduce((n,r)=>n+Number(r.grade_point||0)*Number(r.credit_units||1),0)/credits:0;};
