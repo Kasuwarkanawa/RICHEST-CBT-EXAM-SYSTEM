@@ -88,6 +88,12 @@ async function refreshCloudSession(): Promise<string | null> {
   return refreshInFlight;
 }
 
+export async function restoreCloudSession(): Promise<string> {
+  const savedToken = typeof window !== 'undefined' ? sessionStorage.getItem('richest-cloud-token') || '' : '';
+  const refreshed = await refreshCloudSession();
+  return refreshed || savedToken;
+}
+
 export async function cloudRequest(path: string, token: string, body?: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST') {
   const requestMethod = body === undefined && method === 'POST' ? 'GET' : method;
   const requestBody = body === undefined ? undefined : JSON.stringify(body);
