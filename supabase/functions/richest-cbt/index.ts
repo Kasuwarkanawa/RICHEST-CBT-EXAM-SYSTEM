@@ -69,7 +69,7 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
   const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
   const componentOf = (x:any) => {
     if(x.result_component)return x.result_component;
-    const title=String(x.title||"").toLowerCase().replace(/[\\s_-]/g,"");
+    const title=String(x.title||"").toLowerCase().replace(/[\s_-]/g,"");
     if(title.includes("ca1")||title.includes("firstca"))return "CA1";
     if(title.includes("ca2")||title.includes("secondca"))return "CA2";
     if(title.includes("classwork")||x.assessment_type==="Classwork")return "CLASSWORK";
