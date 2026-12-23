@@ -951,7 +951,18 @@ Deno.serve(async (req: Request) => {
     ]);
     if (nameError || regError) return out({ error: "Could not search student records." }, 500);
     const unique = [...new Map([...(byName||[]),...(byReg||[])].map((s:any)=>[s.id,s])).values()];
-    const scoped = await Promise.all(unique.map(async (s:any)=>await inStudentScope(user,s)?s:null));
+    let lecturerScope: any[] = [];
+    if (user.cbtProfile.role === "lecturer") {
+      const { data: allocations } = await db.from("cbt_subject_teacher_allocations")
+        .select("course_id,level,academic_session").eq("teacher_user_id",user.id).eq("is_active",true);
+      lecturerScope = allocations || [];
+    }
+    const scoped = await Promise.all(unique.map(async (s:any)=>{
+      if (!await inStudentScope(user,s)) return null;
+      if (user.cbtProfile.role !== "lecturer") return s;
+      const { data: course } = await db.from("cbt_courses").select("id").eq("name",s.course_of_study).maybeSingle();
+      return lecturerScope.some((a:any)=>a.course_id===course?.id&&a.level===s.level&&a.academic_session===s.session) ? s : null;
+    }));
     return out({ students: scoped.filter(Boolean).slice(0,30).map((s:any)=>({...publicCandidate(s),id:s.id,isActive:s.is_active})) });
   }
 
