@@ -399,7 +399,6 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
     {showAssessmentForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveAssessment}>
      <Field label="Assessment Title"><input name="title" required placeholder="e.g. Human Anatomy CA 1"/></Field>
      <Field label="Assessment Type"><select name="assessmentType"><option>Classwork</option><option>Assignment</option><option>Test (CA)</option><option>Semester Exam</option></select></Field>
-     <Field label="Result Component"><select name="resultComponent"><option value="">Auto-detect from title</option><option value="CLASSWORK">Classwork</option><option value="CA1">CA1</option><option value="CA2">CA2</option><option value="EXAM">Exam</option></select></Field>
      <Field label="Subject"><select name="subjectId" required defaultValue=""><option value="">Select subject (required for teacher allocation)</option>{subjects.map(subject=><option key={subject.id} value={subject.id}>{subject.subject_code} — {subject.subject_name} • {subject.level} • {subject.academic_session}</option>)}</select></Field>
      <input type="hidden" name="deliveryMode" value="cbt"/><div className="academic-help"><b>CBT or manual assessment</b><br/>Add A–E questions for CBT delivery. Leave the question builder empty for manually scored Test, Assignment or Classwork. These C/A assessments share 20 marks in total; Semester Exam is 80 marks.</div>
      <Field label="Course"><select name="courseId" required><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
@@ -409,7 +408,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      <Field label="Duration (minutes)"><input name="durationMinutes" type="number" min="1" max="600" placeholder="Optional for classwork"/></Field>
      <Field label="Scheduled Start"><input name="startsAt" type="datetime-local"/></Field>
      <Field label="Scheduled End / Closing"><input name="endsAt" type="datetime-local"/></Field>
-     <Field label="Maximum Marks"><input name="maxMarks" type="number" min="1" max="1000" required defaultValue="100"/></Field>
+     <Field label="Maximum Marks (C/A 1–20; Exam 80)"><input name="maxMarks" type="number" min="1" max="80" required placeholder="Enter assessment maximum"/></Field>
      <Field label="Status"><select name="status"><option>Scheduled</option><option>Active</option><option>Closed</option></select></Field>
      <Field label="Maximum Attempts"><input name="maxAttempts" type="number" min="1" max="10" defaultValue="1"/></Field>
      <label className="academic-check"><input name="shuffleQuestions" type="checkbox"/> Shuffle question order</label>
