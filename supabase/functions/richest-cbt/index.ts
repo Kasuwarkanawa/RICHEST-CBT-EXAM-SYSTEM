@@ -1362,7 +1362,7 @@ Deno.serve(async (req: Request) => {
       for(const r of records){
         const completeness=await validateStudentSubjectScores(r);
         if((completeness as any).error)return out({error:(completeness as any).error},500);
-        if((completeness as any).missing)return out({error:"Cannot submit this class result yet. "+(completeness as any).missing+" subject assessment score(s) are missing for registration "+r.student_id+"."},409);
+        if((completeness as any).missing)return out({error:"Cannot submit this class result yet. "+(completeness as any).missing+" subject assessment score(s) are missing for one or more selected students."},409);
       }
     }
     if(action==="lock" && records.some((r:any)=>!["Approved","Published"].includes(r.status))) return out({error:"Only approved or published results can be locked."},409);
