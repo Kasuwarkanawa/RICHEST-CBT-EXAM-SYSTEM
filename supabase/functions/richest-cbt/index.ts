@@ -155,6 +155,25 @@ async function recalculateClassPositions(scope: any) {
   return {count:updates.length};
 }
 
+
+async function recalculateSubjectPositions(scope: any) {
+  const {data: rows,error}=await db.from("cbt_subject_results").select("id,total_score")
+    .eq("subject_id",scope.subject_id).eq("course_id",scope.course_id).eq("level",scope.level)
+    .eq("academic_session",scope.academic_session).eq("semester",scope.semester).eq("status","Published")
+    .order("total_score",{ascending:false});
+  if(error)return {error:"Could not calculate subject positions."};
+  let previous:number|null=null,rank=0;
+  const updates=(rows||[]).map((row:any,index:number)=>{
+    const score=Number(row.total_score||0);
+    if(previous===null||score<previous)rank=index+1;
+    previous=score;
+    return db.from("cbt_subject_results").update({subject_position:rank}).eq("id",row.id);
+  });
+  const results=await Promise.all(updates);
+  if(results.some((x:any)=>x.error))return {error:"Could not save all subject positions."};
+  return {count:updates.length};
+}
+
 async function ensureCbtAttemptResult(attempt: any): Promise<{ result: any | null; error: any | null }> {
   if (!attempt || attempt.status !== "submitted" || !attempt.submitted_at) {
     return { result: null, error: new Error("Attempt has not been submitted.") };
@@ -1304,7 +1323,7 @@ Deno.serve(async (req: Request) => {
     if(action==="submit" && forbidden(user,"results")) return out({error:"You do not have permission to submit results."},403);
     if(["approve","publish","unpublish","lock"].includes(action) && !["super_admin","admin","exam_officer"].includes(role)) return out({error:"Only authorised examination administrators can perform this action."},403);
     if(action==="unlock" && role!=="super_admin") return out({error:"Only the Super Admin can unlock official results."},403);
-    const {data:records,error:readError}=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,status,is_locked").in("id",ids);
+    const {data:records,error:readError}=await db.from("cbt_academic_results").select("id,student_id,course_id,level,academic_session,semester,status,is_locked").in("id",ids);
     if(readError || !records?.length) return out({error:"Selected result records could not be loaded."},400);
     if(role!=="super_admin"){
       for(const r of records){
@@ -1330,9 +1349,32 @@ Deno.serve(async (req: Request) => {
     if(action==="unlock"){patch.is_locked=false;patch.locked_at=null;}
     const {data,error}=await db.from("cbt_academic_results").update(patch).in("id",ids).select("id");
     if(error)return out({error:"Could not apply result workflow action."},400);
+    const subjectPatch:any={updated_at:new Date().toISOString(),updated_by:user.id};
+    if(patch.status)subjectPatch.status=patch.status;
+    if(patch.submitted_at)subjectPatch.submitted_at=patch.submitted_at;
+    if(patch.approved_by)subjectPatch.approved_by=patch.approved_by;
+    if(patch.approved_at)subjectPatch.approved_at=patch.approved_at;
+    if(patch.published_at!==undefined)subjectPatch.published_at=patch.published_at;
+    if(patch.is_locked!==undefined)subjectPatch.is_locked=patch.is_locked;
+    if(patch.locked_at!==undefined)subjectPatch.locked_at=patch.locked_at;
+    for(const r of records){
+      const {error:subjectWorkflowError}=await db.from("cbt_subject_results").update(subjectPatch).eq("student_id",r.student_id).eq("course_id",r.course_id).eq("level",r.level).eq("academic_session",r.academic_session).eq("semester",r.semester);
+      if(subjectWorkflowError)return out({error:"Academic result updated, but subject result workflow sync failed."},500);
+    }
     if(action==="publish"){
       const seen=new Set<string>();
-      for(const r of records){const key=[r.course_id,r.level,r.academic_session,r.semester].join("|");if(seen.has(key))continue;seen.add(key);const positionResult=await recalculateClassPositions(r);if((positionResult as any).error)return out({error:(positionResult as any).error},500);}
+      for(const r of records){
+        const key=[r.course_id,r.level,r.academic_session,r.semester].join("|");
+        if(!seen.has(key)){seen.add(key);const positionResult=await recalculateClassPositions(r);if((positionResult as any).error)return out({error:(positionResult as any).error},500);}
+      }
+      const {data:subjectScopes}=await db.from("cbt_subject_results").select("subject_id,course_id,level,academic_session,semester").in("student_id",records.map((r:any)=>r.student_id)).eq("status","Published");
+      const seenSubjects=new Set<string>();
+      for(const r of subjectScopes||[]){
+        const key=[r.subject_id,r.course_id,r.level,r.academic_session,r.semester].join("|");
+        if(seenSubjects.has(key))continue;seenSubjects.add(key);
+        const positionResult=await recalculateSubjectPositions(r);
+        if((positionResult as any).error)return out({error:(positionResult as any).error},500);
+      }
     }
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_results_"+action,entity_type:"results_batch",metadata:{resultIds:ids}});
     return out({updated:data?.length||0,action});
