@@ -42,3 +42,12 @@ test('Results Management workspace is registered in the Super Admin CPanel', () 
     assert.ok(component.includes(feature), 'Missing workspace feature: ' + feature);
   }
 });
+
+test('Subject-level results are calculated and ranked for report cards', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const portal = read('src/StudentPortal.tsx');
+  assert.ok(edge.includes('cbt_subject_results'));
+  assert.ok(edge.includes('recalculateSubjectPositions'));
+  assert.ok(edge.includes('subject_position'));
+  assert.ok(portal.includes('Subject Position'));
+});
