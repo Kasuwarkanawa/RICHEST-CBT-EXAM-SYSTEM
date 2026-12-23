@@ -122,7 +122,8 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  const students=data.students||[];
  const courses=data.courses||[];
  const assessments=data.assessments||[];
- const results=data.academicResults||[];\n const subjectResults=data.subjectResults||[];
+ const results=data.academicResults||[];
+ const subjectResults=data.subjectResults||[];
  const activeStudents=students.filter(s=>s.isActive);
  const filteredStudents=useMemo(()=>students.filter(s=>
   (levelFilter==='all'||s.level===levelFilter)&&
