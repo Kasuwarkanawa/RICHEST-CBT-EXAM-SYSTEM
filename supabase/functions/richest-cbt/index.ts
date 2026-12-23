@@ -94,6 +94,17 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     const band=gradeBands.find((x:any)=>totalScore>=Number(x.minimum));
     return {cw,ca1,ca2,caScore,caMax:caMax||20,ex,totalScore,grade:band?.grade||null,gradePoint:Number(band?.gradePoint??band?.grade_point??0),remarks:String(band?.remark||band?.remarks||"")};
   };
+  const subjectIds=[...new Set(relevant.map((x:any)=>x.subject_id).filter(Boolean))];
+  let subjectRows:any[]=[];
+  if(subjectIds.length){
+    const [{data:subjects,error:subjectError},{data:existingSubjectResults,error:existingSubjectError}]=await Promise.all([
+      db.from("cbt_subjects").select("id,credit_units").in("id",subjectIds),
+      db.from("cbt_subject_results").select("id,subject_id,status,is_locked").eq("student_id",student.id).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).in("subject_id",subjectIds),
+    ]);
+    if(subjectError||existingSubjectError)return {error:"Could not validate subject result records."};
+    if((existingSubjectResults||[]).some((x:any)=>x.is_locked||(x.status!=="Draft")))return {error:"A subject result is already submitted, approved, published or locked. An authorised administrator must reopen it before editing."};
+    subjectRows=subjects||[];
+  }
   const overall=calculate(relevant);
   const { data: result, error } = await db.from("cbt_academic_results").upsert({
     student_id: student.id, course_id: assessment.course_id, level: assessment.level,
@@ -105,26 +116,19 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
   }, { onConflict: "student_id,course_id,level,academic_session,semester" }).select("*").single();
   if(error)return {error:"Score saved, but the academic result could not be recalculated."};
 
-  const subjectIds=[...new Set(relevant.map((x:any)=>x.subject_id).filter(Boolean))];
-  if(subjectIds.length){
-    const {data:subjectRows,error:subjectError}=await db.from("cbt_subjects").select("id,credit_units").in("id",subjectIds);
-    if(subjectError)return {error:"Overall result saved, but subject result details could not be loaded."};
-    for(const subjectId of subjectIds){
-      const {data:existingSubjectResult}=await db.from("cbt_subject_results").select("id,status,is_locked").eq("student_id",student.id).eq("subject_id",subjectId).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
-      if(existingSubjectResult?.is_locked||(existingSubjectResult&&existingSubjectResult.status!=="Draft"))return {error:"A subject result is already submitted, approved, published or locked. An authorised administrator must reopen it before editing."};
-      const subjectCalc=calculate(relevant.filter((x:any)=>x.subject_id===subjectId));
-      const subjectMeta=(subjectRows||[]).find((x:any)=>x.id===subjectId);
-      const {error:subjectUpsertError}=await db.from("cbt_subject_results").upsert({
-        student_id:student.id,subject_id:subjectId,course_id:assessment.course_id,level:assessment.level,
-        academic_session:assessment.academic_session,semester:assessment.semester,
-        classwork_score:subjectCalc.cw.score,classwork_max:subjectCalc.cw.max,
-        ca1_score:subjectCalc.ca1.score,ca1_max:subjectCalc.ca1.max,ca2_score:subjectCalc.ca2.score,ca2_max:subjectCalc.ca2.max,
-        ca_score:subjectCalc.caScore,ca_max:subjectCalc.caMax,exam_score:subjectCalc.ex.score,exam_max:subjectCalc.ex.max,
-        total_score:subjectCalc.totalScore,grade:subjectCalc.grade,grade_point:subjectCalc.gradePoint,
-        credit_units:Number(subjectMeta?.credit_units||1),remarks:subjectCalc.remarks||null,status:"Draft",updated_by:actorId,updated_at:new Date().toISOString(),
-      },{onConflict:"student_id,subject_id,academic_session,semester"});
-      if(subjectUpsertError)return {error:"Overall result saved, but a subject result could not be recalculated."};
-    }
+  for(const subjectId of subjectIds){
+    const subjectCalc=calculate(relevant.filter((x:any)=>x.subject_id===subjectId));
+    const subjectMeta=subjectRows.find((x:any)=>x.id===subjectId);
+    const {error:subjectUpsertError}=await db.from("cbt_subject_results").upsert({
+      student_id:student.id,subject_id:subjectId,course_id:assessment.course_id,level:assessment.level,
+      academic_session:assessment.academic_session,semester:assessment.semester,
+      classwork_score:subjectCalc.cw.score,classwork_max:subjectCalc.cw.max,
+      ca1_score:subjectCalc.ca1.score,ca1_max:subjectCalc.ca1.max,ca2_score:subjectCalc.ca2.score,ca2_max:subjectCalc.ca2.max,
+      ca_score:subjectCalc.caScore,ca_max:subjectCalc.caMax,exam_score:subjectCalc.ex.score,exam_max:subjectCalc.ex.max,
+      total_score:subjectCalc.totalScore,grade:subjectCalc.grade,grade_point:subjectCalc.gradePoint,
+      credit_units:Number(subjectMeta?.credit_units||1),remarks:subjectCalc.remarks||null,status:"Draft",updated_by:actorId,updated_at:new Date().toISOString(),
+    },{onConflict:"student_id,subject_id,academic_session,semester"});
+    if(subjectUpsertError)return {error:"Overall result saved, but a subject result could not be recalculated."};
   }
   return {result,subjectResultsCreated:subjectIds.length};
 }
