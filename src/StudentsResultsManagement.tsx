@@ -50,7 +50,8 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
  const selectedAssessment=assessments.find(x=>x.id===assessmentId);
  const eligibleStudents=useMemo(()=>students.filter(s=>s.isActive!==false&&(!selectedAssessment||(s.level===selectedAssessment.level&&s.session===selectedAssessment.academic_session&&s.courseOfStudy===courses.find(c=>c.id===selectedAssessment.course_id)?.name))),[students,selectedAssessment,courses]);
  const filteredResults=useMemo(()=>results.filter(r=>resultFilter==='all'||r.status===resultFilter),[results,resultFilter]);
- const resultByStudent=useMemo(()=>results.filter(r=>!selectedStudent||r.student_id===selectedStudent),[results,selectedStudent]);\n const publishedSubjectResults=useMemo(()=>subjectResults.filter(r=>r.status==='Published'&&(!selectedStudent||r.student_id===selectedStudent)),[subjectResults,selectedStudent]);
+ const resultByStudent=useMemo(()=>results.filter(r=>!selectedStudent||r.student_id===selectedStudent),[results,selectedStudent]);
+ const publishedSubjectResults=useMemo(()=>subjectResults.filter(r=>r.status==='Published'&&(!selectedStudent||r.student_id===selectedStudent)),[subjectResults,selectedStudent]);
  const student=(id:string)=>students.find(s=>s.id===id);
  const course=(id:string)=>courses.find(c=>c.id===id);
  const subject=(id:string)=>subjects.find(s=>s.id===id);
