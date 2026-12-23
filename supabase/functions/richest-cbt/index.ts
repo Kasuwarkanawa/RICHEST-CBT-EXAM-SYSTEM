@@ -942,7 +942,7 @@ Deno.serve(async (req: Request) => {
       db.from("cbt_assessments").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_assessment_scores").select("*").limit(5000),
       db.from("cbt_academic_results").select("*").order("updated_at", { ascending: false }).limit(5000),
-      db.from("cbt_subject_results").select("*").order("updated_at", { ascending: false }).limit(10000),
+      db.from("cbt_subject_results").select("*,cbt_subjects(subject_name,subject_code)").order("updated_at", { ascending: false }).limit(10000),
       db.from("cbt_admission_letters").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_settings").select("key,value").in("key", ["grade_bands","admission_template"]),
       db.from("cbt_packages").select("id,assessment_id,windows_versions,mode,status,created_at").order("created_at",{ascending:false}).limit(500),
