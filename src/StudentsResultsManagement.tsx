@@ -47,7 +47,9 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
   String(s.regNo||'').toLowerCase().includes(query.trim().toLowerCase())
  )).slice(0,30);
  const course=courses.find(c=>c.id===courseId);
- const studentCourses=courses.filter(c=>c.is_active!==false);
+ const studentCourses=courses.filter(c=>c.is_active!==false&&(!selectedStudent?.courseOfStudy||c.name===selectedStudent.courseOfStudy));
+ const availableSemesters=[...new Set(subjects.filter(s=>s.course_id===courseId&&s.level===level&&(s.academic_session==='All Sessions'||s.academic_session===selectedStudent?.session)&&s.is_active!==false).map(s=>s.semester).filter(Boolean))];
+ useEffect(()=>{if(availableSemesters.length&&!availableSemesters.includes(semester)){setSemester(availableSemesters.includes('First Semester')?'First Semester':availableSemesters[0]);setSubjectId('');}},[courseId,level,studentId,availableSemesters.join('|'),semester]);
  const courseSubjects=subjects.filter(s=>s.course_id===courseId&&s.level===level&&
   (s.academic_session==='All Sessions'||s.academic_session===selectedStudent?.session)&&
   s.semester===semester&&s.is_active!==false);
@@ -59,7 +61,7 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
  const examAssessment=findAssessment('Semester Exam');
  const simpleKind=assessmentType==='Test'?'Test (CA)':assessmentType;
  const simpleAssessment=assessmentType==='Exam'?null:findAssessment(simpleKind);
- const chooseStudent=(s:AnyRow)=>{setStudentId(s.id);setQuery(String(s.name||s.regNo||''));setCourseId('');setLevel('');setSubjectId('');setSavedSubjects([]);setNotice('');setSemester('First Semester');};
+ const chooseStudent=(s:AnyRow)=>{setStudentId(s.id);setQuery(String(s.name||s.regNo||''));setCourseId('');setLevel('');setSubjectId('');setSavedSubjects([]);setNotice('');setSemester('');};
  const save=async()=>{
   if(!selectedStudent||!courseId||!level||!subjectId||!subject){setNotice('Search and select a student, then choose the correct course, level and subject.');return;}
   const jobs:{assessment:AnyRow;mark:string;label:string}[]=[];
@@ -95,13 +97,13 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
     <label>Registration Number<input value={selectedStudent.regNo||''} readOnly/></label>
     <label>Department<input value={selectedStudent.department||''} readOnly/></label>
     <label>Course<select value={courseId} onChange={e=>{setCourseId(e.target.value);setLevel('');setSubjectId('');}}><option value="">Select course</option>{studentCourses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-    <label>Level<select value={level} onChange={e=>{setLevel(e.target.value);setSubjectId('');}}><option value="">Select level</option>{['100L','200L','300L'].map(x=><option key={x}>{x}</option>)}</select></label>
+    <label>Level<select value={level} onChange={e=>{setLevel(e.target.value);setSubjectId('');}}><option value="">Select level</option>{[selectedStudent.level||'100L'].map(x=><option key={x}>{x}</option>)}</select></label>
     <label>Academic Session<input value={selectedStudent.session||'2025/2026'} readOnly/></label>
-    <label>Semester<select value={semester} onChange={e=>{setSemester(e.target.value);setSubjectId('');}}><option>First Semester</option><option>Second Semester</option></select></label>
+    <label>Semester<select value={semester} onChange={e=>{setSemester(e.target.value);setSubjectId('');}}>{(availableSemesters.length?availableSemesters:['First Semester','Second Semester']).map(x=><option key={x}>{x}</option>)}</select></label>
    </div>
    {courseId&&level&&<div className="srm-form srm-filter-form">
     <label>Assessment Type<select value={assessmentType} onChange={e=>{setAssessmentType(e.target.value);setCaMark('');setExamMark('');setSingleMark('');}}><option>Exam</option><option>Test</option><option>Classwork</option><option>Assignment</option></select></label>
-    <label>Subject<select value={subjectId} onChange={e=>{setSubjectId(e.target.value);setCaMark('');setExamMark('');setSingleMark('');}}><option value="">Select subject</option>{courseSubjects.map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name}</option>)}</select></label>
+    <label>Subject<select value={subjectId} onChange={e=>{setSubjectId(e.target.value);setCaMark('');setExamMark('');setSingleMark('');}}><option value="">Select subject</option>{courseSubjects.map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name} ({s.credit_units??0} CU)</option>)}</select></label>
     {subject&&<label>Credit Unit<input value={String(subject.credit_units??'')} readOnly/></label>}
    </div>}
    {subject&&assessmentType==='Exam'&&<div className="srm-form srm-filter-form">
