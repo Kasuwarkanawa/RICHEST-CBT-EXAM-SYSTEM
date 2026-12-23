@@ -68,9 +68,9 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
  const subject=courseSubjects.find(s=>s.id===subjectId);
  const linked=assessments.filter(a=>a.course_id===courseId&&a.subject_id===subjectId&&a.level===level&&
   a.academic_session===selectedStudent?.session&&a.semester===semester);
- const findAssessment=(kind:string)=>linked.find(a=>String(a.assessment_type||'').toLowerCase()===kind.toLowerCase()&&String(a.title||'').startsWith('Academic Score Entry'));
- const caAssessment=findAssessment('Test (CA)');
- const examAssessment=findAssessment('Semester Exam');
+ const findAssessment=(kind:string)=>linked.find(a=>String(a.assessment_type||'').toLowerCase()===kind.toLowerCase()&&!String(a.title||'').startsWith('Academic Score Entry'));
+ const caAssessment=linked.find(a=>String(a.assessment_type||'').toLowerCase()==='test (ca)'&&String(a.title||'').startsWith('Academic Score Entry'));
+ const examAssessment=linked.find(a=>String(a.assessment_type||'').toLowerCase()==='semester exam'&&String(a.title||'').startsWith('Academic Score Entry'));
  const simpleKind=assessmentType==='Test'?'Test (CA)':assessmentType;
  const simpleAssessment=assessmentType==='Exam'?null:findAssessment(simpleKind);
  const chooseStudent=(s:AnyRow)=>{setStudentId(s.id);setSelectedStudentRecord(s);setSearchResults([]);setQuery(String(s.name||s.regNo||''));setCourseId('');setLevel('');setSubjectId('');setSavedSubjects([]);setNotice('');setSemester('');};
