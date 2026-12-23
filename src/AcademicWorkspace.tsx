@@ -196,10 +196,11 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
   e.preventDefault();const f=new FormData(e.currentTarget);
   const deliveryMode='cbt';
   const questions=deliveryMode==='cbt'?questionDrafts.filter(q=>q.text.trim()).map(q=>({text:q.text.trim(),options:q.options.map(option=>option.trim()),answer:q.answer})):[];
-  if(deliveryMode==='cbt'&&!questions.length){announce('Add at least one CBT question before saving this computer-based assessment.');return;}
+  const assessmentType=String(f.get('assessmentType')||'');
+  if(assessmentType==='Semester Exam'&&!questions.length){announce('Add at least one CBT question for the Semester Exam.');return;}
   if(deliveryMode==='cbt'&&questions.some(q=>!q.text||q.options.length!==5||q.options.some(option=>!option)||!Number.isInteger(q.answer)||q.answer<0||q.answer>=q.options.length)){announce('Complete each question and all five options A–E, then mark one correct answer.');return;}
   const payload={title:String(f.get('title')||''),assessmentType:String(f.get('assessmentType')||''),resultComponent:String(f.get('resultComponent')||''),subjectId:String(f.get('subjectId')||'')||null,courseId:String(f.get('courseId')||''),level:String(f.get('level')||''),academicSession:String(f.get('academicSession')||''),semester:String(f.get('semester')||'First Semester'),durationMinutes:Number(f.get('durationMinutes')||0)||null,maxMarks:Number(f.get('maxMarks')||0),maxAttempts:Number(f.get('maxAttempts')||1),shuffleQuestions:f.get('shuffleQuestions')==='on',shuffleOptions:f.get('shuffleOptions')==='on',startsAt:String(f.get('startsAt')||'')||null,endsAt:String(f.get('endsAt')||'')||null,status:String(f.get('status')||'Scheduled'),instructions:String(f.get('instructions')||''),deliveryMode,questions};
-  setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);setQuestionDrafts([{text:'',options:['','','','',''],answer:0}]);setAssessmentDelivery('cbt');announce('Objective A–E assessment saved and submitted for Super Admin package approval.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
+  setBusy(true);try{await request('/assessments',payload);await loadData();setShowAssessmentForm(false);setQuestionDrafts([{text:'',options:['','','','',''],answer:0}]);setAssessmentDelivery('cbt');announce(questions.length?'CBT assessment saved and submitted for Super Admin package approval.':'Manual assessment saved for mark entry; no CBT package is required.');}catch(e){announce(e instanceof Error?e.message:'Assessment could not be created.');}finally{setBusy(false);}
  };
  const approvePackage=async(a:Assessment)=>{
   if(!window.confirm('Approve '+a.title+' for CBT package generation?'))return;
@@ -216,6 +217,13 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
   if(!settings.levels.length){announce('Select at least one student level.');return;}
   if(!studentRegNos?.length){announce('Select at least one student.');return;}
   setBusy(true);try{const result=await request('/assessments/'+a.id+'/generate-package',{windowsVersions:packageVersions,mode:packageMode,studentRegNos,packageSettings:settings});if(result.payload){const blob=new Blob([JSON.stringify(result.payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='RICHEST-CBT-'+a.id+'-'+packageMode.toUpperCase()+'.json';link.click();URL.revokeObjectURL(url);}await loadData();announce(packageMode==='online'?'Online CBT exam published securely for '+(result.package?.windows_versions||packageVersions).join(', ')+'. Students will receive it after entering their registration details.':'Exam data package generated with '+result.payload.candidates.length+' student records. Download it and import it into the Windows CBT application.');}catch(e){announce(e instanceof Error?e.message:'Windows package generation failed.');}finally{setBusy(false);}
+ };
+ const adjustAssessmentMarks=async(a:Assessment)=>{
+  if(data.profile?.role!=='super_admin')return;
+  const raw=window.prompt('Set maximum marks for '+a.title+'. C/A assessments share a 20-mark budget; Semester Exam stays at 80.',String(a.max_marks));
+  if(raw===null)return;const maxMarks=Number(raw);
+  if(!Number.isFinite(maxMarks)||maxMarks<=0){announce('Enter a valid maximum mark.');return;}
+  setBusy(true);try{await request('/assessments/'+a.id,{maxMarks},'PUT');await loadData();announce('Assessment maximum updated. The shared C/A total cannot exceed 20.');}catch(e){announce(e instanceof Error?e.message:'Assessment maximum could not be updated.');}finally{setBusy(false);}
  };
  const updateAssessment=async(a:Assessment,status:string)=>{
   setBusy(true);try{await request('/assessments/'+a.id,{status},'PUT');await loadData();announce('Assessment status updated.');}catch(e){announce(e instanceof Error?e.message:'Assessment update failed.');}finally{setBusy(false);}
@@ -391,9 +399,8 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
     {showAssessmentForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveAssessment}>
      <Field label="Assessment Title"><input name="title" required placeholder="e.g. Human Anatomy CA 1"/></Field>
      <Field label="Assessment Type"><select name="assessmentType"><option>Classwork</option><option>Assignment</option><option>Test (CA)</option><option>Semester Exam</option></select></Field>
-     <Field label="Result Component"><select name="resultComponent"><option value="">Auto-detect from title</option><option value="CLASSWORK">Classwork</option><option value="CA1">CA1</option><option value="CA2">CA2</option><option value="EXAM">Exam</option></select></Field>
      <Field label="Subject"><select name="subjectId" required defaultValue=""><option value="">Select subject (required for teacher allocation)</option>{subjects.map(subject=><option key={subject.id} value={subject.id}>{subject.subject_code} — {subject.subject_name} • {subject.level} • {subject.academic_session}</option>)}</select></Field>
-     <input type="hidden" name="deliveryMode" value="cbt"/><div className="academic-help"><b>Objective CBT — A, B, C, D, E</b><br/>All Classwork, Assignment, Test and Semester Exam questions use five answer options with automatic marking.</div>
+     <input type="hidden" name="deliveryMode" value="cbt"/><div className="academic-help"><b>CBT or manual assessment</b><br/>Add A–E questions for CBT delivery. Leave the question builder empty for manually scored Test, Assignment or Classwork. These C/A assessments share 20 marks in total; Semester Exam is 80 marks.</div>
      <Field label="Course"><select name="courseId" required><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
      <Field label="Level"><select name="level">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field>
      <Field label="Academic Session"><input name="academicSession" required defaultValue="2025/2026"/></Field>
@@ -401,7 +408,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      <Field label="Duration (minutes)"><input name="durationMinutes" type="number" min="1" max="600" placeholder="Optional for classwork"/></Field>
      <Field label="Scheduled Start"><input name="startsAt" type="datetime-local"/></Field>
      <Field label="Scheduled End / Closing"><input name="endsAt" type="datetime-local"/></Field>
-     <Field label="Maximum Marks"><input name="maxMarks" type="number" min="1" max="1000" required defaultValue="100"/></Field>
+     <Field label="Maximum Marks (C/A 1–20; Exam 80)"><input name="maxMarks" type="number" min="1" max="80" required placeholder="Enter assessment maximum"/></Field>
      <Field label="Status"><select name="status"><option>Scheduled</option><option>Active</option><option>Closed</option></select></Field>
      <Field label="Maximum Attempts"><input name="maxAttempts" type="number" min="1" max="10" defaultValue="1"/></Field>
      <label className="academic-check"><input name="shuffleQuestions" type="checkbox"/> Shuffle question order</label>
@@ -419,7 +426,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      </>}
      <button className="academic-primary" disabled={busy}>Save Assessment</button>
     </form></div>}
-    <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}><div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.status==='Active'?'good':a.status==='Closed'?'muted-status':'scheduled')}>{a.status}</span></div><h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level}</p><div className="academic-assessment-meta"><span>{a.academic_session}</span><span>{a.semester}</span><span>{a.max_marks} marks</span>{a.duration_minutes&&<span>{a.duration_minutes} min</span>}</div><div className="academic-assessment-meta"><span>CBT package: {a.cbt_package_status||'not requested'}</span><span>{(a.cbt_questions||[]).length} CBT questions</span></div>{can('assessments')&&<footer><button onClick={()=>void updateAssessment(a,a.status==='Closed'?'Scheduled':'Closed')}>{a.status==='Closed'?'Reopen':'Close assessment'}</button></footer>}</article>)}</div>
+    <div className="academic-assessment-grid">{assessments.map(a=><article className="academic-assessment-card" key={a.id}><div className="academic-assessment-top"><span className="academic-type">{a.assessment_type}</span><span className={'academic-status '+(a.status==='Active'?'good':a.status==='Closed'?'muted-status':'scheduled')}>{a.status}</span></div><h3>{a.title}</h3><p>{courseFor(a.course_id)?.name||'Course'} • {a.level}</p><div className="academic-assessment-meta"><span>{a.academic_session}</span><span>{a.semester}</span><span>{a.max_marks} marks</span>{a.duration_minutes&&<span>{a.duration_minutes} min</span>}</div><div className="academic-assessment-meta"><span>CBT package: {a.cbt_package_status||'not requested'}</span><span>{(a.cbt_questions||[]).length} CBT questions</span></div>{can('assessments')&&<footer>{data.profile?.role==='super_admin'&&<button onClick={()=>void adjustAssessmentMarks(a)}>Adjust maximum marks</button>}<button onClick={()=>void updateAssessment(a,a.status==='Closed'?'Scheduled':'Closed')}>{a.status==='Closed'?'Reopen':'Close assessment'}</button></footer>}</article>)}</div>
     {!assessments.length&&<div className="academic-empty-card">No assessments created yet.</div>}
    </div>}
    {section==='packages'&&<div className="academic-content">
