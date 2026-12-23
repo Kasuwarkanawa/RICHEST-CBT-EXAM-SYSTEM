@@ -89,9 +89,13 @@ async function refreshCloudSession(): Promise<string | null> {
 }
 
 export async function restoreCloudSession(): Promise<string> {
-  const savedToken = typeof window !== 'undefined' ? sessionStorage.getItem('richest-cloud-token') || '' : '';
+  if (typeof window === 'undefined') return '';
   const refreshed = await refreshCloudSession();
-  return refreshed || savedToken;
+  if (refreshed) return refreshed;
+  // refreshCloudSession clears both stored credentials when Supabase rejects a
+  // rotated/expired refresh token. Never return the stale access token captured
+  // before that cleanup, otherwise the app enters a false "restoring" state.
+  return sessionStorage.getItem('richest-cloud-token') || '';
 }
 
 export async function cloudRequest(path: string, token: string, body?: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST') {
