@@ -82,17 +82,21 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     return {score:matches.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0),max:matches.reduce((n:number,x:any)=>n+Number(x.max_marks),0)||fallback,count:matches.length};
   };
   const calculate=(rows:any[])=>{
-    const cw=groupRows(rows,"CLASSWORK",10,"Classwork");
+    // Academic exam total is strictly C/A (20) + Semester Exam (80).
+    // Classwork is tracked separately and must not silently change the 100-mark denominator.
+    const cw=groupRows(rows,"CLASSWORK",0,"Classwork");
     const ca1=groupRows(rows,"CA1",0),ca2=groupRows(rows,"CA2",0);
     const legacyCa=groupRows(rows,"LEGACY_CA",20,"Test (CA)");
-    const ex=groupRows(rows,"EXAM",70,"Semester Exam");
+    const ex=groupRows(rows,"EXAM",80,"Semester Exam");
     const caScore=ca1.score+ca2.score+legacyCa.score;
-    const caMax=ca1.max+ca2.max+(legacyCa.count?legacyCa.max:0);
-    const rawTotal=cw.score+caScore+ex.score;
-    const maxTotal=cw.max+(caMax||20)+ex.max;
+    const hasLegacyCa=legacyCa.count>0;
+    const hasLegacyCaParts=ca1.count>0||ca2.count>0;
+    const caMax=hasLegacyCaParts?ca1.max+ca2.max:(hasLegacyCa?legacyCa.max:20);
+    const rawTotal=caScore+ex.score;
+    const maxTotal=caMax+ex.max;
     const totalScore=maxTotal?Number((rawTotal/maxTotal*100).toFixed(2)):0;
     const band=gradeBands.find((x:any)=>totalScore>=Number(x.minimum));
-    return {cw,ca1,ca2,caScore,caMax:caMax||20,ex,totalScore,grade:band?.grade||null,gradePoint:Number(band?.gradePoint??band?.grade_point??0),remarks:String(band?.remark||band?.remarks||"")};
+    return {cw,ca1,ca2,caScore,caMax,ex,totalScore,grade:band?.grade||null,gradePoint:Number(band?.gradePoint??band?.grade_point??0),remarks:String(band?.remark||band?.remarks||"")};
   };
   const subjectIds=[...new Set(relevant.filter((x:any)=>scoreMap.has(x.id)).map((x:any)=>x.subject_id).filter(Boolean))];
   let subjectRows:any[]=[];
