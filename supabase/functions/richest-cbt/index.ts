@@ -84,7 +84,7 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
   const calculate=(rows:any[])=>{
     // Academic exam total is strictly C/A (20) + Semester Exam (80).
     // Classwork is tracked separately and must not silently change the 100-mark denominator.
-    const cw=groupRows(rows,"CLASSWORK",0,"Classwork");
+    const cw=groupRows(rows,"CLASSWORK",10,"Classwork");
     const ca1=groupRows(rows,"CA1",0),ca2=groupRows(rows,"CA2",0);
     const legacyCa=groupRows(rows,"LEGACY_CA",20,"Test (CA)");
     const ex=groupRows(rows,"EXAM",80,"Semester Exam");
