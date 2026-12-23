@@ -29,3 +29,30 @@
 .srm-gpa-preview span{font-size:12px;color:#5d7467}
 .srm-gpa-preview b{font-size:20px;color:#0f5132}
 @media(max-width:560px){.srm-gpa-preview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Simplified Excel-style examination marks sheet */
+.srm-filter-form{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
+.srm-sheet{margin-top:22px;padding:18px;border:1px solid #cbd8ce;border-radius:12px;background:#fff}
+.srm-sheet-heading{text-align:center;margin-bottom:18px;color:#183d2e}
+.srm-sheet-heading h2{font-size:17px;line-height:1.35;margin:0 0 7px}
+.srm-sheet-heading h3{font-size:15px;margin:5px 0}
+.srm-sheet-heading p{margin:3px 0;font-size:13px}
+.srm-excel-table{width:100%;border-collapse:collapse;min-width:760px;font-size:13px}
+.srm-excel-table th,.srm-excel-table td{border:1px solid #7e8c83;padding:8px;text-align:left}
+.srm-excel-table th{background:#eaf1ec;color:#173c2c;font-weight:700}
+.srm-excel-table .srm-mark-cell{min-width:110px}
+.srm-excel-table input{width:90px;max-width:100%;padding:7px;border:1px solid #91a399;border-radius:4px}
+.srm-sheet-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.srm-sheet-footnote{font-size:12px;color:#607367;margin:12px 0 0}
+@media(max-width:700px){.srm-filter-form{grid-template-columns:1fr}.srm-sheet{padding:10px}.srm-sheet-heading h2{font-size:14px}}
+@media print{
+ @page{size:A4 landscape;margin:12mm}
+ body *{visibility:hidden!important}
+ #ric-result-sheet,#ric-result-sheet *{visibility:visible!important}
+ #ric-result-sheet{position:absolute!important;left:0!important;top:0!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}
+ #ric-result-sheet .srm-sheet-actions,#ric-result-sheet .srm-sheet-footnote{display:none!important}
+ #ric-result-sheet .srm-table-wrap{overflow:visible!important}
+ #ric-result-sheet .srm-excel-table{min-width:0!important;width:100%!important;font-size:9pt!important}
+ #ric-result-sheet .srm-excel-table th,#ric-result-sheet .srm-excel-table td{padding:5px!important}
+ #ric-result-sheet .srm-mark-cell input{border:0!important;padding:0!important;width:100%!important}
+}
