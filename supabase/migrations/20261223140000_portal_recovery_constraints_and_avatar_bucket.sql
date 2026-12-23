@@ -1,12 +1,7 @@
 -- RICHEST CBT portal recovery hardening.
 -- Preserve the established cbt_* schema; do not create parallel courses/students tables.
--- Existing records were checked for duplicate student/assessment and student/subject keys.
-create unique index if not exists cbt_assessment_scores_assessment_student_uidx
-  on public.cbt_assessment_scores (assessment_id, student_id);
-
-create unique index if not exists cbt_subject_results_student_subject_scope_uidx
-  on public.cbt_subject_results (student_id, subject_id, academic_session, semester);
-
+-- Existing unique constraints already protect (assessment_id, student_id) and
+-- (student_id, subject_id, academic_session, semester); no duplicate indexes are added.
 alter table public.cbt_assessment_scores
   add constraint cbt_assessment_scores_nonnegative_score
   check (score >= 0) not valid;
