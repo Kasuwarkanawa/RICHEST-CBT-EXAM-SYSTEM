@@ -94,7 +94,7 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     const band=gradeBands.find((x:any)=>totalScore>=Number(x.minimum));
     return {cw,ca1,ca2,caScore,caMax:caMax||20,ex,totalScore,grade:band?.grade||null,gradePoint:Number(band?.gradePoint??band?.grade_point??0),remarks:String(band?.remark||band?.remarks||"")};
   };
-  const subjectIds=[...new Set(relevant.map((x:any)=>x.subject_id).filter(Boolean))];
+  const subjectIds=[...new Set(relevant.filter((x:any)=>scoreMap.has(x.id)).map((x:any)=>x.subject_id).filter(Boolean))];
   let subjectRows:any[]=[];
   if(subjectIds.length){
     const [{data:subjects,error:subjectError},{data:existingSubjectResults,error:existingSubjectError}]=await Promise.all([
@@ -131,6 +131,20 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     if(subjectUpsertError)return {error:"Overall result saved, but a subject result could not be recalculated."};
   }
   return {result,subjectResultsCreated:subjectIds.length};
+}
+
+
+async function validateStudentSubjectScores(record:any) {
+  const {data:assessments,error}=await db.from("cbt_assessments").select("id,assessment_type,result_component,subject_id")
+    .eq("course_id",record.course_id).eq("level",record.level).eq("academic_session",record.academic_session).eq("semester",record.semester).not("subject_id","is",null);
+  if(error)return {error:"Could not verify subject assessment completeness."};
+  const required=(assessments||[]).filter((a:any)=>a.result_component||["Classwork","Test (CA)","Semester Exam"].includes(a.assessment_type));
+  if(!required.length)return {missing:0};
+  const {data:scores,error:scoreError}=await db.from("cbt_assessment_scores").select("assessment_id").eq("student_id",record.student_id).in("assessment_id",required.map((a:any)=>a.id));
+  if(scoreError)return {error:"Could not verify student subject scores."};
+  const completed=new Set((scores||[]).map((x:any)=>x.assessment_id));
+  const missing=required.filter((a:any)=>!completed.has(a.id));
+  return {missing:missing.length,subjects:[...new Set(missing.map((a:any)=>a.subject_id))]};
 }
 
 async function recalculateClassPositions(scope: any) {
@@ -1344,6 +1358,13 @@ Deno.serve(async (req: Request) => {
     }
     const transitions:any={submit:{from:["Draft"],to:"Submitted"},approve:{from:["Submitted"],to:"Approved"},publish:{from:["Approved"],to:"Published"},unpublish:{from:["Published"],to:"Approved"}};
     if(transitions[action] && records.some((r:any)=>!transitions[action].from.includes(r.status))) return out({error:"Workflow transition is not valid. Results must move Draft → Submitted → Approved → Published."},409);
+    if(action==="submit"){
+      for(const r of records){
+        const completeness=await validateStudentSubjectScores(r);
+        if((completeness as any).error)return out({error:(completeness as any).error},500);
+        if((completeness as any).missing)return out({error:"Cannot submit this class result yet. "+(completeness as any).missing+" subject assessment score(s) are missing for registration "+r.student_id+"."},409);
+      }
+    }
     if(action==="lock" && records.some((r:any)=>!["Approved","Published"].includes(r.status))) return out({error:"Only approved or published results can be locked."},409);
     if(action==="unlock" && records.some((r:any)=>!r.is_locked)) return out({error:"One or more selected results are not locked."},409);
     const patch:any={updated_at:new Date().toISOString(),updated_by:user.id};
