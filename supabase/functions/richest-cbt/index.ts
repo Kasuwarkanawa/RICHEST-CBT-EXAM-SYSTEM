@@ -701,7 +701,7 @@ Deno.serve(async (req: Request) => {
       accessType="scratch_card";
       const {data:course}=await db.from("cbt_courses").select("id").eq("name",student.course_of_study).maybeSingle();
       if(!course)return out({error:"The student's official course record could not be matched."},404);
-      const {data:pins,error:pinError}=await db.from("cbt_result_checker_pins").select("id,pin_hash,pin_salt,academic_session,level,course_id,max_uses,use_count,expires_at").eq("pin_last4",pin.slice(-4)).eq("is_active",true).limit(100);
+      const {data:pins,error:pinError}=await db.from("cbt_result_checker_pins").select("id,student_id,pin_hash,pin_salt,academic_session,level,course_id,max_uses,use_count,expires_at").eq("pin_last4",pin.slice(-4)).eq("is_active",true).limit(100);
       if(pinError)return out({error:"Could not verify the result scratch card."},500);
       for(const candidatePin of pins||[]){
         if(candidatePin.student_id!==student.id||candidatePin.course_id!==course.id||candidatePin.level!==student.level||candidatePin.academic_session!==student.session||Number(candidatePin.use_count)>=Number(candidatePin.max_uses)||(candidatePin.expires_at&&new Date(candidatePin.expires_at).getTime()<=Date.now()))continue;
@@ -710,10 +710,13 @@ Deno.serve(async (req: Request) => {
       if(!matchedScratchCard)return out({error:"Scratch card PIN is invalid, expired, already used or not assigned to this student's course/session."},401);
     }
 
-    const {data:results,error:resultError}=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(100);
-    if(resultError)return out({error:"Published result records could not be loaded. Contact the Registry."},500);
+    const [{data:subjectResults,error:subjectResultError},{data:overallResults,error:overallResultError}]=await Promise.all([
+      db.from("cbt_subject_results").select("id,subject_id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,grade_point,credit_units,subject_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_subjects(subject_code,subject_name)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(300),
+      db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(100),
+    ]);
+    if(subjectResultError||overallResultError)return out({error:"Published result records could not be loaded. Contact the Registry."},500);
     if(accessType==="scratch_card"){
-      if(!results?.length)return out({error:"No published statement of results is available for this student yet."},404);
+      if(!(subjectResults||[]).length&&!(overallResults||[]).length)return out({error:"No published statement of results is available for this student yet."},404);
       const {data:consumed,error:consumeError}=await db.rpc("consume_result_checker_pin",{p_pin_id:matchedScratchCard.id});
       if(consumeError||consumed!==true)return out({error:"This scratch card has already been used or has expired."},409);
     }
@@ -725,7 +728,7 @@ Deno.serve(async (req: Request) => {
     const studentSummary=accessType==="scratch_card"
       ? {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year}
       : {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo};
-    return out({accessType,student:studentSummary,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(results||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[]});
+    return out({accessType,student:studentSummary,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[]});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
