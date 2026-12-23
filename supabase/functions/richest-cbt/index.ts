@@ -79,7 +79,7 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
   const gradeBands=Array.isArray(gradeSetting?.value)?[...gradeSetting.value].sort((a:any,b:any)=>Number(b.minimum)-Number(a.minimum)):[];
   const groupRows = (rows:any[], component:string, fallback:number, legacyType?:string) => {
     const matches=rows.filter((x:any)=>componentOf(x)===component||(component==="LEGACY_CA"&&!componentOf(x)&&x.assessment_type==="Test (CA)")||(!componentOf(x)&&legacyType&&x.assessment_type===legacyType));
-    return {score:matches.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0),max:matches.reduce((n:number,x:any)=>n+Number(x.max_marks),0)||fallback};
+    return {score:matches.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0),max:matches.reduce((n:number,x:any)=>n+Number(x.max_marks),0)||fallback,count:matches.length};
   };
   const calculate=(rows:any[])=>{
     const cw=groupRows(rows,"CLASSWORK",10,"Classwork");
@@ -87,7 +87,7 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     const legacyCa=groupRows(rows,"LEGACY_CA",20,"Test (CA)");
     const ex=groupRows(rows,"EXAM",70,"Semester Exam");
     const caScore=ca1.score+ca2.score+legacyCa.score;
-    const caMax=ca1.max+ca2.max+(legacyCa.max===20?0:legacyCa.max);
+    const caMax=ca1.max+ca2.max+(legacyCa.count?legacyCa.max:0);
     const rawTotal=cw.score+caScore+ex.score;
     const maxTotal=cw.max+(caMax||20)+ex.max;
     const totalScore=maxTotal?Number((rawTotal/maxTotal*100).toFixed(2)):0;
