@@ -1384,9 +1384,11 @@ Deno.serve(async (req: Request) => {
     if(forbidden(user,"results"))return out({error:"You do not have permission to update result remarks."},403);
     const b=await body(req);
     if(!uuid(b.resultId))return out({error:"Select a valid result."},400);
-    const {data:current}=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,status,is_locked").eq("id",b.resultId).maybeSingle();
+    const {data:current}=await db.from("cbt_academic_results").select("id,student_id,course_id,level,academic_session,semester,status,is_locked").eq("id",b.resultId).maybeSingle();
     if(!current)return out({error:"Result not found."},404);
     if(current.is_locked || !["Draft","Submitted"].includes(current.status))return out({error:"This result is locked or has already been approved."},409);
+    const {data:subjectRows}=await db.from("cbt_subject_results").select("id,status,is_locked").eq("student_id",current.student_id).eq("course_id",current.course_id).eq("level",current.level).eq("academic_session",current.academic_session).eq("semester",current.semester);
+    if((subjectRows||[]).some((r:any)=>r.is_locked||!["Draft","Submitted"].includes(r.status)))return out({error:"One or more subject results are locked or have already been approved."},409);
     if(user.cbtProfile.role==="lecturer"){
       const {data:allocation}=await db.from("cbt_subject_teacher_allocations").select("id").eq("teacher_user_id",user.id).eq("course_id",current.course_id).eq("level",current.level).eq("academic_session",current.academic_session).eq("semester",current.semester).eq("is_active",true).limit(1).maybeSingle();
       if(!allocation)return out({error:"This result is outside your allocated class."},403);
@@ -1399,6 +1401,10 @@ Deno.serve(async (req: Request) => {
     if(["super_admin","admin","exam_officer"].includes(user.cbtProfile.role))patch.principal_remarks=String(b.principalRemarks||"").slice(0,1000);
     const {data,error}=await db.from("cbt_academic_results").update(patch).eq("id",b.resultId).select("*").single();
     if(error)return out({error:"Could not save result remarks and behavioural ratings."},400);
+    const subjectPatch:any={affective_ratings:affective,psychomotor_ratings:psychomotor,teacher_remarks:patch.teacher_remarks,updated_by:user.id,updated_at:new Date().toISOString()};
+    if(patch.principal_remarks!==undefined)subjectPatch.principal_remarks=patch.principal_remarks;
+    const {error:subjectRemarkError}=await db.from("cbt_subject_results").update(subjectPatch).eq("student_id",current.student_id).eq("course_id",current.course_id).eq("level",current.level).eq("academic_session",current.academic_session).eq("semester",current.semester);
+    if(subjectRemarkError)return out({error:"Overall remarks saved, but subject remarks could not be synchronised."},500);
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"academic_result_remarks_saved",entity_type:"result",entity_id:b.resultId});
     return out({result:data});
   }
