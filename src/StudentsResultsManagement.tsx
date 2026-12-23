@@ -88,7 +88,7 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
   setBusy(true);setNotice('');
   try{
    if(assessmentType==='Exam'){
-    await cloudRequest('/admin/academic/scores/pair',token,{caAssessmentId:caAssessment.id,examAssessmentId:examAssessment.id,studentId:selectedStudent.id,caScore:Number(caMark),examScore:Number(examMark),remarks:''});
+    await cloudRequest('/admin/academic/scores/pair',token,{caAssessmentId:caAssessment!.id,examAssessmentId:examAssessment!.id,studentId:selectedStudent.id,caScore:Number(caMark),examScore:Number(examMark),remarks:''});
    }else{
     for(const job of jobs) await cloudRequest('/admin/academic/scores',token,{assessmentId:job.assessment.id,studentId:selectedStudent.id,score:Number(job.mark),remarks:''});
    }
