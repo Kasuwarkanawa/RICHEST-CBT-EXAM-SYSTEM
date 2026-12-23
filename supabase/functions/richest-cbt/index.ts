@@ -1122,6 +1122,7 @@ Deno.serve(async (req: Request) => {
     if (user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id !== b.courseId) return out({ error: "This account is restricted to its assigned course." }, 403);
     const { data: assessmentCourse } = await db.from("cbt_courses").select("department").eq("id", b.courseId).maybeSingle();
     if (!assessmentCourse) return out({ error: "Selected course was not found." }, 404);
+    if (!uuid(b.subjectId)) return out({error:"Select the official subject for this assessment."},400);
     if (b.subjectId) {
       const {data: linkedSubject} = await db.from("cbt_subjects").select("id,course_id,level,academic_session,semester").eq("id",b.subjectId).maybeSingle();
       if (!linkedSubject || linkedSubject.course_id !== b.courseId || linkedSubject.level !== b.level || linkedSubject.academic_session !== String(b.academicSession).trim() || linkedSubject.semester !== String(b.semester || "First Semester")) return out({error:"Selected subject must match the assessment course, level, session and semester."},400);
