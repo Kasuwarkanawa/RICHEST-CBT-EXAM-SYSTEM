@@ -37,6 +37,7 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
  const [level,setLevel]=useState('');
  const [subjectId,setSubjectId]=useState('');
  const [assessmentType,setAssessmentType]=useState('Exam');
+ const [selectedAssessmentId,setSelectedAssessmentId]=useState('');
  const [semester,setSemester]=useState('First Semester');
  const [caMark,setCaMark]=useState('');
  const [examMark,setExamMark]=useState('');
@@ -68,11 +69,10 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
  const subject=courseSubjects.find(s=>s.id===subjectId);
  const linked=assessments.filter(a=>a.course_id===courseId&&a.subject_id===subjectId&&a.level===level&&
   a.academic_session===selectedStudent?.session&&a.semester===semester);
- const findAssessment=(kind:string)=>linked.find(a=>String(a.assessment_type||'').toLowerCase()===kind.toLowerCase()&&!String(a.title||'').startsWith('Academic Score Entry'));
- const caAssessment=linked.find(a=>String(a.assessment_type||'').toLowerCase()==='test (ca)'&&String(a.title||'').startsWith('Academic Score Entry'));
- const examAssessment=linked.find(a=>String(a.assessment_type||'').toLowerCase()==='semester exam'&&String(a.title||'').startsWith('Academic Score Entry'));
  const simpleKind=assessmentType==='Test'?'Test (CA)':assessmentType==='Exam'?'Semester Exam':assessmentType;
- const simpleAssessment=findAssessment(simpleKind)||(assessmentType==='Test'?caAssessment:assessmentType==='Exam'?examAssessment:null);
+ const assessmentCandidates=linked.filter(a=>String(a.assessment_type||'').toLowerCase()===simpleKind.toLowerCase()&&!String(a.title||'').startsWith('Academic Score Entry'));
+ const fallbackAssessment=linked.find(a=>String(a.assessment_type||'').toLowerCase()===simpleKind.toLowerCase()&&String(a.title||'').startsWith('Academic Score Entry'));
+ const simpleAssessment=assessmentCandidates.find(a=>a.id===selectedAssessmentId)||assessmentCandidates[0]||fallbackAssessment;
  const chooseStudent=(s:AnyRow)=>{setStudentId(s.id);setSelectedStudentRecord(s);setSearchResults([]);setQuery(String(s.name||s.regNo||''));setCourseId('');setLevel('');setSubjectId('');setSavedSubjects([]);setNotice('');setSemester('');};
  const save=async()=>{
   if(!selectedStudent||!courseId||!level||!subjectId||!subject){setNotice('Search and select a student, then choose the correct course, level and subject.');return;}
@@ -108,10 +108,11 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
     <label>Semester<select value={semester} onChange={e=>{setSemester(e.target.value);setSubjectId('');}}>{(availableSemesters.length?availableSemesters:['First Semester','Second Semester']).map(x=><option key={x}>{x}</option>)}</select></label>
    </div>
    {courseId&&level&&<div className="srm-form srm-filter-form">
-    <label>Assessment Type<select value={assessmentType} onChange={e=>{setAssessmentType(e.target.value);setCaMark('');setExamMark('');setSingleMark('');}}><option>Exam</option><option>Test</option><option>Classwork</option><option>Assignment</option></select></label>
-    <label>Subject<select value={subjectId} onChange={e=>{setSubjectId(e.target.value);setCaMark('');setExamMark('');setSingleMark('');}}><option value="">Select subject</option>{courseSubjects.map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name} ({s.credit_units??0} CU)</option>)}</select></label>
+    <label>Assessment Type<select value={assessmentType} onChange={e=>{setAssessmentType(e.target.value);setSelectedAssessmentId('');setCaMark('');setExamMark('');setSingleMark('');}}><option>Exam</option><option>Test</option><option>Classwork</option><option>Assignment</option></select></label>
+    <label>Subject<select value={subjectId} onChange={e=>{setSubjectId(e.target.value);setSelectedAssessmentId('');setCaMark('');setExamMark('');setSingleMark('');}}><option value="">Select subject</option>{courseSubjects.map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name} ({s.credit_units??0} CU)</option>)}</select></label>
     {subject&&<label>Credit Unit<input value={String(subject.credit_units??'')} readOnly/></label>}
    </div>}
+   {subject&&assessmentCandidates.length>1&&<div className="srm-form"><label>Select {assessmentType} Assessment<select value={simpleAssessment?.id||''} onChange={e=>{setSelectedAssessmentId(e.target.value);setSingleMark('');}}>{assessmentCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — Max {a.max_marks}</option>)}</select></label></div>}
    {subject&&simpleAssessment&&<div className="srm-form"><label>{assessmentType} Mark (Maximum {simpleAssessment.max_marks})<input type="number" min="0" max={simpleAssessment.max_marks} step="0.01" value={singleMark} onChange={e=>setSingleMark(e.target.value)} placeholder={'Max '+simpleAssessment.max_marks}/></label></div>}
    {subject&&<div className="srm-sheet-actions"><button className="srm-primary" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save Score'}</button><button className="srm-secondary" disabled={busy} onClick={()=>{setSubjectId('');setCaMark('');setExamMark('');setSingleMark('');setNotice('Select another subject for this student.');}}>Add Score</button><button className="srm-secondary" onClick={()=>{setStudentId('');setSelectedStudentRecord(null);setSearchResults([]);setQuery('');setCourseId('');setLevel('');setSubjectId('');setSavedSubjects([]);setNotice('');}}>Search Another Student</button></div>}
    {savedSubjects.length>0&&<p className="srm-sheet-footnote">Subjects saved in this entry: {savedSubjects.map(id=>subjects.find(s=>s.id===id)?.subject_code||id).join(', ')}</p>}
