@@ -27,65 +27,60 @@ const csvDownload=(name:string,rows:any[][])=>{
  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
 };
 
-function StudentResultEntry({token,students,courses,subjects,assessments,subjectResults,academicResults,onSaved}:{token:string;students:AnyRow[];courses:AnyRow[];subjects:AnyRow[];assessments:AnyRow[];subjectResults:AnyRow[];academicResults:AnyRow[];onSaved:()=>Promise<void>}){
- const [department,setDepartment]=useState('');
+function StudentResultEntry({token,students,courses,subjects,assessments,subjectResults,onSaved}:{token:string;students:AnyRow[];courses:AnyRow[];subjects:AnyRow[];assessments:AnyRow[];subjectResults:AnyRow[];academicResults:AnyRow[];onSaved:()=>Promise<void>}){
  const [courseId,setCourseId]=useState('');
  const [level,setLevel]=useState('100L');
  const [session,setSession]=useState('2025/2026');
  const [semester,setSemester]=useState('First Semester');
- const [studentId,setStudentId]=useState('');
- const [kind,setKind]=useState('Assignment');
  const [subjectId,setSubjectId]=useState('');
  const [assessmentId,setAssessmentId]=useState('');
- const [score,setScore]=useState('');
- const [remarks,setRemarks]=useState('');
- const [examMarks,setExamMarks]=useState<Record<string,string>>({});
+ const [marks,setMarks]=useState<Record<string,string>>({});
+ const [savedRows,setSavedRows]=useState<AnyRow[]>([]);
  const [busy,setBusy]=useState(false);
- const [message,setMessage]=useState('');
- const departments=[...new Set(courses.map(c=>String(c.department||'').trim()).filter(Boolean))].sort();
- const scopedCourses=courses.filter(c=>(!department||c.department===department));
- const course=scopedCourses.find(c=>c.id===courseId);
- const scopedStudents=students.filter(s=>s.isActive!==false&&s.level===level&&s.session===session&&(!course||s.courseOfStudy===course.name)&&(!department||s.department===department));
- const scopedSubjects=subjects.filter(s=>s.course_id===courseId&&s.level===level&&s.academic_session===session&&s.semester===semester&&s.is_active!==false);
- const scopedAssessments=assessments.filter(a=>a.course_id===courseId&&a.level===level&&a.academic_session===session&&a.semester===semester);
- const componentOf=(a:AnyRow)=>String(a.result_component||'').toUpperCase();
- const examAssessment=(a:AnyRow)=>componentOf(a)==='EXAM'||a.assessment_type==='Semester Exam'||String(a.title||'').toLowerCase().includes('exam');
- const componentMatches=(a:AnyRow)=>kind==='Assignment'?a.assessment_type==='Assignment':kind==='Test'?['Test','Test (CA)'].includes(a.assessment_type):a.assessment_type==='Classwork';
- const availableAssessments=scopedAssessments.filter(a=>!examAssessment(a)&&componentMatches(a)&&(!subjectId||a.subject_id===subjectId));
- const examRows=scopedSubjects.flatMap(s=>{const assessment=scopedAssessments.find(a=>a.subject_id===s.id&&examAssessment(a));return assessment?[{subject:s,assessment}]:[];});
- const selectedStudent=students.find(s=>s.id===studentId);
- const studentSubjectResults=subjectResults.filter(r=>r.student_id===studentId);
- const weighted=(rows:AnyRow[])=>{const credits=rows.reduce((n,r)=>n+Number(r.credit_units||1),0);return credits?rows.reduce((n,r)=>n+Number(r.grade_point||0)*Number(r.credit_units||1),0)/credits:0;};
- const gpa=weighted(studentSubjectResults.filter(r=>r.academic_session===session&&r.semester===semester));
- const cgpa=weighted(studentSubjectResults);const aggregate=academicResults.find(r=>r.student_id===studentId&&r.academic_session===session&&r.semester===semester);
- const saveSingle=async(e:FormEvent)=>{e.preventDefault();if(!assessmentId||!studentId)return;setBusy(true);setMessage('');try{await cloudRequest('/admin/academic/scores',token,{assessmentId,studentId,score:Number(score),remarks});setMessage('Score saved. Subject and aggregate results recalculated.');setScore('');await onSaved();}catch(err){setMessage(err instanceof Error?err.message:'Could not save this score.');}finally{setBusy(false);}};
- const saveExam=async()=>{if(!studentId||!examRows.length)return;const missing=examRows.filter(x=>examMarks[x.subject.id]===undefined||examMarks[x.subject.id]==='');if(missing.length){setMessage('Enter the exam mark for every subject listed before saving this student.');return;}const invalid=examRows.find(x=>Number(examMarks[x.subject.id])<0||Number(examMarks[x.subject.id])>Number(x.assessment.max_marks));if(invalid){setMessage('Check the mark for '+invalid.subject.subject_name+'. It must be between 0 and '+invalid.assessment.max_marks+'.');return;}setBusy(true);setMessage('');try{for(const row of examRows){await cloudRequest('/admin/academic/scores',token,{assessmentId:row.assessment.id,studentId,score:Number(examMarks[row.subject.id]),remarks:'Semester examination'});}setMessage('All subject exam marks saved for '+(selectedStudent?.name||'the selected student')+'. GPA and aggregate results have been recalculated from the saved subject records.');setExamMarks({});await onSaved();}catch(err){setMessage(err instanceof Error?err.message:'Some exam marks could not be saved. Review the student result before retrying.');}finally{setBusy(false);}};
+ const [notice,setNotice]=useState('');
+ const course=courses.find(c=>c.id===courseId);
+ const courseSubjects=subjects.filter(s=>s.course_id===courseId&&s.level===level&&s.academic_session===session&&s.semester===semester&&s.is_active!==false);
+ const subjectAssessments=assessments.filter(a=>a.course_id===courseId&&a.subject_id===subjectId&&a.level===level&&a.academic_session===session&&a.semester===semester&&(String(a.result_component||'').toUpperCase()==='EXAM'||String(a.assessment_type||'').toLowerCase().includes('exam')));
+ const assessment=subjectAssessments.find(a=>a.id===assessmentId);
+ const classStudents=students.filter(s=>s.isActive!==false&&s.level===level&&s.session===session&&s.courseOfStudy===course?.name).sort((a,b)=>String(a.regNo).localeCompare(String(b.regNo)));
+ const existing=subjectResults.filter(r=>r.subject_id===subjectId&&r.level===level&&r.academic_session===session&&r.semester===semester);
+ const rows=classStudents.map(s=>({student:s,score:marks[s.id]??String(existing.find(r=>r.student_id===s.id)?.exam_score??'')}));
+ const setFilter=(setter:(v:string)=>void)=>(v:string)=>{setter(v);setMarks({});setSavedRows([]);setNotice('');};
+ const saveAll=async()=>{
+  if(!assessmentId||!classStudents.length){setNotice('Select a course, subject and exam first.');return;}
+  const entered=classStudents.filter(s=>marks[s.id]!==undefined&&marks[s.id].trim()!=='');
+  if(!entered.length){setNotice('Enter at least one student mark before saving.');return;}
+  const invalid=entered.find(s=>!Number.isFinite(Number(marks[s.id]))||Number(marks[s.id])<0||Number(marks[s.id])>Number(assessment?.max_marks||100));
+  if(invalid){setNotice('Check the mark entered for '+invalid.name+'. Maximum mark is '+(assessment?.max_marks||100)+'.');return;}
+  setBusy(true);setNotice('');
+  const saved:AnyRow[]=[];const failed:string[]=[];
+  for(const s of entered){
+   try{await cloudRequest('/admin/academic/scores',token,{assessmentId,studentId:s.id,score:Number(marks[s.id]),remarks:''});saved.push({student:s,score:Number(marks[s.id])});}
+   catch(e){failed.push(s.regNo+': '+(e instanceof Error?e.message:'Save failed'));}
+  }
+  setSavedRows(saved);
+  setNotice(saved.length+' student mark(s) saved.'+(failed.length?' '+failed.length+' failed: '+failed.slice(0,3).join('; '):''));
+  await onSaved();setBusy(false);
+ };
+ const previewRows=classStudents.map(s=>{const result=subjectResults.find(r=>r.student_id===s.id&&r.subject_id===subjectId&&r.level===level&&r.academic_session===session&&r.semester===semester);return {student:s,score:marks[s.id]!==undefined?marks[s.id]:result?.exam_score??'',total:result?.total_score??'',grade:result?.grade??'',point:result?.grade_point??'',remark:result?.remarks??''};});
  return <article className="srm-panel srm-wide">
-  <h2>Student-by-student result entry</h2>
-  <p>Select the department, course and student first. Each save applies to this selected student only.</p>
-  <div className="srm-form">
-   <label>Department<select value={department} onChange={e=>{setDepartment(e.target.value);setCourseId('');setStudentId('');setSubjectId('');setAssessmentId('');}}><option value="">Select department</option>{departments.map(d=><option key={d}>{d}</option>)}</select></label>
-   <label>Course<select value={courseId} onChange={e=>{setCourseId(e.target.value);setStudentId('');setSubjectId('');setAssessmentId('');setExamMarks({});}}><option value="">Select course</option>{scopedCourses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-   <label>Level<select value={level} onChange={e=>{setLevel(e.target.value);setStudentId('');setSubjectId('');setAssessmentId('');setExamMarks({});}}>{['100L','200L','300L'].map(x=><option key={x}>{x}</option>)}</select></label>
-   <label>Academic session<input value={session} onChange={e=>{setSession(e.target.value);setStudentId('');setSubjectId('');setAssessmentId('');setExamMarks({});}}/></label>
-   <label>Semester<select value={semester} onChange={e=>{setSemester(e.target.value);setStudentId('');setSubjectId('');setAssessmentId('');setExamMarks({});}}><option>First Semester</option><option>Second Semester</option></select></label>
-   <label>Student<select value={studentId} onChange={e=>{setStudentId(e.target.value);setSubjectId('');setAssessmentId('');setExamMarks({});}}><option value="">Select student</option>{scopedStudents.map(s=><option key={s.id} value={s.id}>{s.regNo} — {s.name}</option>)}</select></label>
-   <label>Assessment type<select value={kind} onChange={e=>{setKind(e.target.value);setSubjectId('');setAssessmentId('');setScore('');}}><option>Assignment</option><option>Test</option><option>Classwork</option><option>Exam</option></select></label>
+  <h2>Exam Marks Entry</h2>
+  <p>Choose a course. Its subjects will appear automatically. Select the subject exam, enter marks beside each student, then save.</p>
+  <div className="srm-form srm-filter-form">
+   <label>Course<select value={courseId} onChange={e=>{setCourseId(e.target.value);setSubjectId('');setAssessmentId('');setMarks({});setSavedRows([]);}}><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+   <label>Level<select value={level} onChange={e=>{setLevel(e.target.value);setSubjectId('');setAssessmentId('');setMarks({});}}>{['100L','200L','300L'].map(x=><option key={x}>{x}</option>)}</select></label>
+   <label>Session<input value={session} onChange={e=>{setSession(e.target.value);setSubjectId('');setAssessmentId('');setMarks({});}}/></label>
+   <label>Semester<select value={semester} onChange={e=>{setSemester(e.target.value);setSubjectId('');setAssessmentId('');setMarks({});}}><option>First Semester</option><option>Second Semester</option></select></label>
+   <label>Subject<select value={subjectId} disabled={!courseId} onChange={e=>{setSubjectId(e.target.value);setAssessmentId('');setMarks({});}}><option value="">Select subject</option>{courseSubjects.map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name}</option>)}</select></label>
+   <label>Exam<select value={assessmentId} disabled={!subjectId} onChange={e=>{setAssessmentId(e.target.value);setMarks({});}}><option value="">Select exam</option>{subjectAssessments.map(a=><option key={a.id} value={a.id}>{a.title} (Max {a.max_marks})</option>)}</select></label>
   </div>
-  {studentId&&kind!=='Exam'&&<form className="srm-form srm-subform" onSubmit={saveSingle}>
-   <label>Subject<select required value={subjectId} onChange={e=>{setSubjectId(e.target.value);setAssessmentId('');}}><option value="">Select subject</option>{scopedSubjects.map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name}</option>)}</select></label>
-   <label>Assessment<select required value={assessmentId} onChange={e=>setAssessmentId(e.target.value)}><option value="">Select {kind.toLowerCase()}</option>{availableAssessments.map(a=><option key={a.id} value={a.id}>{a.title} · Maximum {a.max_marks}</option>)}</select></label>
-   <label>Score (maximum {scopedAssessments.find(a=>a.id===assessmentId)?.max_marks??'—'})<input type="number" min="0" max={scopedAssessments.find(a=>a.id===assessmentId)?.max_marks??100} step="0.01" required value={score} onChange={e=>setScore(e.target.value)}/></label>
-   <label>Remark<input value={remarks} onChange={e=>setRemarks(e.target.value)} maxLength={500}/></label>
-   <button className="srm-primary" disabled={busy||!assessmentId}>Save for this student</button>
-  </form>}
-  {studentId&&kind==='Exam'&&<div className="srm-exam-entry">
-   <h3>Semester examination marks — {selectedStudent?.name}</h3>
-   <p>Enter the mark for every subject shown. The system saves these marks against this student only.</p>
-   {examRows.length?<><div className="srm-table-wrap"><table><thead><tr><th>Subject</th><th>Subject Code</th><th>Maximum Mark</th><th>Exam Mark</th></tr></thead><tbody>{examRows.map(({subject,assessment})=><tr key={subject.id}><td>{subject.subject_name}</td><td>{subject.subject_code}</td><td>{assessment.max_marks}</td><td><input aria-label={'Exam mark '+subject.subject_name} type="number" min="0" max={assessment.max_marks} step="0.01" value={examMarks[subject.id]??''} onChange={e=>setExamMarks(p=>({...p,[subject.id]:e.target.value}))}/></td></tr>)}</tbody></table></div><button className="srm-primary" disabled={busy} onClick={()=>void saveExam()}>Save all exam marks for this student</button></>:<p>No Semester Exam assessment has been configured for the selected student's subjects, level, session and semester. Create the subject exam assessments first.</p>}
-   <div className="srm-gpa-preview"><div><span>Semester Total</span><b>{aggregate?Number(aggregate.total_score||0).toFixed(2)+'%':'—'}</b></div><div><span>Grade / Class Position</span><b>{aggregate?.grade||'—'} / {aggregate?.class_position||'—'}</b></div><div><span>GPA</span><b>{gpa.toFixed(2)}</b></div><div><span>CGPA</span><b>{cgpa.toFixed(2)}</b></div></div><div className="srm-table-wrap"><table><thead><tr><th>Subject</th><th>Total</th><th>Grade</th><th>Point</th><th>Subject Position</th><th>Remark</th></tr></thead><tbody>{studentSubjectResults.filter(r=>r.academic_session===session&&r.semester===semester).map(r=><tr key={r.id}><td>{subjects.find(s=>s.id===r.subject_id)?.subject_name||'Subject'}</td><td>{Number(r.total_score||0).toFixed(2)}%</td><td>{r.grade||'—'}</td><td>{Number(r.grade_point||0).toFixed(2)}</td><td>{r.subject_position||'—'}</td><td>{r.remarks||'—'}</td></tr>)}{!studentSubjectResults.some(r=>r.academic_session===session&&r.semester===semester)&&<tr><td colSpan={6}>Subject results will appear after scores are saved.</td></tr>}</tbody></table></div>
+  {assessment&&<div className="srm-sheet" id="ric-result-sheet">
+   <div className="srm-sheet-heading"><h2>HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO</h2><h3>STUDENT EXAMINATION MARKS SHEET</h3><p>{course?.name} · {level} · {session} · {semester}</p><p>{subjects.find(s=>s.id===subjectId)?.subject_code} — {subjects.find(s=>s.id===subjectId)?.subject_name}</p><p>Assessment: {assessment.title} · Maximum Mark: {assessment.max_marks}</p></div>
+   <div className="srm-table-wrap"><table className="srm-excel-table"><thead><tr><th>S/N</th><th>Registration Number</th><th>Student Name</th><th>Exam Mark</th><th>Total</th><th>Grade</th><th>Point</th><th>Remark</th></tr></thead><tbody>{previewRows.map((r,i)=><tr key={r.student.id}><td>{i+1}</td><td>{r.student.regNo}</td><td>{r.student.name}</td><td className="srm-mark-cell"><input aria-label={'Mark for '+r.student.name} type="number" min="0" max={assessment.max_marks} step="0.01" value={marks[r.student.id]??(r.score===''?'':String(r.score))} onChange={e=>setMarks(p=>({...p,[r.student.id]:e.target.value}))}/></td><td>{r.total||'—'}</td><td>{r.grade||'—'}</td><td>{r.point||'—'}</td><td>{r.remark||'—'}</td></tr>)}{!previewRows.length&&<tr><td colSpan={8}>No active students found in this course, level and session.</td></tr>}</tbody></table></div>
+   <div className="srm-sheet-actions"><button className="srm-primary" disabled={busy||!classStudents.length} onClick={()=>void saveAll()}>{busy?'Saving…':'Save Marks'}</button><button className="srm-secondary" onClick={()=>window.print()}><Printer size={15}/> A4 Preview / Print</button></div>
+   <p className="srm-sheet-footnote">Only students with a mark entered will be saved. Each mark is saved against this selected exam and student.</p>
   </div>}
-  {message&&<div className="srm-notice" role="status">{message}</div>}
+  {notice&&<div className="srm-notice" role="status">{notice}</div>}
  </article>;
 }
 
