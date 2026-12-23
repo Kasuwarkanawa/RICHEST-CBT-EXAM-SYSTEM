@@ -31,7 +31,7 @@ export default function StaffRegistration({token,onBack}:{token:string;onBack:()
    <label>Phone number<input name="phone" required type="tel" autoComplete="tel" placeholder="+234…"/></label>
    <label>Staff ID (if issued)<input name="staffId" placeholder="Enter your staff ID"/></label>
    <label>Create password<input name="password" required type="password" minLength={12} autoComplete="new-password" placeholder="At least 12 characters"/></label>
-   <div className="officer-photo-field"><span>Profile photo from Gallery</span><label className="officer-photo-picker"><input type="file" accept="image/jpeg,image/png,image/webp" required={!photo} onChange={e=>choosePhoto(e.target.files?.[0])}/>{preview?<img src={preview} alt="Profile preview"/>:<span className="officer-photo-placeholder"><Camera size={25}/>Choose photo</span>}</label><small>JPG, PNG or WebP · Maximum 4 MB</small></div>
+   <div className="officer-photo-field"><span>Profile photo from Gallery</span><label className="officer-photo-picker"><input type="file" accept="image/*" required={!photo} onChange={e=>choosePhoto(e.target.files?.[0])}/>{preview?<img src={preview} alt="Profile preview"/>:<span className="officer-photo-placeholder"><Camera size={25}/>Choose photo</span>}</label><small>JPG, PNG or WebP · Maximum 4 MB</small></div>
    <button className="academic-primary" disabled={busy}>{busy?'Submitting…':'Submit Registration for Approval'}</button>
   </form>}
  </section></main>
