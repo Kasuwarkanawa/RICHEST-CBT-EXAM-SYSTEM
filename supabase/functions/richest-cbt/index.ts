@@ -951,19 +951,27 @@ Deno.serve(async (req: Request) => {
     ]);
     if (nameError || regError) return out({ error: "Could not search student records." }, 500);
     const unique = [...new Map([...(byName||[]),...(byReg||[])].map((s:any)=>[s.id,s])).values()];
-    let lecturerScope: any[] = [];
-    if (user.cbtProfile.role === "lecturer") {
-      const { data: allocations } = await db.from("cbt_subject_teacher_allocations")
-        .select("course_id,level,academic_session").eq("teacher_user_id",user.id).eq("is_active",true);
-      lecturerScope = allocations || [];
-    }
-    const scoped = await Promise.all(unique.map(async (s:any)=>{
-      if (!await inStudentScope(user,s)) return null;
-      if (user.cbtProfile.role !== "lecturer") return s;
-      const { data: course } = await db.from("cbt_courses").select("id").eq("name",s.course_of_study).maybeSingle();
-      return lecturerScope.some((a:any)=>a.course_id===course?.id&&a.level===s.level&&a.academic_session===s.session) ? s : null;
-    }));
-    return out({ students: scoped.filter(Boolean).slice(0,30).map((s:any)=>({...publicCandidate(s),id:s.id,isActive:s.is_active})) });
+    const profile = user.cbtProfile || {};
+    const [{ data: courses }, { data: officerAssignments }, { data: teacherAllocations }] = await Promise.all([
+      db.from("cbt_courses").select("id,name,code,department"),
+      db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",user.id),
+      profile.role === "lecturer"
+        ? db.from("cbt_subject_teacher_allocations").select("course_id,level,academic_session").eq("teacher_user_id",user.id).eq("is_active",true)
+        : Promise.resolve({data:[]}),
+    ]);
+    const allowedLevels = Array.isArray(profile.assigned_levels) ? profile.assigned_levels : ["100L","200L","300L"];
+    const scoped = unique.filter((s:any)=>{
+      if (profile.role === "super_admin") return true;
+      if (allowedLevels.length && !allowedLevels.includes(s.level)) return false;
+      const course = (courses||[]).find((c:any)=>c.name===s.course_of_study || String(c.code||"").toUpperCase()===String(s.course_of_study||"").toUpperCase());
+      if (profile.role === "exam_officer" && !(officerAssignments||[]).length) return false;
+      if ((officerAssignments||[]).length && !(officerAssignments||[]).some((a:any)=>a.course_id===course?.id&&a.level===s.level)) return false;
+      if (profile.assigned_department && s.department!==profile.assigned_department && course?.department!==profile.assigned_department) return false;
+      if (profile.assigned_course_id && profile.assigned_course_id!==course?.id) return false;
+      if (profile.role === "lecturer" && !(teacherAllocations||[]).some((a:any)=>a.course_id===course?.id&&a.level===s.level&&a.academic_session===s.session)) return false;
+      return true;
+    });
+    return out({ students: scoped.slice(0,30).map((s:any)=>({...publicCandidate(s),id:s.id,isActive:s.is_active})) });
   }
 
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
