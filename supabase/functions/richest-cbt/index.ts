@@ -58,37 +58,76 @@ async function signedStudentPhoto(value:unknown):Promise<string> {
 }
 
 async function recalculateAcademicAggregate(assessment: any, student: any, actorId: string) {
-  const [{ data: assessments }, { data: scores }, { data: current }] = await Promise.all([
-    db.from("cbt_assessments").select("id,assessment_type,result_component,max_marks").eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester),
+  const [{ data: assessments }, { data: scores }, { data: current }, { data: gradeSetting }] = await Promise.all([
+    db.from("cbt_assessments").select("id,subject_id,title,assessment_type,result_component,max_marks").eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester),
     db.from("cbt_assessment_scores").select("assessment_id,score").eq("student_id", student.id),
     db.from("cbt_academic_results").select("id,status,is_locked").eq("student_id", student.id).eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester).maybeSingle(),
+    db.from("cbt_settings").select("value").eq("key","grade_bands").maybeSingle(),
   ]);
   if (current?.is_locked || (current && current.status !== "Draft")) return { error: "This result has been submitted, approved, published or locked. An authorised administrator must reopen it before editing." };
   const relevant = assessments || [];
   const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
-  const componentOf = (x:any) => x.result_component || (/\\bca[ _-]*1\\b|first ca/i.test(String(x.title||"")) ? "CA1" : /\\bca[ _-]*2\\b|second ca/i.test(String(x.title||"")) ? "CA2" : /exam/i.test(String(x.title||"")) ? "EXAM" : /classwork/i.test(String(x.title||"")) ? "CLASSWORK" : null);
-  const group = (component: string, fallback: number, legacyType?: string) => {
-    const rows = relevant.filter((x: any) => componentOf(x) === component || (component === "LEGACY_CA" && !componentOf(x) && x.assessment_type === "Test (CA)") || (!componentOf(x) && legacyType && x.assessment_type === legacyType));
-    return { score: rows.reduce((n: number, x: any) => n + (scoreMap.get(x.id) || 0), 0), max: rows.reduce((n: number, x: any) => n + Number(x.max_marks), 0) || fallback };
+  const componentOf = (x:any) => {
+    if(x.result_component)return x.result_component;
+    const title=String(x.title||"").toLowerCase().replace(/[\\s_-]/g,"");
+    if(title.includes("ca1")||title.includes("firstca"))return "CA1";
+    if(title.includes("ca2")||title.includes("secondca"))return "CA2";
+    if(title.includes("classwork")||x.assessment_type==="Classwork")return "CLASSWORK";
+    if(title.includes("exam")||x.assessment_type==="Semester Exam")return "EXAM";
+    return null;
   };
-  const cw = group("CLASSWORK", 10, "Classwork");
-  const ca1 = group("CA1", 0);
-  const ca2 = group("CA2", 0);
-  const legacyCa = group("LEGACY_CA", 20, "Test (CA)");
-  const ex = group("EXAM", 70, "Semester Exam");
-  const caScore = ca1.score + ca2.score + legacyCa.score;
-  const caMax = ca1.max + ca2.max + (legacyCa.max === 20 ? 0 : legacyCa.max);
+  const gradeBands=Array.isArray(gradeSetting?.value)?[...gradeSetting.value].sort((a:any,b:any)=>Number(b.minimum)-Number(a.minimum)):[];
+  const groupRows = (rows:any[], component:string, fallback:number, legacyType?:string) => {
+    const matches=rows.filter((x:any)=>componentOf(x)===component||(component==="LEGACY_CA"&&!componentOf(x)&&x.assessment_type==="Test (CA)")||(!componentOf(x)&&legacyType&&x.assessment_type===legacyType));
+    return {score:matches.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0),max:matches.reduce((n:number,x:any)=>n+Number(x.max_marks),0)||fallback};
+  };
+  const calculate=(rows:any[])=>{
+    const cw=groupRows(rows,"CLASSWORK",10,"Classwork");
+    const ca1=groupRows(rows,"CA1",0),ca2=groupRows(rows,"CA2",0);
+    const legacyCa=groupRows(rows,"LEGACY_CA",20,"Test (CA)");
+    const ex=groupRows(rows,"EXAM",70,"Semester Exam");
+    const caScore=ca1.score+ca2.score+legacyCa.score;
+    const caMax=ca1.max+ca2.max+(legacyCa.max===20?0:legacyCa.max);
+    const rawTotal=cw.score+caScore+ex.score;
+    const maxTotal=cw.max+(caMax||20)+ex.max;
+    const totalScore=maxTotal?Number((rawTotal/maxTotal*100).toFixed(2)):0;
+    const band=gradeBands.find((x:any)=>totalScore>=Number(x.minimum));
+    return {cw,ca1,ca2,caScore,caMax:caMax||20,ex,totalScore,grade:band?.grade||null,gradePoint:Number(band?.gradePoint??band?.grade_point??0),remarks:String(band?.remark||band?.remarks||"")};
+  };
+  const overall=calculate(relevant);
   const { data: result, error } = await db.from("cbt_academic_results").upsert({
     student_id: student.id, course_id: assessment.course_id, level: assessment.level,
     academic_session: assessment.academic_session, semester: assessment.semester,
-    classwork_score: cw.score, classwork_max: cw.max,
-    ca1_score: ca1.score, ca1_max: ca1.max, ca2_score: ca2.score, ca2_max: ca2.max,
-    ca_score: caScore, ca_max: caMax || 20, exam_score: ex.score, exam_max: ex.max,
-    status: "Draft", updated_by: actorId, updated_at: new Date().toISOString(),
+    classwork_score: overall.cw.score, classwork_max: overall.cw.max,
+    ca1_score: overall.ca1.score, ca1_max: overall.ca1.max, ca2_score: overall.ca2.score, ca2_max: overall.ca2.max,
+    ca_score: overall.caScore, ca_max: overall.caMax, exam_score: overall.ex.score, exam_max: overall.ex.max,
+    total_score: overall.totalScore, grade: overall.grade, status: "Draft", updated_by: actorId, updated_at: new Date().toISOString(),
   }, { onConflict: "student_id,course_id,level,academic_session,semester" }).select("*").single();
-  return error ? { error: "Score saved, but the academic result could not be recalculated." } : { result };
-}
+  if(error)return {error:"Score saved, but the academic result could not be recalculated."};
 
+  const subjectIds=[...new Set(relevant.map((x:any)=>x.subject_id).filter(Boolean))];
+  if(subjectIds.length){
+    const {data:subjectRows,error:subjectError}=await db.from("cbt_subjects").select("id,credit_units").in("id",subjectIds);
+    if(subjectError)return {error:"Overall result saved, but subject result details could not be loaded."};
+    for(const subjectId of subjectIds){
+      const {data:existingSubjectResult}=await db.from("cbt_subject_results").select("id,status,is_locked").eq("student_id",student.id).eq("subject_id",subjectId).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
+      if(existingSubjectResult?.is_locked||(existingSubjectResult&&existingSubjectResult.status!=="Draft"))return {error:"A subject result is already submitted, approved, published or locked. An authorised administrator must reopen it before editing."};
+      const subjectCalc=calculate(relevant.filter((x:any)=>x.subject_id===subjectId));
+      const subjectMeta=(subjectRows||[]).find((x:any)=>x.id===subjectId);
+      const {error:subjectUpsertError}=await db.from("cbt_subject_results").upsert({
+        student_id:student.id,subject_id:subjectId,course_id:assessment.course_id,level:assessment.level,
+        academic_session:assessment.academic_session,semester:assessment.semester,
+        classwork_score:subjectCalc.cw.score,classwork_max:subjectCalc.cw.max,
+        ca1_score:subjectCalc.ca1.score,ca1_max:subjectCalc.ca1.max,ca2_score:subjectCalc.ca2.score,ca2_max:subjectCalc.ca2.max,
+        ca_score:subjectCalc.caScore,ca_max:subjectCalc.caMax,exam_score:subjectCalc.ex.score,exam_max:subjectCalc.ex.max,
+        total_score:subjectCalc.totalScore,grade:subjectCalc.grade,grade_point:subjectCalc.gradePoint,
+        credit_units:Number(subjectMeta?.credit_units||1),remarks:subjectCalc.remarks||null,status:"Draft",updated_by:actorId,updated_at:new Date().toISOString(),
+      },{onConflict:"student_id,subject_id,academic_session,semester"});
+      if(subjectUpsertError)return {error:"Overall result saved, but a subject result could not be recalculated."};
+    }
+  }
+  return {result,subjectResultsCreated:subjectIds.length};
+}
 
 async function recalculateClassPositions(scope: any) {
   const {data: rows, error} = await db.from("cbt_academic_results")
