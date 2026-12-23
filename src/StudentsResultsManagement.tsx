@@ -71,29 +71,19 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
  const findAssessment=(kind:string)=>linked.find(a=>String(a.assessment_type||'').toLowerCase()===kind.toLowerCase()&&!String(a.title||'').startsWith('Academic Score Entry'));
  const caAssessment=linked.find(a=>String(a.assessment_type||'').toLowerCase()==='test (ca)'&&String(a.title||'').startsWith('Academic Score Entry'));
  const examAssessment=linked.find(a=>String(a.assessment_type||'').toLowerCase()==='semester exam'&&String(a.title||'').startsWith('Academic Score Entry'));
- const simpleKind=assessmentType==='Test'?'Test (CA)':assessmentType;
- const simpleAssessment=assessmentType==='Exam'?null:findAssessment(simpleKind);
+ const simpleKind=assessmentType==='Test'?'Test (CA)':assessmentType==='Exam'?'Semester Exam':assessmentType;
+ const simpleAssessment=findAssessment(simpleKind)||(assessmentType==='Test'?caAssessment:assessmentType==='Exam'?examAssessment:null);
  const chooseStudent=(s:AnyRow)=>{setStudentId(s.id);setSelectedStudentRecord(s);setSearchResults([]);setQuery(String(s.name||s.regNo||''));setCourseId('');setLevel('');setSubjectId('');setSavedSubjects([]);setNotice('');setSemester('');};
  const save=async()=>{
   if(!selectedStudent||!courseId||!level||!subjectId||!subject){setNotice('Search and select a student, then choose the correct course, level and subject.');return;}
-  const jobs:{assessment:AnyRow;mark:string;label:string}[]=[];
-  if(assessmentType==='Exam'){
-   if(!caAssessment||!examAssessment){setNotice('The official C/A 20 and Exam 80 score records are not ready for this subject. Contact the Super Admin.');return;}
-   jobs.push({assessment:caAssessment,mark:caMark,label:'C/A'},{assessment:examAssessment,mark:examMark,label:'Exam'});
-  }else{
-   if(!simpleAssessment){setNotice('No '+simpleKind+' assessment has been created for this subject, course, level, session and semester. Create it first in Assessments.');return;}
-   jobs.push({assessment:simpleAssessment,mark:singleMark,label:assessmentType});
-  }
-  for(const job of jobs){const n=Number(job.mark);if(job.mark.trim()===''||!Number.isFinite(n)||n<0||n>Number(job.assessment.max_marks)){setNotice(job.label+' mark must be between 0 and '+job.assessment.max_marks+'.');return;}}
+  if(!simpleAssessment){setNotice('No '+simpleKind+' assessment has been created for this subject, course, level, session and semester. Create it first in Assessments.');return;}
+  const mark=Number(singleMark);
+  if(singleMark.trim()===''||!Number.isFinite(mark)||mark<0||mark>Number(simpleAssessment.max_marks)){setNotice(assessmentType+' mark must be between 0 and '+simpleAssessment.max_marks+'.');return;}
   setBusy(true);setNotice('');
   try{
-   if(assessmentType==='Exam'){
-    await cloudRequest('/admin/academic/scores/pair',token,{caAssessmentId:caAssessment!.id,examAssessmentId:examAssessment!.id,studentId:selectedStudent.id,caScore:Number(caMark),examScore:Number(examMark),remarks:''});
-   }else{
-    for(const job of jobs) await cloudRequest('/admin/academic/scores',token,{assessmentId:job.assessment.id,studentId:selectedStudent.id,score:Number(job.mark),remarks:''});
-   }
+   await cloudRequest('/admin/academic/scores',token,{assessmentId:simpleAssessment.id,studentId:selectedStudent.id,score:mark,remarks:''});
    setSavedSubjects(p=>p.includes(subjectId)?p:[...p,subjectId]);
-   setNotice('Score saved for '+selectedStudent.name+'. You can use Add Score to enter another subject.');
+   setNotice(assessmentType+' score saved for '+selectedStudent.name+'. You can use Add Score to enter another assessment.');
    setCaMark('');setExamMark('');setSingleMark('');
    await onSaved();
   }catch(e){setNotice(e instanceof Error?e.message:'Score could not be saved.');}
@@ -122,11 +112,7 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
     <label>Subject<select value={subjectId} onChange={e=>{setSubjectId(e.target.value);setCaMark('');setExamMark('');setSingleMark('');}}><option value="">Select subject</option>{courseSubjects.map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name} ({s.credit_units??0} CU)</option>)}</select></label>
     {subject&&<label>Credit Unit<input value={String(subject.credit_units??'')} readOnly/></label>}
    </div>}
-   {subject&&assessmentType==='Exam'&&<div className="srm-form srm-filter-form">
-    <label>C/A Mark (20)<input type="number" min="0" max={caAssessment?.max_marks||20} step="0.01" value={caMark} onChange={e=>setCaMark(e.target.value)} placeholder="Max 20"/></label>
-    <label>Exam Mark (80)<input type="number" min="0" max={examAssessment?.max_marks||80} step="0.01" value={examMark} onChange={e=>setExamMark(e.target.value)} placeholder="Max 80"/></label>
-   </div>}
-   {subject&&assessmentType!=='Exam'&&<div className="srm-form"><label>{assessmentType} Mark<input type="number" min="0" max={simpleAssessment?.max_marks||100} step="0.01" value={singleMark} onChange={e=>setSingleMark(e.target.value)} placeholder={'Max '+(simpleAssessment?.max_marks||'—')}/></label></div>}
+   {subject&&simpleAssessment&&<div className="srm-form"><label>{assessmentType} Mark (Maximum {simpleAssessment.max_marks})<input type="number" min="0" max={simpleAssessment.max_marks} step="0.01" value={singleMark} onChange={e=>setSingleMark(e.target.value)} placeholder={'Max '+simpleAssessment.max_marks}/></label></div>}
    {subject&&<div className="srm-sheet-actions"><button className="srm-primary" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save Score'}</button><button className="srm-secondary" disabled={busy} onClick={()=>{setSubjectId('');setCaMark('');setExamMark('');setSingleMark('');setNotice('Select another subject for this student.');}}>Add Score</button><button className="srm-secondary" onClick={()=>{setStudentId('');setSelectedStudentRecord(null);setSearchResults([]);setQuery('');setCourseId('');setLevel('');setSubjectId('');setSavedSubjects([]);setNotice('');}}>Search Another Student</button></div>}
    {savedSubjects.length>0&&<p className="srm-sheet-footnote">Subjects saved in this entry: {savedSubjects.map(id=>subjects.find(s=>s.id===id)?.subject_code||id).join(', ')}</p>}
   </div>}
