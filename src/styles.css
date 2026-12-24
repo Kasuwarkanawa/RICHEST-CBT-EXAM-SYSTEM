@@ -1445,3 +1445,5 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .statement-preview-area .statement-of-results{min-width:680px;transform-origin:top left}
  .statement-preview-heading{align-items:flex-start;flex-direction:column}
 }
+
+.statement-preview-area .result-slip{display:block}
