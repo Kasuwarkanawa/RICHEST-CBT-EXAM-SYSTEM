@@ -63,9 +63,10 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
  const studentCourses=courses.filter(c=>c.is_active!==false&&(!selectedStudent?.courseOfStudy||c.name===selectedStudent.courseOfStudy));
  const availableSemesters=[...new Set(subjects.filter(s=>s.course_id===courseId&&s.level===level&&(s.academic_session==='All Sessions'||s.academic_session===selectedStudent?.session)&&s.is_active!==false).map(s=>s.semester).filter(Boolean))];
  useEffect(()=>{if(availableSemesters.length&&!availableSemesters.includes(semester)){setSemester(availableSemesters.includes('First Semester')?'First Semester':availableSemesters[0]);setSubjectId('');}},[courseId,level,studentId,availableSemesters.join('|'),semester]);
+ const enrolledSubjectIds=Array.isArray(selectedStudent?.enrolledSubjectIds)?selectedStudent.enrolledSubjectIds:[];
  const courseSubjects=subjects.filter(s=>s.course_id===courseId&&s.level===level&&
   (s.academic_session==='All Sessions'||s.academic_session===selectedStudent?.session)&&
-  s.semester===semester&&s.is_active!==false);
+  s.is_active!==false&&(!enrolledSubjectIds.length||enrolledSubjectIds.includes(s.id)));
  const subject=courseSubjects.find(s=>s.id===subjectId);
  const linked=assessments.filter(a=>a.course_id===courseId&&a.subject_id===subjectId&&a.level===level&&
   a.academic_session===selectedStudent?.session&&a.semester===semester);
@@ -252,7 +253,7 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
    <article className="srm-panel srm-wide"><h2>Allocate subject to teacher</h2><form className="srm-form" onSubmit={allocate}>
     <label>Teacher<select required value={teacherId} onChange={e=>setTeacherId(e.target.value)}><option value="">Select teacher</option>{teachers.map(t=><option key={t.user_id} value={t.user_id}>{t.display_name||t.staff_id||t.user_id} · {t.role}</option>)}</select></label>
     <label>Course<select required value={courseId} onChange={e=>{setCourseId(e.target.value);setSubjectId('');}}><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-    <label>Subject<select required value={subjectId} onChange={e=>setSubjectId(e.target.value)}><option value="">Select subject</option>{subjects.filter(s=>s.course_id===courseId&&s.level===level&&s.academic_session===session).map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name}</option>)}</select></label>
+    <label>Subject<select required value={subjectId} onChange={e=>setSubjectId(e.target.value)}><option value="">Select subject</option>{subjects.filter(s=>s.course_id===courseId&&s.level===level&&(s.academic_session==='All Sessions'||s.academic_session===session)&&s.is_active!==false).map(s=><option key={s.id} value={s.id}>{s.subject_code} — {s.subject_name}</option>)}</select></label>
     <label>Level<select value={level} onChange={e=>setLevel(e.target.value)}>{['100L','200L','300L'].map(x=><option key={x}>{x}</option>)}</select></label>
     <label>Academic session<input required value={session} onChange={e=>setSession(e.target.value)}/></label>
     <label>Semester<select value={semester} onChange={e=>setSemester(e.target.value)}><option>First Semester</option><option>Second Semester</option></select></label>

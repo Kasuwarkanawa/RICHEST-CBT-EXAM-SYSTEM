@@ -70,3 +70,27 @@ test('Student registration accepts the shared course subject list for either sem
   assert.doesNotMatch(registration, /\.eq\("semester",semester\)/);
   assert.match(registration, /semester,phone_number:phone/);
 });
+
+
+test('Approved student subject enrolments flow into the student portal and academic score entry', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const portal = read('src/StudentPortal.tsx');
+  const workspace = read('src/StudentsResultsManagement.tsx');
+  assert.match(edge, /cbt_candidate_subjects.*candidate_id.*student\.id/s);
+  assert.match(edge, /enrolledSubjects/);
+  assert.match(edge, /enrolledSubjectIds:enrolmentsByStudent\.get\(s\.id\)/);
+  assert.match(portal, /Registered Subjects/);
+  assert.match(portal, /data\.enrolledSubjects/);
+  assert.match(workspace, /enrolledSubjectIds\.includes\(s\.id\)/);
+  assert.match(workspace, /s\.academic_session==='All Sessions'\|\|s\.academic_session===session/);
+});
+
+
+test('Teacher subject allocation validates the active course, level and session subject', () => {
+  const source = read('supabase/functions/richest-cbt/index.ts');
+  const route = source.slice(source.indexOf('route === "admin/academic/allocations"'), source.indexOf('const allocationRoute'));
+  assert.match(route, /select\("id,course_id,level,academic_session,is_active"\)/);
+  assert.match(route, /subject\.level !== b\.level/);
+  assert.match(route, /subject\.academic_session/);
+  assert.match(route, /subject\.is_active === false/);
+});
