@@ -5,6 +5,44 @@ import './styles.css';
 import './contrast.css';
 import './design-system.css';
 
+// Force a genuine touch-first layout on phones, including Android Chrome when
+// "Desktop site" is enabled and reports a wide CSS viewport.
+const richestTouchDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+document.documentElement.classList.toggle('richest-touch-device', richestTouchDevice);
+const richestLayoutFix = document.createElement('style');
+richestLayoutFix.id = 'richest-runtime-layout-fix';
+richestLayoutFix.textContent = `
+.app-shell{display:block!important;width:100%!important;max-width:none!important;min-width:0!important;overflow-x:clip!important}
+.app-shell>.school-banner-dashboard{display:block!important;grid-column:1/-1!important;width:100%!important;max-width:none!important;height:auto!important;margin:0!important;padding:0!important}
+.app-shell>.school-banner-dashboard img{display:block!important;width:100%!important;max-width:none!important;height:clamp(150px,24vw,280px)!important;max-height:none!important;object-fit:cover!important;object-position:center!important;margin:0!important}
+.app-shell>.main{display:block!important;grid-column:1/-1!important;grid-row:auto!important;width:100%!important;max-width:none!important;min-width:0!important;margin:0!important;padding:clamp(14px,2.5vw,32px)!important;overflow-x:clip!important}
+.app-shell .topbar-heading{min-width:0!important;flex:1 1 320px!important}
+.app-shell .topbar-heading>div{min-width:0!important;width:auto!important;flex:1 1 auto!important}
+.app-shell .topbar .dashboard-school-title{display:block!important;width:auto!important;max-width:100%!important;white-space:normal!important;overflow:visible!important;overflow-wrap:break-word!important;word-break:normal!important;-webkit-line-clamp:unset!important}
+.app-shell .topbar h2:last-child{display:block!important;width:auto!important;white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important}
+@media(max-width:760px){
+ .app-shell>.school-banner-dashboard img{height:clamp(140px,34vw,210px)!important;object-fit:cover!important}
+ .app-shell>.main{padding:13px 11px 24px!important}
+ .app-shell .topbar{display:flex!important;flex-direction:column!important;align-items:stretch!important}
+ .app-shell .topbar-heading{display:grid!important;grid-template-columns:38px minmax(0,1fr)!important;gap:9px!important;width:100%!important}
+ .app-shell .topbar .dashboard-school-title{font-size:16px!important;line-height:1.35!important}
+ .app-shell .top-actions{display:flex!important;flex-wrap:wrap!important;width:100%!important;justify-content:flex-start!important}
+ .app-shell .dashboard-nav{display:block!important;width:100%!important;overflow:hidden!important}
+ .app-shell .dashboard-nav-links{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;max-width:100%!important}
+ .app-shell .dashboard-nav-item{flex:0 0 auto!important;width:auto!important;white-space:nowrap!important}
+}
+.richest-touch-device .app-shell{display:block!important;grid-template-columns:minmax(0,1fr)!important}
+.richest-touch-device .app-shell>.school-banner-dashboard{grid-column:1!important;grid-row:auto!important}
+.richest-touch-device .app-shell>.main{grid-column:1!important;grid-row:auto!important;width:100%!important}
+.richest-touch-device .app-shell>.sidebar{display:none!important}
+.richest-touch-device .app-shell .topbar{display:flex!important;flex-direction:column!important;align-items:stretch!important}
+.richest-touch-device .app-shell .topbar-heading{display:grid!important;grid-template-columns:38px minmax(0,1fr)!important;width:100%!important}
+.richest-touch-device .app-shell .top-actions{display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;width:100%!important}
+.richest-touch-device .app-shell .dashboard-nav-links{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;max-width:100%!important}
+.richest-touch-device .app-shell .dashboard-nav-item{flex:0 0 auto!important;width:auto!important;white-space:nowrap!important}
+`;
+document.head.appendChild(richestLayoutFix);
+
 // Resolve the institutional watermark from Vite's configured deployment base.
 document.documentElement.style.setProperty('--richest-school-logo', `url("${import.meta.env.BASE_URL}richest-school-logo.png")`);
 
