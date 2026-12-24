@@ -1341,11 +1341,11 @@ Deno.serve(async (req: Request) => {
     if (!uuid(b.teacherUserId) || !uuid(b.subjectId) || !uuid(b.courseId) || !["100L","200L","300L"].includes(b.level) || !String(b.academicSession||"").trim()) return out({ error: "Select a teacher, subject, course, level and academic session." }, 400);
     const [{ data: teacher }, { data: subject }] = await Promise.all([
       db.from("cbt_admin_profiles").select("user_id,role,status").eq("user_id",b.teacherUserId).maybeSingle(),
-      db.from("cbt_subjects").select("id,course_id").eq("id",b.subjectId).maybeSingle(),
+      db.from("cbt_subjects").select("id,course_id,level,academic_session,is_active").eq("id",b.subjectId).maybeSingle(),
     ]);
     if (!await inCourseLevelScope(user,b.courseId,b.level)) return out({error:"This course and level are outside your authorised academic scope."},403);
     if (!teacher || teacher.status !== "active" || !["lecturer","teacher"].includes(teacher.role)) return out({ error: "Select an active Lecturer/Teacher account." }, 400);
-    if (!subject || subject.course_id !== b.courseId) return out({ error: "The selected subject does not belong to this course." }, 400);
+    if (!subject || subject.course_id !== b.courseId || subject.level !== b.level || subject.is_active === false || !["All Sessions",String(b.academicSession)].includes(String(subject.academic_session))) return out({ error: "The selected subject is not active for this course, level and academic session." }, 400);
     const allocation = { teacher_user_id:b.teacherUserId, subject_id:b.subjectId, course_id:b.courseId, level:b.level, academic_session:String(b.academicSession).slice(0,80), semester:String(b.semester||"First Semester"), is_active:true, allocated_by:user.id, updated_at:new Date().toISOString() };
     const { data, error } = await db.from("cbt_subject_teacher_allocations").upsert(allocation,{onConflict:"teacher_user_id,subject_id,level,academic_session,semester"}).select("*").single();
     if (error) return out({ error:"Could not save teacher subject allocation." },400);
