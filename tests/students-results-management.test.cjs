@@ -58,3 +58,15 @@ test('Admin results backup exports academic data without credentials or PIN hash
   assert.ok(component.includes('RICHEST_STUDENTS_RESULTS_MANAGEMENT'));
   assert.ok(component.includes('student PIN hashes and scratch-card PIN hashes'));
 });
+
+
+test('Student registration accepts the shared course subject list for either semester', () => {
+  const source = read('supabase/functions/richest-cbt/index.ts');
+  const publicSubjects = source.slice(source.indexOf('route === "public/subjects"'), source.indexOf('route==="POST /not-a-route"') > -1 ? source.indexOf('route==="POST /not-a-route"') : source.indexOf('route==="public/student-account/pin-update"'));
+  assert.match(publicSubjects, /\.eq\("course_id",courseId\).*\.in\("academic_session",\[session,"All Sessions"\]\)/s);
+  assert.doesNotMatch(publicSubjects, /\.eq\("semester",semester\)/);
+  const registration = source.slice(source.indexOf('route === "public/student-registration"'), source.indexOf('route === "health"'));
+  assert.match(registration, /\.in\("academic_session",\[session,"All Sessions"\]\)/);
+  assert.doesNotMatch(registration, /\.eq\("semester",semester\)/);
+  assert.match(registration, /semester,phone_number:phone/);
+});
