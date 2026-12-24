@@ -56,3 +56,16 @@
  #ric-result-sheet .srm-excel-table th,#ric-result-sheet .srm-excel-table td{padding:5px!important}
  #ric-result-sheet .srm-mark-cell input{border:0!important;padding:0!important;width:100%!important}
 }
+
+
+/* Keep score-entry actions visible for every selected student.
+   The Save button is disabled until required academic fields are complete. */
+.srm-score-entry-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #e4ece6}
+.srm-score-save-hint{flex:1 1 100%;margin:0;color:#607568;font-size:12px;line-height:1.5}
+.srm-save-score-button:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:560px){
+ .srm-score-entry-actions{display:grid;grid-template-columns:1fr;gap:9px;padding:14px 0 calc(14px + env(safe-area-inset-bottom));margin-top:16px}
+ .srm-score-entry-actions>button{width:100%;min-height:48px;margin:0;font-size:15px}
+ .srm-score-entry-actions .srm-save-score-button{order:0}
+ .srm-score-save-hint{order:3;font-size:12px}
+}
