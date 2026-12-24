@@ -91,38 +91,21 @@ async function refreshCloudSession(): Promise<string | null> {
 }
 
 export async function restoreCloudSession(): Promise<string> {
-  const savedToken = typeof window !== 'undefined' ? (localStorage.getItem('richest-cloud-token') || sessionStorage.getItem('richest-cloud-token') || '') : '';
-  const savedRefresh = typeof window !== 'undefined' ? (localStorage.getItem('richest-cloud-refresh-token') || sessionStorage.getItem('richest-cloud-refresh-token') || '') : '';
   if (typeof window === 'undefined') return '';
-  if (savedToken) localStorage.setItem('richest-cloud-token', savedToken);
-  if (savedRefresh) localStorage.setItem('richest-cloud-refresh-token', savedRefresh);
-
-  // Prefer rotating the refresh token. If refresh fails, never blindly trust a
-  // cached access token: validate it against Supabase Auth before restoring UI.
-  const refreshed = await refreshCloudSession();
-  if (refreshed) return refreshed;
-  if (!savedToken) return '';
-
-  try {
-    const response = await fetch(SUPABASE_URL + '/auth/v1/user', {
-      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + savedToken },
-      cache: 'no-store'
-    });
-    if (response.ok) {
-      localStorage.setItem('richest-cloud-token', savedToken);
-      return savedToken;
-    }
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
-      localStorage.removeItem('richest-cloud-token');
-      localStorage.removeItem('richest-cloud-refresh-token');
-      sessionStorage.removeItem('richest-cloud-token');
-      sessionStorage.removeItem('richest-cloud-refresh-token');
-      window.dispatchEvent(new Event('richest:auth-expired'));
-    }
-    return '';
-  } catch {
-    return '';
+  const savedToken = localStorage.getItem('richest-cloud-token') || sessionStorage.getItem('richest-cloud-token') || '';
+  const savedRefresh = localStorage.getItem('richest-cloud-refresh-token') || sessionStorage.getItem('richest-cloud-refresh-token') || '';
+  if (savedToken) {
+    localStorage.setItem('richest-cloud-token', savedToken);
+    if (savedRefresh) localStorage.setItem('richest-cloud-refresh-token', savedRefresh);
+    // Return the cached access token immediately. cloudRequest validates it and
+    // rotates the refresh token only if the API responds with 401.
+    return savedToken;
   }
+  if (savedRefresh) {
+    const refreshed = await refreshCloudSession();
+    return refreshed || '';
+  }
+  return '';
 }
 
 export async function cloudRequest(path: string, token: string, body?: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST') {
