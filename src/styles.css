@@ -1384,3 +1384,22 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .dashboard-nav-item{width:auto;min-width:max-content;white-space:nowrap;justify-content:center}
  .dashboard-header-logout{min-height:38px}
 }
+
+
+/* Final mobile/desktop recovery overrides for the live institutional portal. */
+.school-banner-dashboard{display:block;width:100%;max-width:none;order:0;flex:0 0 100%;height:auto;max-height:none;overflow:hidden;background:#fff}
+.school-banner-dashboard img{display:block;width:100%;height:clamp(150px,22vw,260px);max-height:none;object-fit:cover;object-position:center;background:#fff}
+.app-shell>.main{width:100%;max-width:none;margin:0;padding:clamp(14px,2vw,30px);min-width:0}
+@media(max-width:760px){
+ .school-banner-dashboard img{width:100%;height:clamp(150px,32vw,220px);max-height:none;object-fit:cover;object-position:center}
+ .app-shell>.main{width:100%;max-width:none;margin:0;padding:14px 12px}
+ .topbar,.dashboard-nav,.dashboard-menu-home,.dashboard-menu-intro,.dashboard-menu-grid{width:100%;max-width:none}
+}
+.session-restore-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(145deg,#f7faf7,#eaf2ec)}
+.session-restore-card{width:min(100%,420px);display:grid;justify-items:center;gap:12px;padding:34px 24px;background:#fff;border:1px solid #dce7df;border-radius:18px;box-shadow:0 18px 55px rgba(18,61,44,.1);color:#174b36;text-align:center}
+.session-restore-card img{width:66px;height:66px;object-fit:contain}
+.session-restore-card b{font:800 17px Manrope}
+.session-restore-card span{font-size:12px;color:#718176}
+.session-restore-card i{width:34px;height:34px;border:3px solid #e3ece5;border-top-color:#1c6243;border-radius:50%;animation:richest-session-spin .8s linear infinite}
+@keyframes richest-session-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.session-restore-card i{animation:none}}
