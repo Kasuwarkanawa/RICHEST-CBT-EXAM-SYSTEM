@@ -723,10 +723,13 @@ Deno.serve(async (req: Request) => {
       if(!matchedScratchCard)return out({error:"Scratch card PIN is invalid, expired, already used or not assigned to this student's course/session."},401);
     }
 
-    const [{data:subjectResults,error:subjectResultError},{data:overallResults,error:overallResultError}]=await Promise.all([
+    const [{data:enrolledRows,error:enrolledError},{data:subjectResults,error:subjectResultError},{data:overallResults,error:overallResultError}]=await Promise.all([
+      db.from("cbt_candidate_subjects").select("subject_id,academic_session,semester,cbt_subjects(id,subject_code,subject_name,credit_units,level,subject_type)").eq("candidate_id",student.id).eq("academic_session",student.session),
+
       db.from("cbt_subject_results").select("id,subject_id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,grade_point,credit_units,subject_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_subjects(subject_code,subject_name)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(300),
       db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(100),
     ]);
+    if(enrolledError)return out({error:"Registered subject enrolments could not be loaded. Contact the Registry."},500);
     if(subjectResultError||overallResultError)return out({error:"Published result records could not be loaded. Contact the Registry."},500);
     if(accessType==="scratch_card"){
       if(!(subjectResults||[]).length&&!(overallResults||[]).length)return out({error:"No published statement of results is available for this student yet."},404);
@@ -741,7 +744,8 @@ Deno.serve(async (req: Request) => {
     const studentSummary=accessType==="scratch_card"
       ? {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year}
       : {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo};
-    return out({accessType,student:studentSummary,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[]});
+    const enrolledSubjects=(enrolledRows||[]).filter((row:any)=>row.cbt_subjects).map((row:any)=>({...row.cbt_subjects,academic_session:row.academic_session,semester:row.semester}));
+    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[]});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
@@ -955,6 +959,16 @@ Deno.serve(async (req: Request) => {
         : Promise.resolve({data:[]}),
     ]);
     const allowedLevels = Array.isArray(profile.assigned_levels) ? profile.assigned_levels : ["100L","200L","300L"];
+    const enrolmentRes = unique.length
+      ? await db.from("cbt_candidate_subjects").select("candidate_id,subject_id,academic_session,semester").in("candidate_id",unique.map((s:any)=>s.id))
+      : {data:[],error:null};
+    if(enrolmentRes.error)return out({error:"Could not load student subject enrolments."},500);
+    const enrolmentsByStudent = new Map<string,string[]>();
+    for(const row of enrolmentRes.data||[]){
+      const existing=enrolmentsByStudent.get(row.candidate_id)||[];
+      if(!existing.includes(row.subject_id))existing.push(row.subject_id);
+      enrolmentsByStudent.set(row.candidate_id,existing);
+    }
     const scoped = unique.filter((s:any)=>{
       if (profile.role === "super_admin") return true;
       if (allowedLevels.length && !allowedLevels.includes(s.level)) return false;
@@ -966,7 +980,7 @@ Deno.serve(async (req: Request) => {
       if (profile.role === "lecturer" && !(teacherAllocations||[]).some((a:any)=>a.course_id===course?.id&&a.level===s.level&&a.academic_session===s.session)) return false;
       return true;
     });
-    return out({ students: scoped.slice(0,30).map((s:any)=>({...publicCandidate(s),id:s.id,isActive:s.is_active})) });
+    return out({ students: scoped.slice(0,30).map((s:any)=>({...publicCandidate(s),id:s.id,isActive:s.is_active,enrolledSubjectIds:enrolmentsByStudent.get(s.id)||[]})) });
   }
 
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
