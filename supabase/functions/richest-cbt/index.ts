@@ -82,13 +82,13 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     return {score:matches.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0),max:matches.reduce((n:number,x:any)=>n+Number(x.max_marks),0)||fallback,count:matches.length};
   };
   const calculate=(rows:any[])=>{
-    // C/A is one 20-mark budget shared by Test, Assignment and Classwork.
+    // Official RICHEST format: C/A is one 30-mark budget shared by Test, Assignment and Classwork; semester examination is 70 marks.
     const cw=groupRows(rows,"CLASSWORK",0,"Classwork");
     const ca1=groupRows(rows,"CA1",0),ca2=groupRows(rows,"CA2",0);
     const caRows=rows.filter((x:any)=>["Test (CA)","Assignment","Classwork"].includes(x.assessment_type)||["CA1","CA2"].includes(componentOf(x)));
     const caScore=caRows.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0);
-    const caMax=20;
-    const ex=groupRows(rows,"EXAM",80,"Semester Exam");
+    const caMax=30;
+    const ex=groupRows(rows,"EXAM",70,"Semester Exam");
     const totalScore=Number((caScore+ex.score).toFixed(2));
     const band=gradeBands.find((x:any)=>totalScore>=Number(x.minimum));
     return {cw,ca1,ca2,caScore,caMax,ex,totalScore,grade:band?.grade||null,gradePoint:Number(band?.gradePoint??band?.grade_point??0),remarks:String(band?.remark||band?.remarks||"")};
@@ -108,10 +108,10 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
   const { data: result, error } = await db.from("cbt_academic_results").upsert({
     student_id: student.id, course_id: assessment.course_id, level: assessment.level,
     academic_session: assessment.academic_session, semester: assessment.semester,
-    classwork_score: overall.cw.score, classwork_max: overall.cw.max,
+    classwork_score: 0, classwork_max: 10,
     ca1_score: overall.ca1.score, ca1_max: overall.ca1.max, ca2_score: overall.ca2.score, ca2_max: overall.ca2.max,
     ca_score: overall.caScore, ca_max: overall.caMax, exam_score: overall.ex.score, exam_max: overall.ex.max,
-    total_score: overall.totalScore, grade: overall.grade, status: "Draft", updated_by: actorId, updated_at: new Date().toISOString(),
+    grade: overall.grade, status: "Draft", updated_by: actorId, updated_at: new Date().toISOString(),
   }, { onConflict: "student_id,course_id,level,academic_session,semester" }).select("*").single();
   if(error)return {error:"Score saved, but the academic result could not be recalculated."};
 
@@ -121,7 +121,7 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     const {error:subjectUpsertError}=await db.from("cbt_subject_results").upsert({
       student_id:student.id,subject_id:subjectId,course_id:assessment.course_id,level:assessment.level,
       academic_session:assessment.academic_session,semester:assessment.semester,
-      classwork_score:subjectCalc.cw.score,classwork_max:subjectCalc.cw.max,
+      classwork_score:0,classwork_max:10,
       ca1_score:subjectCalc.ca1.score,ca1_max:subjectCalc.ca1.max,ca2_score:subjectCalc.ca2.score,ca2_max:subjectCalc.ca2.max,
       ca_score:subjectCalc.caScore,ca_max:subjectCalc.caMax,exam_score:subjectCalc.ex.score,exam_max:subjectCalc.ex.max,
       total_score:subjectCalc.totalScore,grade:subjectCalc.grade,grade_point:subjectCalc.gradePoint,
@@ -1184,12 +1184,12 @@ Deno.serve(async (req: Request) => {
     if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length !== 5 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 4)) return out({ error: "Each objective question must contain exactly five complete options A–E and one valid correct answer." }, 400);
     if (b.assessmentType === "Semester Exam" && !questions.length) return out({ error: "A Semester Exam requires at least one objective A–E question." }, 400);
     if (["Classwork","Assignment","Test (CA)"].includes(b.assessmentType)) {
-      if (Number(b.maxMarks) > 20) return out({error:"A C/A assessment cannot exceed 20 marks."},400);
+      if (Number(b.maxMarks) > 30) return out({error:"A C/A assessment cannot exceed 30 marks."},400);
       const {data:caAssessments,error:caReadError}=await db.from("cbt_assessments").select("max_marks").eq("subject_id",b.subjectId).eq("course_id",b.courseId).eq("level",b.level).eq("academic_session",String(b.academicSession).trim()).eq("semester",String(b.semester || "First Semester")).in("assessment_type",["Classwork","Assignment","Test (CA)"]);
       if(caReadError)return out({error:"Could not verify the subject's C/A mark allocation."},500);
       const allocated=(caAssessments||[]).reduce((sum:number,row:any)=>sum+Number(row.max_marks||0),0);
-      if(allocated+Number(b.maxMarks)>20)return out({error:"C/A allocation would exceed 20 marks. Reduce an existing Test, Assignment or Classwork maximum first."},400);
-    } else if (Number(b.maxMarks)!==80) return out({error:"Semester Exam maximum marks must be exactly 80."},400);
+      if(allocated+Number(b.maxMarks)>30)return out({error:"C/A allocation would exceed 30 marks. Reduce an existing Test, Assignment or Classwork maximum first."},400);
+    } else if (Number(b.maxMarks)!==70) return out({error:"Semester Exam maximum marks must be exactly 70."},400);
     const assessmentTitle = String(b.title).trim().slice(0,200);
     const inferredComponent = String(b.resultComponent || (/\\bca[ _-]*1\\b|first ca/i.test(assessmentTitle) ? "CA1" : /\\bca[ _-]*2\\b|second ca/i.test(assessmentTitle) ? "CA2" : /exam/i.test(assessmentTitle) ? "EXAM" : /classwork/i.test(assessmentTitle) ? "CLASSWORK" : ""));
     const row: any = { title: assessmentTitle, result_component: ["CLASSWORK","CA1","CA2","EXAM"].includes(inferredComponent) ? inferredComponent : null, subject_id: uuid(b.subjectId) ? b.subjectId : null, course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), shuffle_questions: Boolean(b.shuffleQuestions), shuffle_options: Boolean(b.shuffleOptions), max_attempts: Math.max(1,Math.min(10,Number(b.maxAttempts)||1)), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: questions.length ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
@@ -1218,12 +1218,12 @@ Deno.serve(async (req: Request) => {
       const proposed=Number(b.maxMarks);
       if(!Number.isFinite(proposed)||proposed<=0)return out({error:"Enter a valid maximum mark."},400);
       if(["Classwork","Assignment","Test (CA)"].includes(currentAssessment.assessment_type)){
-        if(proposed>20)return out({error:"A C/A assessment cannot exceed 20 marks."},400);
+        if(proposed>30)return out({error:"A C/A assessment cannot exceed 30 marks."},400);
         const {data:otherCa,error:otherCaError}=await db.from("cbt_assessments").select("max_marks").eq("subject_id",currentAssessment.subject_id).eq("course_id",currentAssessment.course_id).eq("level",currentAssessment.level).eq("academic_session",currentAssessment.academic_session).eq("semester",currentAssessment.semester).in("assessment_type",["Classwork","Assignment","Test (CA)"]).neq("id",assessmentRoute[1]);
         if(otherCaError)return out({error:"Could not verify the subject's C/A allocation."},500);
         const allocated=(otherCa||[]).reduce((sum:number,row:any)=>sum+Number(row.max_marks||0),0);
-        if(allocated+proposed>20)return out({error:"C/A allocation cannot exceed 20 marks across Test, Assignment and Classwork."},400);
-      } else if(currentAssessment.assessment_type==="Semester Exam"&&proposed!==80)return out({error:"Semester Exam maximum marks must remain 80."},400);
+        if(allocated+proposed>30)return out({error:"C/A allocation cannot exceed 30 marks across Test, Assignment and Classwork."},400);
+      } else if(currentAssessment.assessment_type==="Semester Exam"&&proposed!==70)return out({error:"Semester Exam maximum marks must remain 70."},400);
       patch.max_marks=proposed;
     }
     const { data, error } = await db.from("cbt_assessments").update(patch).eq("id", assessmentRoute[1]).select("*").single();
@@ -1573,6 +1573,24 @@ Deno.serve(async (req: Request) => {
     ]);
     if (!assessment || !student) return out({ error: "Assessment or student record was not found." }, 404);
     if (score > Number(assessment.max_marks)) return out({ error: "Score cannot exceed the assessment maximum marks." }, 400);
+    const component=String(assessment.result_component||"").toUpperCase();
+    const isCa=component==="CA1"||component==="CA2"||["Test (CA)","Classwork","Assignment"].includes(assessment.assessment_type);
+    const isExam=component==="EXAM"||assessment.assessment_type==="Semester Exam";
+    if(isCa||isExam){
+      const [{data:scopeAssessments,error:scopeError},{data:scopeScores,error:scopeScoreError}]=await Promise.all([
+        db.from("cbt_assessments").select("id,assessment_type,result_component,subject_id").eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("subject_id",assessment.subject_id),
+        db.from("cbt_assessment_scores").select("assessment_id,score").eq("student_id",student.id),
+      ]);
+      if(scopeError||scopeScoreError)return out({error:"Could not validate the student's combined C/A and examination limits."},500);
+      const scopedIds=new Set((scopeAssessments||[]).filter((a:any)=>{
+        const c=String(a.result_component||"").toUpperCase();
+        return isCa?(c==="CA1"||c==="CA2"||["Test (CA)","Classwork","Assignment"].includes(a.assessment_type)):(c==="EXAM"||a.assessment_type==="Semester Exam");
+      }).map((a:any)=>a.id));
+      const previous=(scopeScores||[]).filter((x:any)=>scopedIds.has(x.assessment_id)&&x.assessment_id!==assessment.id).reduce((n:number,x:any)=>n+Number(x.score||0),0);
+      const cap=isCa?30:70;
+      if(previous+score>cap)return out({error:(isCa?"Combined C/A":"Combined Semester Examination")+" score cannot exceed "+cap+" marks. Reduce the entered score or correct an earlier assessment."},400);
+      if(Number(assessment.max_marks)>cap)return out({error:(isCa?"C/A":"Semester Examination")+" assessment maximum cannot exceed "+cap+" marks. Update the assessment maximum first."},400);
+    }
     const { data: scoreCourse } = await db.from("cbt_courses").select("name,department").eq("id", assessment.course_id).maybeSingle();
     if (assessment.level !== student.level || assessment.academic_session !== student.session || student.course_of_study !== scoreCourse?.name) return out({ error: "The student does not match this assessment's course, level and session." }, 400);
     if (user.cbtProfile.assigned_course_id && assessment.course_id !== user.cbtProfile.assigned_course_id) return out({ error: "This account is restricted to its assigned course." }, 403);
