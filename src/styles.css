@@ -1427,3 +1427,23 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .student-admin-tools .table-scroll{display:none}
  .student-admin-tools .roster-mobile-list{display:grid;gap:11px;width:100%;min-width:0}
 }
+
+/* Admin statement selection and print preview */
+.statement-choice-controls{align-items:end}
+.statement-choice-controls .select-label{min-width:220px;flex:1}
+.statement-preview-area{margin:20px 0;padding:18px;border:1px solid #dce8df;border-radius:14px;background:#f5f8f5;overflow-x:auto}
+.statement-preview-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.statement-preview-heading h3{margin:0;color:#174b36}
+.statement-preview-heading span{font-size:12px;color:#607369}
+.statement-register-title{margin-top:28px;padding-top:20px;border-top:1px solid #dce8df}
+.statement-preview-area .statement-of-results{margin:0 auto;box-shadow:0 8px 28px #173d2b12}
+@media(max-width:700px){
+ .statement-choice-controls{display:grid;grid-template-columns:1fr}
+ .statement-choice-controls .select-label{min-width:0;width:100%}
+ .statement-choice-controls button{width:100%}
+ .statement-preview-area{padding:8px;margin-left:-4px;margin-right:-4px}
+ .statement-preview-area .statement-of-results{min-width:680px;transform-origin:top left}
+ .statement-preview-heading{align-items:flex-start;flex-direction:column}
+}
+
+.statement-preview-area .result-slip{display:block}
