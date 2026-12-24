@@ -1377,12 +1377,19 @@ Deno.serve(async (req: Request) => {
     }
     const {data: students} = await db.from("cbt_candidates").select("id,reg_no,course_of_study,department,level,session").in("reg_no",rows.map((x:any)=>cleanReg(x.regNo||x.registrationNumber)).filter(Boolean));
     const byReg = new Map((students||[]).map((s:any)=>[s.reg_no,s]));
+    const enrolmentRes=(assessment.subject_id&&(students||[]).length)
+      ? await db.from("cbt_candidate_subjects").select("candidate_id,subject_id").in("candidate_id",(students||[]).map((s:any)=>s.id)).eq("academic_session",assessment.academic_session)
+      : {data:[],error:null};
+    if(enrolmentRes.error)return out({error:"Could not verify registered subjects for bulk score entry."},500);
+    const enrolmentsByStudent=new Map<string,string[]>();
+    for(const row of enrolmentRes.data||[]){const ids=enrolmentsByStudent.get(row.candidate_id)||[];ids.push(row.subject_id);enrolmentsByStudent.set(row.candidate_id,ids);}
     const errors:any[]=[]; let saved=0;
     for (let i=0;i<rows.length;i++) {
       const row=rows[i]||{}, reg=cleanReg(row.regNo||row.registrationNumber), student=byReg.get(reg), score=Number(row.score);
       let issue="";
       if(!student) issue="Registration number not found.";
       else if(student.level!==assessment.level || student.session!==assessment.academic_session || student.course_of_study!==course.name) issue="Student does not match assessment course, level and session.";
+      else if(assessment.subject_id&&(enrolmentsByStudent.get(student.id)||[]).length&&!(enrolmentsByStudent.get(student.id)||[]).includes(assessment.subject_id)) issue="Subject is not included in the student's approved subject registration.";
       else if(!Number.isFinite(score)||score<0||score>Number(assessment.max_marks)) issue="Score is outside the permitted range.";
       else if(user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id!==assessment.course_id) issue="Outside your assigned course.";
       else if(user.cbtProfile.assigned_department && user.cbtProfile.assigned_department!==course.department) issue="Outside your assigned department.";
@@ -1604,6 +1611,11 @@ Deno.serve(async (req: Request) => {
       db.from("cbt_candidates").select("*").eq("id", b.studentId).maybeSingle(),
     ]);
     if (!assessment || !student) return out({ error: "Assessment or student record was not found." }, 404);
+    if(assessment.subject_id){
+      const {data:enrolments,error:enrolmentError}=await db.from("cbt_candidate_subjects").select("subject_id").eq("candidate_id",student.id).eq("academic_session",assessment.academic_session);
+      if(enrolmentError)return out({error:"Could not verify the student's registered subjects."},500);
+      if((enrolments||[]).length&&!(enrolments||[]).some((x:any)=>x.subject_id===assessment.subject_id))return out({error:"This subject is not included in the student's approved subject registration."},403);
+    }
     if (score > Number(assessment.max_marks)) return out({ error: "Score cannot exceed the assessment maximum marks." }, 400);
     const component=String(assessment.result_component||"").toUpperCase();
     const isCa=component==="CA1"||component==="CA2"||["Test (CA)","Classwork","Assignment"].includes(assessment.assessment_type);
