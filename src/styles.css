@@ -1310,3 +1310,41 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .dashboard-nav-logout{position:absolute;right:10px;top:10px;min-height:36px;padding:7px 10px}
  .main{padding:12px 10px}
 }
+
+
+/* Mobile recovery: keep dashboard navigation and header content readable.
+   Flex children must not collapse into narrow vertical strips on phones. */
+.dashboard-nav-links{flex:1 1 auto;min-width:0}
+.dashboard-nav-item{flex:0 0 auto;max-width:none}
+.dashboard-nav-item span{display:inline-block;flex:0 0 auto;min-width:max-content;white-space:nowrap;writing-mode:horizontal-tb;word-break:normal}
+.dashboard-nav-logout{white-space:nowrap;flex:0 0 auto}
+.topbar-heading{min-width:0}
+.topbar-heading>div{min-width:0;width:100%}
+.dashboard-school-title{max-width:100%;width:100%;overflow-wrap:normal;word-break:normal;hyphens:none}
+.dashboard-menu-home,.dashboard-menu-intro,.dashboard-menu-grid{min-width:0;width:100%}
+.dashboard-menu-intro h2,.dashboard-menu-intro p{max-width:100%;overflow-wrap:break-word;word-break:normal}
+@media(max-width:760px){
+ .dashboard-nav{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+ .dashboard-nav-brand{grid-column:1;grid-row:1;width:auto;min-width:0}
+ .dashboard-nav-logout{grid-column:2;grid-row:1;position:static;justify-self:end}
+ .dashboard-nav-links{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:nowrap;align-items:center;width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:thin;padding:3px 1px 7px}
+ .dashboard-nav-item{display:inline-flex;flex:0 0 auto;width:auto;min-width:max-content;white-space:nowrap;writing-mode:horizontal-tb}
+ .dashboard-nav-item span{display:inline-block;width:auto;min-width:max-content;white-space:nowrap}
+ .main{width:100%;min-width:0;padding:14px 12px}
+ .topbar{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;gap:12px}
+ .topbar-heading{display:block;width:100%;min-width:0}
+ .topbar-heading>div{display:block;width:100%;min-width:0}
+ .topbar .dashboard-school-title{display:block;width:100%;max-width:100%;font-size:clamp(16px,4vw,20px)!important;line-height:1.35!important;white-space:normal;overflow-wrap:break-word;word-break:normal}
+ .topbar-heading h2:not(.dashboard-school-title){font-size:22px;line-height:1.25;white-space:normal;overflow-wrap:break-word}
+ .top-actions{display:flex;flex-wrap:wrap;align-items:center;width:100%;min-width:0;gap:8px}
+ .admin-profile-bar{flex:1 1 190px;min-width:0;max-width:100%}
+ .admin-profile-copy{min-width:0}
+ .admin-profile-copy b{overflow-wrap:anywhere}
+ .status{flex:0 1 auto;max-width:100%;white-space:normal}
+ .dashboard-menu-intro{width:100%;min-width:0}
+ .dashboard-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0}
+}
+@media(max-width:420px){
+ .dashboard-menu-grid{grid-template-columns:minmax(0,1fr)}
+ .admin-profile-bar{flex-basis:100%}
+}
