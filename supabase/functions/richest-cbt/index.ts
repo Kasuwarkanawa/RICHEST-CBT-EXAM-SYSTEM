@@ -481,7 +481,7 @@ Deno.serve(async (req: Request) => {
     if(firstName.toLocaleLowerCase()!==String(officialNameParts[0]||"").toLocaleLowerCase()||lastName.toLocaleLowerCase()!==String(officialNameParts[officialNameParts.length-1]||"").toLocaleLowerCase())return out({error:"First name or last name does not match the official student register. Check the spelling or contact the registry."},400);
     const {data:course}=await db.from("cbt_courses").select("id,name,levels").eq("id",courseId).maybeSingle();
     if(!course||course.name!==official.course_of_study||(Array.isArray(course.levels)&&course.levels.length&&!course.levels.includes(level)))return out({error:"Selected course does not match your official record."},400);
-    const {data:subjects,error:subjectError}=await db.from("cbt_subjects").select("id,academic_session").eq("course_id",courseId).eq("level",level).in("academic_session",[session,"All Sessions"]).eq("semester",semester).eq("is_active",true).in("id",ids);
+    const {data:subjects,error:subjectError}=await db.from("cbt_subjects").select("id,academic_session").eq("course_id",courseId).eq("level",level).in("academic_session",[session,"All Sessions"]).eq("is_active",true).in("id",ids);
     if(subjectError||(subjects||[]).length!==ids.length)return out({error:"One or more selected subjects are not available for your course and level."},400);
     // Reject selecting both a shared and a session-specific copy of the same subject.
     const selectedCodes=await db.from("cbt_subjects").select("subject_code").in("id",ids);
