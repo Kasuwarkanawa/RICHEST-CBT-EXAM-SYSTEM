@@ -55,7 +55,7 @@ let refreshInFlight: Promise<string | null> | null = null;
 
 async function refreshCloudSession(): Promise<string | null> {
   if (typeof window === 'undefined') return null;
-  const refreshToken = sessionStorage.getItem('richest-cloud-refresh-token') || '';
+  const refreshToken = localStorage.getItem('richest-cloud-refresh-token') || sessionStorage.getItem('richest-cloud-refresh-token') || '';
   if (!refreshToken) return null;
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
@@ -73,14 +73,16 @@ async function refreshCloudSession(): Promise<string | null> {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.access_token) {
       if (response.status === 400 || response.status === 401 || response.status === 403) {
+        localStorage.removeItem('richest-cloud-token');
+        localStorage.removeItem('richest-cloud-refresh-token');
         sessionStorage.removeItem('richest-cloud-token');
         sessionStorage.removeItem('richest-cloud-refresh-token');
         window.dispatchEvent(new Event('richest:auth-expired'));
       }
       return null;
     }
-    sessionStorage.setItem('richest-cloud-token', data.access_token);
-    if (data.refresh_token) sessionStorage.setItem('richest-cloud-refresh-token', data.refresh_token);
+    localStorage.setItem('richest-cloud-token', data.access_token);
+    if (data.refresh_token) localStorage.setItem('richest-cloud-refresh-token', data.refresh_token);
     supabase.realtime.setAuth(data.access_token);
     window.dispatchEvent(new CustomEvent('richest:auth-refreshed', { detail: { token: data.access_token } }));
     return data.access_token as string;
@@ -89,7 +91,9 @@ async function refreshCloudSession(): Promise<string | null> {
 }
 
 export async function restoreCloudSession(): Promise<string> {
-  const savedToken = typeof window !== 'undefined' ? sessionStorage.getItem('richest-cloud-token') || '' : '';
+  const savedToken = typeof window !== 'undefined' ? (localStorage.getItem('richest-cloud-token') || sessionStorage.getItem('richest-cloud-token') || '') : '';
+  const savedRefresh = typeof window !== 'undefined' ? (localStorage.getItem('richest-cloud-refresh-token') || sessionStorage.getItem('richest-cloud-refresh-token') || '') : '';
+  if (typeof window !== 'undefined') { if(savedToken)localStorage.setItem('richest-cloud-token',savedToken); if(savedRefresh)localStorage.setItem('richest-cloud-refresh-token',savedRefresh); }
   const refreshed = await refreshCloudSession();
   return refreshed || savedToken;
 }
