@@ -84,3 +84,13 @@ test('Approved student subject enrolments flow into the student portal and acade
   assert.match(workspace, /enrolledSubjectIds\.includes\(s\.id\)/);
   assert.match(workspace, /s\.academic_session==='All Sessions'\|\|s\.academic_session===session/);
 });
+
+
+test('Teacher subject allocation validates the active course, level and session subject', () => {
+  const source = read('supabase/functions/richest-cbt/index.ts');
+  const route = source.slice(source.indexOf('route === "admin/academic/allocations"'), source.indexOf('const allocationRoute'));
+  assert.match(route, /select\("id,course_id,level,academic_session,is_active"\)/);
+  assert.match(route, /subject\.level !== b\.level/);
+  assert.match(route, /subject\.academic_session/);
+  assert.match(route, /subject\.is_active === false/);
+});
