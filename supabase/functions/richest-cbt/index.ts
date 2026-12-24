@@ -1372,6 +1372,24 @@ Deno.serve(async (req: Request) => {
       else if(!Number.isFinite(score)||score<0||score>Number(assessment.max_marks)) issue="Score is outside the permitted range.";
       else if(user.cbtProfile.assigned_course_id && user.cbtProfile.assigned_course_id!==assessment.course_id) issue="Outside your assigned course.";
       else if(user.cbtProfile.assigned_department && user.cbtProfile.assigned_department!==course.department) issue="Outside your assigned department.";
+      if(!issue){
+        const component=String(assessment.result_component||"").toUpperCase();
+        const isCa=component==="CA1"||component==="CA2"||["Test (CA)","Classwork","Assignment"].includes(assessment.assessment_type);
+        const isExam=component==="EXAM"||assessment.assessment_type==="Semester Exam";
+        if(isCa||isExam){
+          const [{data:scopeAssessments,error:scopeError},{data:scopeScores,error:scoreReadError}]=await Promise.all([
+            db.from("cbt_assessments").select("id,assessment_type,result_component").eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).eq("subject_id",assessment.subject_id),
+            db.from("cbt_assessment_scores").select("assessment_id,score").eq("student_id",student.id),
+          ]);
+          if(scopeError||scoreReadError)issue="Could not verify combined C/A and examination limits.";
+          else{
+            const ids=new Set((scopeAssessments||[]).filter((a:any)=>{const c=String(a.result_component||"").toUpperCase();return isCa?(c==="CA1"||c==="CA2"||["Test (CA)","Classwork","Assignment"].includes(a.assessment_type)):(c==="EXAM"||a.assessment_type==="Semester Exam");}).map((a:any)=>a.id));
+            const previous=(scopeScores||[]).filter((x:any)=>ids.has(x.assessment_id)&&x.assessment_id!==assessment.id).reduce((n:number,x:any)=>n+Number(x.score||0),0);
+            const cap=isCa?30:70;
+            if(previous+score>cap)issue=(isCa?"Combined C/A":"Combined Semester Examination")+" score cannot exceed "+cap+" marks.";
+          }
+        }
+      }
       if(issue){errors.push({row:i+2,regNo:reg,error:issue});continue;}
       const {data:existing}=await db.from("cbt_academic_results").select("status,is_locked").eq("student_id",student.id).eq("course_id",assessment.course_id).eq("level",assessment.level).eq("academic_session",assessment.academic_session).eq("semester",assessment.semester).maybeSingle();
       if(existing?.is_locked || (existing && existing.status!=="Draft")){errors.push({row:i+2,regNo:reg,error:"Result is submitted, approved, published or locked."});continue;}
