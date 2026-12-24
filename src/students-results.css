@@ -95,3 +95,45 @@
  .srm-report table{display:table!important;overflow:visible!important;white-space:normal!important}
  .srm-report-signatures{display:flex!important;grid-template-columns:none!important}
 }
+
+/* Official RICHEST statement of results — A4 printable institutional layout */
+.srm-report-filters{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0}
+.srm-report-filters label{display:grid;gap:6px;min-width:190px;font-weight:700;color:#244c3d}
+.srm-report-filters input,.srm-report-filters select{padding:10px 12px;border:1px solid #9aafa4;border-radius:8px;background:#fff;color:#183b2d}
+.srm-report{background:#fff;padding:18px;overflow:auto}
+.srm-report-frame{position:relative;max-width:1100px;margin:0 auto;padding:28px;border:9px double #1c756e;outline:2px solid #c5a65c;outline-offset:-15px;background:#fffdf5;color:#182d27;box-shadow:0 4px 20px #153e2d18}
+.srm-report-header{display:grid;grid-template-columns:130px 1fr;gap:20px;align-items:center;text-align:center;padding:12px 10px 22px;border-bottom:2px solid #9a7b3e}
+.srm-report-header>img{width:120px;height:120px;object-fit:contain}
+.srm-report-header h1{font-family:Georgia,serif;font-size:clamp(18px,2.1vw,28px);line-height:1.2;color:#155447;margin:0 0 5px}
+.srm-report-header h2{font-family:Georgia,serif;font-size:18px;color:#155447;margin:0 0 12px}
+.srm-report-header b{display:block;font-size:13px;margin-bottom:12px}
+.srm-report-header strong{display:inline-block;background:#a77832;color:#fff8e8;padding:9px 30px;font-family:Georgia,serif;font-size:22px;letter-spacing:1px}
+.srm-report-student,.srm-report-table,.srm-report-summary{position:relative;margin:24px 0 18px;border:1.5px solid #47776a;padding:18px 14px 14px}
+.srm-report-student h3,.srm-report-table h3,.srm-report-summary h3{position:relative;display:table;margin:-32px auto 18px;padding:5px 14px;background:#fffdf5;border:1px solid #47776a;color:#182d27;font-size:16px;letter-spacing:.2px}
+.srm-report-student>div{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px}
+.srm-report-student span{border-bottom:1px solid #8a9f95;padding:5px 0;font-size:13px}
+.srm-report-table .srm-table-wrap{overflow-x:auto}
+.srm-report-table table{width:100%;border-collapse:collapse;font-size:12px}
+.srm-report-table th{background:#176b64;color:#fff;text-align:center;padding:9px 6px;border:1px solid #567d74}
+.srm-report-table td{padding:8px 6px;border:1px solid #789087;text-align:center}
+.srm-report-table td:nth-child(3){text-align:left;min-width:190px}
+.srm-report-summary>div{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}
+.srm-report-summary span{font-size:12px;padding:5px 0;border-bottom:1px solid #a0b1a8}
+.srm-report-certification{margin-top:24px;padding:12px 4px 4px}
+.srm-report-certification>div{display:grid;grid-template-columns:1fr 110px 1fr;align-items:end;gap:12px;margin:16px 0 10px}
+.srm-report-certification img{width:90px;height:90px;object-fit:contain;justify-self:center;opacity:.8}
+.srm-report-certification span{font-size:12px;border-bottom:1px solid #879b91;padding-bottom:5px}
+.srm-report-certification small{display:block;text-align:center;font-size:10px;margin-top:12px}
+@media(max-width:700px){.srm-report{padding:6px}.srm-report-frame{min-width:720px;padding:22px}.srm-report-header{grid-template-columns:90px 1fr;gap:10px}.srm-report-header>img{width:84px;height:84px}.srm-report-student>div,.srm-report-summary>div{grid-template-columns:1fr}}
+@media print{
+ @page{size:A4 portrait;margin:10mm}
+ body *{visibility:hidden!important}
+ #srm-print-report,#srm-print-report *{visibility:visible!important}
+ #srm-print-report{position:absolute!important;inset:0!important;width:100%!important;margin:0!important;padding:0!important;overflow:visible!important}
+ #srm-print-report .srm-report-frame{max-width:none!important;min-width:0!important;border-width:7px!important;box-shadow:none!important;padding:20px!important}
+ #srm-print-report .srm-report-table .srm-table-wrap{overflow:visible!important}
+ #srm-print-report .srm-report-table table{font-size:9px!important}
+ #srm-print-report .srm-report-table th,#srm-print-report .srm-report-table td{padding:5px 3px!important}
+ #srm-print-report .srm-report-header h1{font-size:19px!important}
+ #srm-print-report .srm-report-header strong{font-size:17px!important}
+}
