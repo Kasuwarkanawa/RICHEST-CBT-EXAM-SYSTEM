@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { studentRequest } from './cloud';
 
-type Course={id:string;code:string;name:string;levels:string[]};
+type Course={id:string;code:string;official_programme_code?:string|null;name:string;levels:string[]};
 type Subject={id:string;subject_code:string;subject_name:string;credit_units:number;semester:string};
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO';
 type Props={onBack:()=>void};
@@ -11,8 +11,8 @@ export default function StudentRegistration({onBack}:Props){
  const [registrationNumber,setRegistrationNumber]=useState('');
  const [firstName,setFirstName]=useState('');
  const [lastName,setLastName]=useState('');
- const [session,setSession]=useState('');
- const [academicYear,setAcademicYear]=useState('');
+ const [session,setSession]=useState('2025/2026');
+ const [academicYear,setAcademicYear]=useState('2025/2026');
  const [level,setLevel]=useState('100L');
  const [semester,setSemester]=useState('First Semester');
  const [phoneNumber,setPhoneNumber]=useState('');
@@ -49,10 +49,10 @@ export default function StudentRegistration({onBack}:Props){
   <label>First name<input required autoComplete="given-name" value={firstName} onChange={e=>setFirstName(e.target.value)} placeholder="Enter your first name"/></label>
   <label>Last name<input required autoComplete="family-name" value={lastName} onChange={e=>setLastName(e.target.value)} placeholder="Enter your last name"/></label>
   <label>Registration number<input required value={registrationNumber} onChange={e=>setRegistrationNumber(e.target.value.toUpperCase())} placeholder="Enter official registration number"/></label>
-  <label>Academic session<input required value={session} onChange={e=>setSession(e.target.value)} placeholder="2026/2027"/></label>
+  <label>Academic session<input required value={session} onChange={e=>setSession(e.target.value)} placeholder="2025/2026"/></label>
   <label>Academic year<input required value={academicYear} onChange={e=>setAcademicYear(e.target.value)} placeholder="2026/2027"/></label>
   <label>Level<select value={levels.includes(level)?level:(levels[0]||'100L')} onChange={e=>setLevel(e.target.value)}>{levels.map(x=><option key={x}>{x}</option>)}</select></label>
-  <label>Course of study<select required value={courseId} onChange={e=>setCourseId(e.target.value)}><option value="">Select your course</option>{courses.map(x=><option key={x.id} value={x.id}>{x.name} ({x.code})</option>)}</select></label>
+  <label>Course of study<select required value={courseId} onChange={e=>setCourseId(e.target.value)}><option value="">Select your course</option>{courses.map(x=><option key={x.id} value={x.id}>{x.name} ({x.official_programme_code||x.code})</option>)}</select></label>
   <label>Semester<select value={semester} onChange={e=>setSemester(e.target.value)}><option>First Semester</option><option>Second Semester</option></select></label>
   <label>Phone number<input required type="tel" value={phoneNumber} onChange={e=>setPhoneNumber(e.target.value)} placeholder="080..."/></label>
   <label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="student@example.com"/></label>
