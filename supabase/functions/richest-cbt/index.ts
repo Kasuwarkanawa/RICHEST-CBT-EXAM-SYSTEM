@@ -1184,12 +1184,12 @@ Deno.serve(async (req: Request) => {
     if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length !== 5 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 4)) return out({ error: "Each objective question must contain exactly five complete options A–E and one valid correct answer." }, 400);
     if (b.assessmentType === "Semester Exam" && !questions.length) return out({ error: "A Semester Exam requires at least one objective A–E question." }, 400);
     if (["Classwork","Assignment","Test (CA)"].includes(b.assessmentType)) {
-      if (Number(b.maxMarks) > 20) return out({error:"A C/A assessment cannot exceed 20 marks."},400);
+      if (Number(b.maxMarks) > 30) return out({error:"A C/A assessment cannot exceed 30 marks."},400);
       const {data:caAssessments,error:caReadError}=await db.from("cbt_assessments").select("max_marks").eq("subject_id",b.subjectId).eq("course_id",b.courseId).eq("level",b.level).eq("academic_session",String(b.academicSession).trim()).eq("semester",String(b.semester || "First Semester")).in("assessment_type",["Classwork","Assignment","Test (CA)"]);
       if(caReadError)return out({error:"Could not verify the subject's C/A mark allocation."},500);
       const allocated=(caAssessments||[]).reduce((sum:number,row:any)=>sum+Number(row.max_marks||0),0);
-      if(allocated+Number(b.maxMarks)>20)return out({error:"C/A allocation would exceed 20 marks. Reduce an existing Test, Assignment or Classwork maximum first."},400);
-    } else if (Number(b.maxMarks)!==80) return out({error:"Semester Exam maximum marks must be exactly 80."},400);
+      if(allocated+Number(b.maxMarks)>30)return out({error:"C/A allocation would exceed 30 marks. Reduce an existing Test, Assignment or Classwork maximum first."},400);
+    } else if (Number(b.maxMarks)!==70) return out({error:"Semester Exam maximum marks must be exactly 70."},400);
     const assessmentTitle = String(b.title).trim().slice(0,200);
     const inferredComponent = String(b.resultComponent || (/\\bca[ _-]*1\\b|first ca/i.test(assessmentTitle) ? "CA1" : /\\bca[ _-]*2\\b|second ca/i.test(assessmentTitle) ? "CA2" : /exam/i.test(assessmentTitle) ? "EXAM" : /classwork/i.test(assessmentTitle) ? "CLASSWORK" : ""));
     const row: any = { title: assessmentTitle, result_component: ["CLASSWORK","CA1","CA2","EXAM"].includes(inferredComponent) ? inferredComponent : null, subject_id: uuid(b.subjectId) ? b.subjectId : null, course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), shuffle_questions: Boolean(b.shuffleQuestions), shuffle_options: Boolean(b.shuffleOptions), max_attempts: Math.max(1,Math.min(10,Number(b.maxAttempts)||1)), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: questions.length ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
@@ -1218,12 +1218,12 @@ Deno.serve(async (req: Request) => {
       const proposed=Number(b.maxMarks);
       if(!Number.isFinite(proposed)||proposed<=0)return out({error:"Enter a valid maximum mark."},400);
       if(["Classwork","Assignment","Test (CA)"].includes(currentAssessment.assessment_type)){
-        if(proposed>20)return out({error:"A C/A assessment cannot exceed 20 marks."},400);
+        if(proposed>30)return out({error:"A C/A assessment cannot exceed 30 marks."},400);
         const {data:otherCa,error:otherCaError}=await db.from("cbt_assessments").select("max_marks").eq("subject_id",currentAssessment.subject_id).eq("course_id",currentAssessment.course_id).eq("level",currentAssessment.level).eq("academic_session",currentAssessment.academic_session).eq("semester",currentAssessment.semester).in("assessment_type",["Classwork","Assignment","Test (CA)"]).neq("id",assessmentRoute[1]);
         if(otherCaError)return out({error:"Could not verify the subject's C/A allocation."},500);
         const allocated=(otherCa||[]).reduce((sum:number,row:any)=>sum+Number(row.max_marks||0),0);
-        if(allocated+proposed>20)return out({error:"C/A allocation cannot exceed 20 marks across Test, Assignment and Classwork."},400);
-      } else if(currentAssessment.assessment_type==="Semester Exam"&&proposed!==80)return out({error:"Semester Exam maximum marks must remain 80."},400);
+        if(allocated+proposed>30)return out({error:"C/A allocation cannot exceed 30 marks across Test, Assignment and Classwork."},400);
+      } else if(currentAssessment.assessment_type==="Semester Exam"&&proposed!==70)return out({error:"Semester Exam maximum marks must remain 70."},400);
       patch.max_marks=proposed;
     }
     const { data, error } = await db.from("cbt_assessments").update(patch).eq("id", assessmentRoute[1]).select("*").single();
