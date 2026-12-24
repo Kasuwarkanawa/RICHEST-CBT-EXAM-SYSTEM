@@ -94,3 +94,14 @@ test('Teacher subject allocation validates the active course, level and session 
   assert.match(route, /subject\.academic_session/);
   assert.match(route, /subject\.is_active === false/);
 });
+
+
+test('Single and bulk score entry enforce approved student subject enrolments', () => {
+  const source = read('supabase/functions/richest-cbt/index.ts');
+  const single = source.slice(source.indexOf('route === "admin/academic/scores")'), source.indexOf('route === "admin/academic/results/remarks")'));
+  const bulk = source.slice(source.indexOf('route === "admin/academic/scores/bulk")'), source.indexOf('route === "admin/academic/scores")'));
+  assert.match(single, /cbt_candidate_subjects/);
+  assert.match(single, /This subject is not included in the student's approved subject registration/);
+  assert.match(bulk, /enrolmentsByStudent/);
+  assert.match(bulk, /Subject is not included in the student's approved subject registration/);
+});
