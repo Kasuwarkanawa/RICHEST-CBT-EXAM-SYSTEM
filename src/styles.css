@@ -1403,3 +1403,27 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 .session-restore-card i{width:34px;height:34px;border:3px solid #e3ece5;border-top-color:#1c6243;border-radius:50%;animation:richest-session-spin .8s linear infinite}
 @keyframes richest-session-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.session-restore-card i{animation:none}}
+
+
+/* Mobile-first editable roster cards: avoid forcing the wide admin table
+   beyond a phone viewport while preserving the full desktop table. */
+.roster-mobile-list{display:none}
+.roster-mobile-card{min-width:0;padding:14px;background:#fff;border:1px solid #dce8df;border-radius:13px;box-shadow:0 3px 12px rgba(15,55,34,.045);display:grid;gap:11px}
+.roster-mobile-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:9px;border-bottom:1px solid #eaf0eb;color:#174b36}
+.roster-mobile-card-head span{font-size:9px;font-weight:800;letter-spacing:.04em;color:#7a6a3e;background:#f8f3e8;border-radius:20px;padding:5px 8px}
+.roster-mobile-card label{display:grid;gap:5px;min-width:0;color:#52695b;font-size:11px;font-weight:750}
+.roster-mobile-card input,.roster-mobile-card select{width:100%;max-width:100%;min-width:0;min-height:42px;padding:9px 10px;border:1px solid #cbd9cf;border-radius:8px;background:#fbfdfb;color:#203d2c;font:500 13px 'DM Sans',sans-serif}
+.roster-mobile-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,.55fr);gap:9px;min-width:0}
+.roster-mobile-save{width:100%;min-height:43px}
+@media(max-width:760px){
+ .student-admin-tools,.student-admin-tools .panel{min-width:0;max-width:100%}
+ .student-admin-tools .panel-title{align-items:stretch;flex-direction:column;gap:10px}
+ .student-admin-tools .panel-title>div{min-width:0}
+ .student-admin-tools .panel-title h3{font-size:clamp(19px,5vw,24px);line-height:1.25;overflow-wrap:anywhere}
+ .student-admin-tools .panel-title p{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+ .student-admin-tools .panel-title>button{align-self:flex-start}
+ .student-admin-tools .department-chip-list{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:5px;-webkit-overflow-scrolling:touch}
+ .student-admin-tools .department-chip-list>*{flex:0 0 auto}
+ .student-admin-tools .table-scroll{display:none}
+ .student-admin-tools .roster-mobile-list{display:grid;gap:11px;width:100%;min-width:0}
+}
