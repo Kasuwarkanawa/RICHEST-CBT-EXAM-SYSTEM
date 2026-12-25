@@ -30,7 +30,7 @@ export default function StudentRegistration({onBack}:Props){
  const levels=useMemo(()=>course?.levels?.length?course.levels:['100L','200L','300L'],[course]);
  useEffect(()=>{if(levels.length&&!levels.includes(level))setLevel(levels[0])},[levels,level]);
  useEffect(()=>{let live=true;void studentRequest('/public/courses').then(x=>{if(live)setCourses(x.courses||[])}).catch(e=>{if(live)setMessage(e.message||'Could not load courses.')});return()=>{live=false}},[]);
- useEffect(()=>{setSelected([]);setSubjects([]);if(!courseId||!session.trim())return;let live=true;void studentRequest('/public/subjects?'+new URLSearchParams({courseId,level,session,semester}).toString()).then(x=>{if(live)setSubjects(x.subjects||[])}).catch(e=>{if(live)setMessage(e.message||'Could not load subjects.')});return()=>{live=false}},[courseId,level,session,semester]);
+ useEffect(()=>{setSelected([]);setSubjects([]);if(!courseId||!session.trim())return;let live=true;void studentRequest('/public/subjects?'+new URLSearchParams({courseId,level,session}).toString()).then(x=>{if(live)setSubjects(x.subjects||[])}).catch(e=>{if(live)setMessage(e.message||'Could not load subjects.')});return()=>{live=false}},[courseId,level,session]);
  useEffect(()=>{if(!photo){setPhotoPreview('');return}const u=URL.createObjectURL(photo);setPhotoPreview(u);return()=>URL.revokeObjectURL(u)},[photo]);
  const toggle=(id:string)=>setSelected(p=>p.includes(id)?p.filter(x=>x!==id):[...p,id]);
  const submit=async(e:React.FormEvent)=>{e.preventDefault();setMessage('');if(!/^\d{4}$/.test(studentPin)){setMessage('Create a PIN using exactly 4 digits.');return}if(studentPin!==confirmPin){setMessage('The PIN entries do not match.');return}setBusy(true);try{
