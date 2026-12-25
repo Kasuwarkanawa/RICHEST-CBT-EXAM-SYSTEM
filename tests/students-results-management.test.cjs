@@ -113,9 +113,9 @@ test('Score Entry reveals both C/A and Exam inputs and only enables Save when bo
   assert.match(workspace, /C\/A Score \(Maximum/);
   assert.match(workspace, /Exam Score \(Maximum/);
   assert.match(workspace, /disabled=\{busy\|\|!marksReady\}/);
-  assert.match(workspace, /assessmentId:caAssessment\.id[\s\S]*assessmentId:examAssessment\.id/);
-  assert.match(workspace, /Number\(caMark\)<=caMaximum/);
-  assert.match(workspace, /Number\(examMark\)<=examMaximum/);
+  assert.match(workspace, /\/admin\/academic\/scores\/pair/);
+  assert.match(workspace, /Number\(caMark\)<=20/);
+  assert.match(workspace, /Number\(examMark\)<=80/);
   assert.match(css, /srm-save-score-button:not\(:disabled\)\{background:#0f7a45/);
 });
 
