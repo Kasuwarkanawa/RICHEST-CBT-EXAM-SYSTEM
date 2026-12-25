@@ -134,6 +134,7 @@ test('Score Entry follows official 20-mark C/A and 80-mark examination policy us
   assert.match(workspace, /C\/A\) out of 20/);
   assert.match(workspace, /Examination \(80\)/);
   assert.match(workspace, /\/admin\/academic\/scores\/pair/);
-  assert.match(edge, /caScore > 20/);\n  assert.match(edge, /examScore > 80/);
+  assert.match(edge, /caScore > 20/);
+  assert.match(edge, /examScore > 80/);
   assert.match(edge, /richest_save_academic_score_pair/);
 });
