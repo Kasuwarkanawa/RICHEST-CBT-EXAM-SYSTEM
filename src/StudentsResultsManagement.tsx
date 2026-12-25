@@ -121,7 +121,7 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
     <h3>Enter Student Scores</h3>
     <p>Enter the student's Continuous Assessment (C/A) out of 20 and Semester Examination out of 80.</p>
     {caCandidates.length>1&&<label>C/A Assessment<select value={caAssessment?.id||''} onChange={e=>{setCaAssessmentId(e.target.value);setCaMark('');}}>{caCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — C/A component (20 marks)</option>)}</select></label>}
-    {examCandidates.length>1&&<label>Examination Assessment<select value={examAssessment?.id||''} onChange={e=>{setExamAssessmentId(e.target.value);setExamMark('');}}>{examCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — C/A component (20 marks)</option>)}</select></label>}
+    {examCandidates.length>1&&<label>Examination Assessment<select value={examAssessment?.id||''} onChange={e=>{setExamAssessmentId(e.target.value);setExamMark('');}}>{examCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — Examination component (80 marks)</option>)}</select></label>}
     <div className="srm-form srm-score-pair">
      <label>C/A Score (Maximum {caAssessment?caMaximum:'—'} / 20)<input type="number" min="0" max={caMaximum} step="0.01" value={caMark} onChange={e=>setCaMark(e.target.value)} placeholder="Enter C/A score" disabled={!caAssessment}/></label>
      <label>Exam Score (Maximum {examAssessment?examMaximum:'—'} / 80)<input type="number" min="0" max={examMaximum} step="0.01" value={examMark} onChange={e=>setExamMark(e.target.value)} placeholder="Enter examination score" disabled={!examAssessment}/></label>
