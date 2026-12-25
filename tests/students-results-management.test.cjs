@@ -118,3 +118,11 @@ test('Score Entry reveals both C/A and Exam inputs and only enables Save when bo
   assert.match(workspace, /Number\(examMark\)<=examMaximum/);
   assert.match(css, /srm-save-score-button:not\(:disabled\)\{background:#0f7a45/);
 });
+
+
+test('Student registration keeps the same subject list when switching semesters', () => {
+  const source = read('src/StudentRegistration.tsx');
+  assert.match(source, /new URLSearchParams\(\{courseId,level,session\}\)/);
+  assert.match(source, /\},\[courseId,level,session\]\);/);
+  assert.doesNotMatch(source, /new URLSearchParams\(\{courseId,level,session,semester\}\)/);
+});
