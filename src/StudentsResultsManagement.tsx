@@ -74,9 +74,9 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
  const examCandidates=linked.filter(a=>String(a.assessment_type||'').toLowerCase()==='semester exam'||String(a.result_component||'').toUpperCase()==='EXAM');
  const caAssessment=caCandidates.find(a=>a.id===caAssessmentId)||caCandidates[0];
  const examAssessment=examCandidates.find(a=>a.id===examAssessmentId)||examCandidates[0];
- const caMaximum=caAssessment?Math.min(30,Number(caAssessment.max_marks)):30;
- const examMaximum=examAssessment?Math.min(70,Number(examAssessment.max_marks)):70;
- const marksReady=!!caAssessment&&!!examAssessment&&caMark.trim()!==''&&examMark.trim()!==''&&Number.isFinite(Number(caMark))&&Number.isFinite(Number(examMark))&&Number(caMark)>=0&&Number(caMark)<=caMaximum&&Number(examMark)>=0&&Number(examMark)<=examMaximum;
+ const caMaximum=caAssessment?Number(caAssessment.max_marks):20;
+ const examMaximum=examAssessment?Number(examAssessment.max_marks):80;
+ const marksReady=!!caAssessment&&!!examAssessment&&caMark.trim()!==''&&examMark.trim()!==''&&Number.isFinite(Number(caMark))&&Number.isFinite(Number(examMark))&&Number(caMark)>=0&&Number(caMark)<=20&&Number(examMark)>=0&&Number(examMark)<=80;
  const resetScoreFields=()=>{setScoreEntryOpen(false);setCaAssessmentId('');setExamAssessmentId('');setCaMark('');setExamMark('');};
  const chooseStudent=(s:AnyRow)=>{setStudentId(s.id);setSelectedStudentRecord(s);setSearchResults([]);setQuery(String(s.name||s.regNo||''));setCourseId('');setLevel('');setSubjectId('');setSavedSubjects([]);setNotice('');setSemester('');resetScoreFields();};
  const save=async()=>{
@@ -86,16 +86,9 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
   if(!marksReady){setNotice('Enter valid C/A and Examination marks within their displayed maximums.');return;}
   setBusy(true);setNotice('');
   try{
-   await cloudRequest('/admin/academic/scores',token,{assessmentId:caAssessment.id,studentId:selectedStudent.id,score:Number(caMark),remarks:''});
-   try{
-    await cloudRequest('/admin/academic/scores',token,{assessmentId:examAssessment.id,studentId:selectedStudent.id,score:Number(examMark),remarks:''});
-   }catch(examError){
-    setNotice('C/A score was saved, but Examination score was not saved: '+(examError instanceof Error?examError.message:'Please retry the examination score.'));
-    await onSaved();
-    return;
-   }
+   await cloudRequest('/admin/academic/scores/pair',token,{caAssessmentId:caAssessment.id,examAssessmentId:examAssessment.id,studentId:selectedStudent.id,caScore:Number(caMark),examScore:Number(examMark),remarks:''});
    setSavedSubjects(p=>p.includes(subjectId)?p:[...p,subjectId]);
-   setNotice('C/A and Examination scores saved for '+selectedStudent.name+'.');
+   setNotice('C/A (20) and Examination (80) scores saved together for '+selectedStudent.name+'.');
    setCaMark('');setExamMark('');
    await onSaved();
   }catch(e){setNotice(e instanceof Error?e.message:'C/A score could not be saved.');}
@@ -126,14 +119,14 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
    {subject&&!scoreEntryOpen&&<div className="srm-actions"><button type="button" className="srm-primary srm-add-score-button" onClick={()=>{resetScoreFields();setScoreEntryOpen(true);setNotice('Enter both C/A and Semester Examination marks below.');}}>Add Score</button></div>}
    {subject&&scoreEntryOpen&&<section className="srm-score-input-panel" aria-label="C/A and examination score inputs">
     <h3>Enter Student Scores</h3>
-    <p>Enter the student's combined Continuous Assessment (C/A) out of 30 and Semester Examination out of 70.</p>
+    <p>Enter the student's Continuous Assessment (C/A) out of 20 and Semester Examination out of 80.</p>
     {caCandidates.length>1&&<label>C/A Assessment<select value={caAssessment?.id||''} onChange={e=>{setCaAssessmentId(e.target.value);setCaMark('');}}>{caCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — Maximum {a.max_marks}</option>)}</select></label>}
     {examCandidates.length>1&&<label>Examination Assessment<select value={examAssessment?.id||''} onChange={e=>{setExamAssessmentId(e.target.value);setExamMark('');}}>{examCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — Maximum {a.max_marks}</option>)}</select></label>}
     <div className="srm-form srm-score-pair">
-     <label>C/A Score (Maximum {caAssessment?caMaximum:'—'} / 30)<input type="number" min="0" max={caMaximum} step="0.01" value={caMark} onChange={e=>setCaMark(e.target.value)} placeholder="Enter C/A score" disabled={!caAssessment}/></label>
-     <label>Exam Score (Maximum {examAssessment?examMaximum:'—'} / 70)<input type="number" min="0" max={examMaximum} step="0.01" value={examMark} onChange={e=>setExamMark(e.target.value)} placeholder="Enter examination score" disabled={!examAssessment}/></label>
+     <label>C/A Score (Maximum {caAssessment?caMaximum:'—'} / 20)<input type="number" min="0" max={caMaximum} step="0.01" value={caMark} onChange={e=>setCaMark(e.target.value)} placeholder="Enter C/A score" disabled={!caAssessment}/></label>
+     <label>Exam Score (Maximum {examAssessment?examMaximum:'—'} / 80)<input type="number" min="0" max={examMaximum} step="0.01" value={examMark} onChange={e=>setExamMark(e.target.value)} placeholder="Enter examination score" disabled={!examAssessment}/></label>
     </div>
-    {(!caAssessment||!examAssessment)&&<p className="srm-score-config-warning">Both C/A and Semester Exam assessments must be created for this subject, course, level, session and semester before score entry can be saved.</p>}
+    {(!caAssessment||!examAssessment)&&<p className="srm-score-config-warning">Both Official C/A (20) and Semester Exam (80) score records must exist for this subject, course, level, session and semester before score entry can be saved.</p>}
     <div className="srm-sheet-actions srm-score-entry-actions">
      <button type="button" className="srm-primary srm-save-score-button" disabled={busy||!marksReady} onClick={()=>void save()}>{busy?'Saving…':'Save Score'}</button>
      <button type="button" className="srm-secondary" disabled={busy} onClick={resetScoreFields}>Cancel</button>

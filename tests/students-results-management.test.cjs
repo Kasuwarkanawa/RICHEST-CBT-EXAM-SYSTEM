@@ -113,9 +113,9 @@ test('Score Entry reveals both C/A and Exam inputs and only enables Save when bo
   assert.match(workspace, /C\/A Score \(Maximum/);
   assert.match(workspace, /Exam Score \(Maximum/);
   assert.match(workspace, /disabled=\{busy\|\|!marksReady\}/);
-  assert.match(workspace, /assessmentId:caAssessment\.id[\s\S]*assessmentId:examAssessment\.id/);
-  assert.match(workspace, /Number\(caMark\)<=caMaximum/);
-  assert.match(workspace, /Number\(examMark\)<=examMaximum/);
+  assert.match(workspace, /\/admin\/academic\/scores\/pair/);
+  assert.match(workspace, /Number\(caMark\)<=20/);
+  assert.match(workspace, /Number\(examMark\)<=80/);
   assert.match(css, /srm-save-score-button:not\(:disabled\)\{background:#0f7a45/);
 });
 
@@ -125,4 +125,16 @@ test('Student registration keeps the same subject list when switching semesters'
   assert.match(source, /new URLSearchParams\(\{courseId,level,session\}\)/);
   assert.match(source, /\},\[courseId,level,session\]\);/);
   assert.doesNotMatch(source, /new URLSearchParams\(\{courseId,level,session,semester\}\)/);
+});
+
+
+test('Score Entry follows official 20-mark C/A and 80-mark examination policy using atomic pair save', () => {
+  const workspace = read('src/StudentsResultsManagement.tsx');
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  assert.match(workspace, /C\/A\) out of 20/);
+  assert.match(workspace, /Examination \(80\)/);
+  assert.match(workspace, /\/admin\/academic\/scores\/pair/);
+  assert.match(edge, /caScore > 20/);
+  assert.match(edge, /examScore > 80/);
+  assert.match(edge, /richest_save_academic_score_pair/);
 });
