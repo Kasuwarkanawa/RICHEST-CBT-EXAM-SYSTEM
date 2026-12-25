@@ -126,3 +126,14 @@ test('Student registration keeps the same subject list when switching semesters'
   assert.match(source, /\},\[courseId,level,session\]\);/);
   assert.doesNotMatch(source, /new URLSearchParams\(\{courseId,level,session,semester\}\)/);
 });
+
+
+test('Score Entry follows official 20-mark C/A and 80-mark examination policy using atomic pair save', () => {
+  const workspace = read('src/StudentsResultsManagement.tsx');
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  assert.match(workspace, /C\/A\) out of 20/);
+  assert.match(workspace, /Examination \(80\)/);
+  assert.match(workspace, /\/admin\/academic\/scores\/pair/);
+  assert.match(edge, /caScore > 20 \|\| examScore > 80/);
+  assert.match(edge, /richest_save_academic_score_pair/);
+});
