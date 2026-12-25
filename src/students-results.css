@@ -63,6 +63,17 @@
 .srm-score-entry-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #e4ece6}
 .srm-score-save-hint{flex:1 1 100%;margin:0;color:#607568;font-size:12px;line-height:1.5}
 .srm-save-score-button:disabled{opacity:.48;cursor:not-allowed}
+.srm-save-score-button:not(:disabled){background:#0f7a45;opacity:1;box-shadow:0 3px 10px #0f7a4530}
+.srm-add-score-button{background:#0f5132}
+.srm-score-input-panel{margin-top:14px;padding:16px;border:1px solid #c9dbd0;border-radius:12px;background:#f7fbf8;display:grid;gap:12px}
+.srm-score-input-panel h3{margin:0;color:#174b35;font-size:18px}
+.srm-score-input-panel>p{margin:0;color:#5d7065;font-size:13px;line-height:1.5}
+.srm-score-input-panel>label{display:grid;gap:6px;font-size:13px;font-weight:700;color:#385849}
+.srm-score-input-panel select{min-width:0;border:1px solid #9eb5a8;border-radius:8px;padding:10px;background:#fff;color:#173c2c}
+.srm-score-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.srm-score-pair input{font-size:16px;min-height:46px}
+.srm-score-config-warning{margin:0;padding:10px;border-radius:8px;background:#fff3d8;color:#805b0c;font-size:12px}
+@media(max-width:560px){.srm-score-input-panel{padding:12px}.srm-score-pair{grid-template-columns:1fr}}
 @media(max-width:560px){
  .srm-score-entry-actions{display:grid;grid-template-columns:1fr;gap:9px;padding:14px 0 calc(14px + env(safe-area-inset-bottom));margin-top:16px}
  .srm-score-entry-actions>button{width:100%;min-height:48px;margin:0;font-size:15px}

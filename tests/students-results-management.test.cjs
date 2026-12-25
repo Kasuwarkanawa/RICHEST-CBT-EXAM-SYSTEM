@@ -103,3 +103,18 @@ test('Single and bulk score entry enforce approved student subject enrolments', 
   assert.match(source, /enrolmentsByStudent/);
   assert.match(source, /Subject is not included in the student's approved subject registration/);
 });
+
+
+test('Score Entry reveals both C/A and Exam inputs and only enables Save when both marks are valid', () => {
+  const workspace = read('src/StudentsResultsManagement.tsx');
+  const css = read('src/students-results.css');
+  assert.match(workspace, /scoreEntryOpen/);
+  assert.match(workspace, /onClick=\{\(\)=>\{resetScoreFields\(\);setScoreEntryOpen\(true\)/);
+  assert.match(workspace, /C\/A Score \(Maximum/);
+  assert.match(workspace, /Exam Score \(Maximum/);
+  assert.match(workspace, /disabled=\{busy\|\|!marksReady\}/);
+  assert.match(workspace, /assessmentId:caAssessment\.id[\s\S]*assessmentId:examAssessment\.id/);
+  assert.match(workspace, /Number\(caMark\)<=caMaximum/);
+  assert.match(workspace, /Number\(examMark\)<=examMaximum/);
+  assert.match(css, /srm-save-score-button:not\(:disabled\)\{background:#0f7a45/);
+});
