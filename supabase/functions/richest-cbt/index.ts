@@ -934,7 +934,7 @@ Deno.serve(async (req: Request) => {
     return out({invite:{...data,token}},201);
   }
   if (req.method === "GET" && route === "admin/academic/students/search") {
-    if (forbidden(user, "results")) return out({ error: "You do not have permission to search academic student records." }, 403);
+    if (forbidden(user, "students")) return out({ error: "You do not have permission to view student profiles." }, 403);
     const term = String(new URL(req.url).searchParams.get("q") || "").trim().slice(0,80);
     if (term.length < 2) return out({ students: [] });
     const escaped = term.replace(/[,%()]/g, " ").replace(/\s+/g, " ").trim();
@@ -976,7 +976,8 @@ Deno.serve(async (req: Request) => {
       if (profile.role === "lecturer" && !(teacherAllocations||[]).some((a:any)=>a.course_id===course?.id&&a.level===s.level&&a.academic_session===s.session)) return false;
       return true;
     });
-    return out({ students: scoped.slice(0,30).map((s:any)=>({...publicCandidate(s),id:s.id,isActive:s.is_active,enrolledSubjectIds:enrolmentsByStudent.get(s.id)||[]})) });
+    const profileRows = await Promise.all(scoped.slice(0,30).map(async (s:any)=>({...publicCandidate(s),id:s.id,isActive:s.is_active,phoneNumber:s.phone_number||"",email:s.email||"",photo:await signedStudentPhoto(s.photo_url),enrolledSubjectIds:enrolmentsByStudent.get(s.id)||[]})));
+    return out({ students: profileRows });
   }
 
   if (req.method === "GET" && route === "admin/academic/bootstrap") {

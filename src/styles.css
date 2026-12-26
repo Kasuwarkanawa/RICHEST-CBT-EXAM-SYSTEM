@@ -1447,3 +1447,10 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 }
 
 .statement-preview-area .result-slip{display:block}
+
+
+/* CMIS student profile search cards */
+.student-profile-result{width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease}
+.student-profile-result:hover,.student-profile-result[aria-pressed="true"]{border-color:#176b3a;box-shadow:0 0 0 2px #176b3a18}
+.student-profile-detail{margin-top:14px}
+.student-profile-detail>.student-registration-card{align-items:flex-start}
