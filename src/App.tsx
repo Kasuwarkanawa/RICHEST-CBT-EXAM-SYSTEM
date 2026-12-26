@@ -12,7 +12,7 @@ const StaffRegistration=lazy(()=>import('./StaffRegistration'));
 const StudentAdminTools=lazy(()=>import('./StudentAdminTools'));
 import { ClipboardCheck, Banknote, Award, GraduationCap, LayoutDashboard, ClipboardList, Users, FileText, Settings, LogOut, Plus, Search, Bell, ShieldCheck, Monitor, BookOpen, Printer, Trash2, Download, AlertTriangle, Activity, Pause, Play, Ban, XCircle, Menu, X } from 'lucide-react';
 
-type Tab='menu'|'overview'|'cmis-registry'|'cmis-finance'|'cmis-operations'|'academic'|'exams'|'packages'|'candidates'|'registrations'|'monitor'|'results'|'results-management'|'settings';
+type Tab='menu'|'overview'|'cmis-registry'|'cmis-finance'|'cmis-operations'|'academic'|'exams'|'packages'|'candidates'|'registrations'|'monitor'|'results'|'results-management'|'admission'|'settings';
 type Question={text:string;options:string[];answer:number;};
 type Exam={id:string;title:string;course:string;kind:'Examination'|'Test'|'Classwork'|'Assignment';duration:number;passMark:number;questions:Question[];assigned:string[];status:'Draft'|'Published'|'Closed';malpracticeGuards?:string[];malpracticeNotifications?:boolean;autoSubmission?:boolean;autoLogout?:boolean;};
 type Candidate={regNo:string;name:string;department:string;courseOfStudy?:string;level:string;session?:string;academicYear?:string;photo?:string;};
