@@ -2121,6 +2121,73 @@ Deno.serve(async (req: Request) => {
     return out({department:data});
   }
 
+
+  // CMIS Phase 2E — Super Admin-only normalized academic setup registers.
+  const cmisSetupTables:any={semesters:"semesters",regulations:"regulations",batches:"batches",subjects:"subjects"};
+  const cmisSetupRoute=route.match(/^admin\/cmis\/(semesters|regulations|batches|subjects)(?:\/([0-9a-f-]+))?$/i);
+  if(cmisSetupRoute){
+    const actor=await admin(req);
+    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage academic setup registers."},403);
+    const kind=cmisSetupRoute[1].toLowerCase(),id=cmisSetupRoute[2],table=cmisSetupTables[kind];
+    const fields:any={semesters:"id,number,label,display_order,is_active,created_at,updated_at",regulations:"id,code,name,effective_from_batch_year,effective_to_batch_year,is_active,created_at,updated_at",batches:"id,label,start_year,end_year,is_active,created_at,updated_at",subjects:"id,code,name,short_name,subject_type,credits,internal_max,external_max,total_max,has_internal,has_external,is_active,created_at,updated_at"};
+    if(req.method==="GET"&&!id){
+      const {data,error}=await db.from(table).select(fields[kind]).order(kind==="semesters"?"display_order":kind==="batches"?"start_year":kind==="regulations"?"effective_from_batch_year":"code",{ascending:true});
+      if(error)return out({error:"Could not load "+kind+" register."},500);
+      return out({[kind]:data||[]});
+    }
+    if(req.method==="POST"&&!id){
+      const b=await body(req);let row:any={};
+      if(kind==="semesters"){
+        const number=Number(b.number),displayOrder=Number(b.displayOrder),label=String(b.label||"").trim().replace(/\s+/g," ");
+        if(!Number.isInteger(number)||number<1||number>20||!Number.isInteger(displayOrder)||displayOrder<1||displayOrder>20||label.length<3||label.length>60)return out({error:"Enter semester number and display order (1–20) and a valid label."},400);
+        row={number,label,display_order:displayOrder};
+      }else if(kind==="regulations"){
+        const code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\s+/g," "),from=Number(b.effectiveFromBatchYear),to=b.effectiveToBatchYear===null||b.effectiveToBatchYear===""||b.effectiveToBatchYear===undefined?null:Number(b.effectiveToBatchYear);
+        if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)||name.length<3||name.length>160||!Number.isInteger(from)||from<2000||from>2200||(to!==null&&(!Number.isInteger(to)||to<from||to>2200)))return out({error:"Enter valid regulation code, name and effective batch-year range."},400);
+        row={code,name,effective_from_batch_year:from,effective_to_batch_year:to};
+      }else if(kind==="batches"){
+        const label=String(b.label||"").trim().replace(/\s+/g," "),start=Number(b.startYear),end=Number(b.endYear);
+        if(label.length<3||label.length>80||!Number.isInteger(start)||!Number.isInteger(end)||start<2000||end<start||end>2200)return out({error:"Enter a valid intake batch label and year range."},400);
+        row={label,start_year:start,end_year:end};
+      }else{
+        const code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\s+/g," "),shortName=String(b.shortName||"").trim().replace(/\s+/g," "),subjectType=String(b.subjectType||"").trim(),credits=Number(b.credits),internalMax=Number(b.internalMax??20),externalMax=Number(b.externalMax??80),totalMax=Number(b.totalMax??100),hasInternal=b.hasInternal!==false,hasExternal=b.hasExternal!==false;
+        if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)||name.length<3||name.length>160||shortName.length>60||!subjectType||subjectType.length>40||!Number.isFinite(credits)||credits<0||credits>20||!Number.isFinite(internalMax)||internalMax<0||internalMax>100||!Number.isFinite(externalMax)||externalMax<0||externalMax>100||!Number.isFinite(totalMax)||totalMax<0||totalMax>200||Math.abs(internalMax+externalMax-totalMax)>0.001)return out({error:"Enter valid subject details. Assessment maxima must add up to the total maximum."},400);
+        const {data:duplicate}=await db.from("subjects").select("id").ilike("code",code).limit(1);
+        if(duplicate?.length)return out({error:"A subject with this code already exists."},409);
+        row={code,name,short_name:shortName,subject_type:subjectType,credits,internal_max:internalMax,external_max:externalMax,total_max:totalMax,has_internal:hasInternal,has_external:hasExternal};
+      }
+      const {data,error}=await db.from(table).insert(row).select(fields[kind]).single();
+      if(error)return out({error:error.code==="23505"?"A record with this unique code, number or label already exists.":"Could not create "+kind+" record."},error.code==="23505"?409:400);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_"+kind.slice(0,-1)+"_created",entity_type:kind.slice(0,-1),entity_id:data.id,metadata:row});
+      return out({[kind.slice(0,-1)]:data},201);
+    }
+    if(req.method==="PUT"&&id&&uuid(id)){
+      const b=await body(req),patch:any={};
+      if(kind==="semesters"){
+        if(b.label!==undefined){const v=String(b.label).trim().replace(/\s+/g," ");if(v.length<3||v.length>60)return out({error:"Semester label must contain 3–60 characters."},400);patch.label=v;}
+        if(b.isActive!==undefined){if(typeof b.isActive!=="boolean")return out({error:"Invalid active status."},400);patch.is_active=b.isActive;}
+      }else if(kind==="regulations"){
+        if(b.name!==undefined){const v=String(b.name).trim().replace(/\s+/g," ");if(v.length<3||v.length>160)return out({error:"Regulation name must contain 3–160 characters."},400);patch.name=v;}
+        if(b.effectiveToBatchYear!==undefined){const v=b.effectiveToBatchYear===null||b.effectiveToBatchYear===""?null:Number(b.effectiveToBatchYear);if(v!==null&&(!Number.isInteger(v)||v<2000||v>2200))return out({error:"Invalid end year."},400);patch.effective_to_batch_year=v;}
+        if(b.isActive!==undefined){if(typeof b.isActive!=="boolean")return out({error:"Invalid active status."},400);patch.is_active=b.isActive;}
+      }else if(kind==="batches"){
+        if(b.isActive!==undefined){if(typeof b.isActive!=="boolean")return out({error:"Invalid active status."},400);patch.is_active=b.isActive;}
+      }else{
+        if(b.name!==undefined){const v=String(b.name).trim().replace(/\s+/g," ");if(v.length<3||v.length>160)return out({error:"Subject name must contain 3–160 characters."},400);patch.name=v;}
+        if(b.shortName!==undefined)patch.short_name=String(b.shortName).trim().slice(0,60);
+        if(b.subjectType!==undefined){const v=String(b.subjectType).trim();if(!v||v.length>40)return out({error:"Invalid subject type."},400);patch.subject_type=v;}
+        if(b.isActive!==undefined){if(typeof b.isActive!=="boolean")return out({error:"Invalid active status."},400);patch.is_active=b.isActive;}
+      }
+      if(!Object.keys(patch).length)return out({error:"No supported changes supplied."},400);
+      const {data,error}=await db.from(table).update(patch).eq("id",id).select(fields[kind]).maybeSingle();
+      if(error)return out({error:error.code==="23505"?"This register value is already in use.":"Could not update register record."},error.code==="23505"?409:400);
+      if(!data)return out({error:"Register record not found."},404);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_"+kind.slice(0,-1)+"_updated",entity_type:kind.slice(0,-1),entity_id:id,metadata:patch});
+      return out({[kind.slice(0,-1)]:data});
+    }
+    return out({error:"Unsupported academic register operation."},405);
+  }
+
   // CMIS Phase 2B — normalized Faculty and Academic Session master data.
   // These routes are intentionally Super Admin-only; do not expose service-role tables to browser clients.
   if (route === "admin/cmis/faculties" && ["GET","POST"].includes(req.method)) {
