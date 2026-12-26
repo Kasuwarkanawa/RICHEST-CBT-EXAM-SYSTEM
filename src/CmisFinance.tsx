@@ -20,7 +20,7 @@ export default function CmisFinance({token}:Props){
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{
   const [f,s,p]=await Promise.all([cloudRequest('/admin/cmis/finance',token),cloudRequest('/admin/cmis/academic-sessions',token),cloudRequest('/admin/cmis/programmes',token)]);
   setSchedules(f.schedules||[]);setInvoices(f.invoices||[]);setPayments(f.payments||[]);setSessions(s.sessions||[]);setProgrammes(p.programmes||[]);
-  if(!sf.academicSessionId&&s.sessions?.length)setSf(v=>({...v,academicSessionId:s.sessions.find((x:any)=>x.code==='2025/2026')?.id||s.sessions[0].id}));
+  if(!sf.academicSessionId&&s.sessions?.length){const currentSession=s.sessions.find((x:any)=>x.is_current)||s.sessions.find((x:any)=>x.status==='ACTIVE')||s.sessions[0];setSf(v=>({...v,academicSessionId:currentSession.id}));}
  }catch(e){setError(e instanceof Error?e.message:'Could not load Finance Management.');}finally{setLoading(false);}},[token]);
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{if(!printDoc)return;const timer=window.setTimeout(()=>window.print(),180);const done=()=>setPrintDoc(null);window.addEventListener('afterprint',done);return()=>{window.clearTimeout(timer);window.removeEventListener('afterprint',done)};},[printDoc]);
