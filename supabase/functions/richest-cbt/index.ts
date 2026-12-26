@@ -2247,6 +2247,47 @@ Deno.serve(async (req: Request) => {
     return out({error:"Unsupported academic register operation."},405);
   }
 
+  // CMIS — read-only student enrolment readiness audit. Aggregate counts only; no personal records leave the service role.
+  if (req.method === "GET" && route === "admin/cmis/student-enrolment-readiness") {
+    const actor = await admin(req);
+    if (!actor || actor.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can view student enrolment readiness."},403);
+    const [candidates,roster,students,batches,regulations,mappings,semesters,subjects] = await Promise.all([
+      db.from("cbt_candidates").select("id,phone_number,email,photo_url,is_active"),
+      db.from("cbt_student_roster_drafts").select("id,address,status"),
+      db.from("students").select("id",{count:"exact",head:true}),
+      db.from("batches").select("id",{count:"exact",head:true}),
+      db.from("regulations").select("id",{count:"exact",head:true}),
+      db.from("curriculum_mappings").select("id",{count:"exact",head:true}),
+      db.from("semesters").select("id",{count:"exact",head:true}),
+      db.from("subjects").select("id",{count:"exact",head:true})
+    ]);
+    const failed=[candidates,roster,students,batches,regulations,mappings,semesters,subjects].find((x:any)=>x.error);
+    if(failed)return out({error:"Could not complete the student enrolment readiness audit."},500);
+    const candidateRows=candidates.data||[], rosterRows=roster.data||[];
+    const empty=(v:any)=>!String(v??"").trim();
+    const readiness={
+      candidateCount:candidateRows.length,
+      activeCandidateCount:candidateRows.filter((x:any)=>x.is_active).length,
+      missingDateOfBirth:candidateRows.length,
+      missingGender:candidateRows.length,
+      missingPhone:candidateRows.filter((x:any)=>empty(x.phone_number)).length,
+      missingEmail:candidateRows.filter((x:any)=>empty(x.email)).length,
+      missingPhoto:candidateRows.filter((x:any)=>empty(x.photo_url)).length,
+      rosterCount:rosterRows.length,
+      missingAddress:rosterRows.filter((x:any)=>empty(x.address)).length,
+      rosterImported:rosterRows.filter((x:any)=>x.status==="imported").length,
+      rosterNeedsReview:rosterRows.filter((x:any)=>x.status==="needs_review").length,
+      rosterDraft:rosterRows.filter((x:any)=>x.status==="draft").length,
+      normalizedStudentCount:students.count||0,
+      batchCount:batches.count||0,
+      regulationCount:regulations.count||0,
+      curriculumMappingCount:mappings.count||0,
+      semesterCount:semesters.count||0,
+      subjectCount:subjects.count||0
+    };
+    return out({readiness});
+  }
+
   // CMIS Phase 2B — normalized Faculty and Academic Session master data.
   // These routes are intentionally Super Admin-only; do not expose service-role tables to browser clients.
   if (route === "admin/cmis/faculties" && ["GET","POST"].includes(req.method)) {
