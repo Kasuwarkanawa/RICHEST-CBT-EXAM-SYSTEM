@@ -2050,6 +2050,50 @@ Deno.serve(async (req: Request) => {
     return out({ ok: true });
   }
 
+  // CMIS Phase 2D — normalized Department master data, linked to Faculty.
+  if(route==="admin/cmis/departments"&&["GET","POST"].includes(req.method)){
+    const actor=await admin(req);
+    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage the institutional department registry."},403);
+    if(req.method==="GET"){
+      const {data,error}=await db.from("departments").select("id,code,name,short_name,status,faculty_id,created_at,updated_at,faculties(id,code,name)").order("name");
+      if(error)return out({error:"Could not load departments."},500);
+      return out({departments:data||[]});
+    }
+    const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\s+/g," "),shortName=String(b.shortName||"").trim().replace(/\s+/g," "),facultyId=String(b.facultyId||"");
+    if(!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(code)||name.length<3||name.length>160||shortName.length<2||shortName.length>60||!uuid(facultyId))return out({error:"Enter a valid department code, name, short name and select a faculty."},400);
+    const {data:faculty,error:facultyError}=await db.from("faculties").select("id,status").eq("id",facultyId).maybeSingle();
+    if(facultyError)return out({error:"Could not verify the selected faculty."},500);
+    if(!faculty||faculty.status!=="ACTIVE")return out({error:"Select an existing active faculty."},400);
+    const {data,error}=await db.from("departments").insert({code,name,short_name:shortName,faculty_id:facultyId}).select("id,code,name,short_name,status,faculty_id,created_at,updated_at,faculties(id,code,name)").single();
+    if(error)return out({error:error.code==="23505"?"A department with this code already exists.":"Could not create department."},error.code==="23505"?409:500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_department_created",entity_type:"department",entity_id:data.id,metadata:{code,name,facultyId}});
+    return out({department:data},201);
+  }
+  const departmentRoute=route.match(/^admin\/cmis\/departments\/([0-9a-f-]+)$/i);
+  if(departmentRoute&&uuid(departmentRoute[1])&&req.method==="PUT"){
+    const actor=await admin(req);
+    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can update departments."},403);
+    const b=await body(req),patch:any={};
+    if(b.code!==undefined){const code=String(b.code).trim().toUpperCase();if(!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(code))return out({error:"Invalid department code."},400);patch.code=code;}
+    if(b.name!==undefined){const name=String(b.name).trim().replace(/\s+/g," ");if(name.length<3||name.length>160)return out({error:"Department name must contain 3–160 characters."},400);patch.name=name;}
+    if(b.shortName!==undefined){const shortName=String(b.shortName).trim().replace(/\s+/g," ");if(shortName.length<2||shortName.length>60)return out({error:"Department short name must contain 2–60 characters."},400);patch.short_name=shortName;}
+    if(b.facultyId!==undefined){
+      const facultyId=String(b.facultyId);
+      if(!uuid(facultyId))return out({error:"Select a valid faculty."},400);
+      const {data:faculty,error:facultyError}=await db.from("faculties").select("id,status").eq("id",facultyId).maybeSingle();
+      if(facultyError)return out({error:"Could not verify the selected faculty."},500);
+      if(!faculty||faculty.status!=="ACTIVE")return out({error:"Select an existing active faculty."},400);
+      patch.faculty_id=facultyId;
+    }
+    if(b.status!==undefined){if(!["ACTIVE","INACTIVE"].includes(String(b.status)))return out({error:"Invalid department status."},400);patch.status=b.status;}
+    if(!Object.keys(patch).length)return out({error:"No department changes supplied."},400);
+    const {data,error}=await db.from("departments").update(patch).eq("id",departmentRoute[1]).select("id,code,name,short_name,status,faculty_id,created_at,updated_at,faculties(id,code,name)").maybeSingle();
+    if(error)return out({error:error.code==="23505"?"A department with this code already exists.":"Could not update department."},error.code==="23505"?409:400);
+    if(!data)return out({error:"Department not found."},404);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_department_updated",entity_type:"department",entity_id:data.id,metadata:patch});
+    return out({department:data});
+  }
+
   // CMIS Phase 2B — normalized Faculty and Academic Session master data.
   // These routes are intentionally Super Admin-only; do not expose service-role tables to browser clients.
   if (route === "admin/cmis/faculties" && ["GET","POST"].includes(req.method)) {
