@@ -2417,8 +2417,8 @@ Deno.serve(async (req: Request) => {
     if (!actor || actor.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can access Finance Management."},403);
     const [schedules,invoices,payments] = await Promise.all([
       db.from("cmis_fee_schedules").select("id,code,name,academic_session_id,programme_id,level,currency,status,effective_from,effective_to,notes,academic_sessions(code,label),programs(code,name),cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory,sort_order)").order("created_at",{ascending:false}),
-      db.from("cmis_student_invoices").select("id,invoice_number,student_id,academic_session_id,fee_schedule_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,created_at,cbt_candidates(reg_no,full_name,level,course_of_study)").order("created_at",{ascending:false}).limit(100),
-      db.from("cmis_finance_payments").select("id,payment_reference,student_id,amount,currency,payment_method,status,paid_at,confirmed_at,external_reference,evidence_path,notes,created_at,cbt_candidates(reg_no,full_name)").order("created_at",{ascending:false}).limit(100)
+      db.from("cmis_student_invoices").select("id,invoice_number,student_id,academic_session_id,fee_schedule_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,created_at,cbt_candidates(reg_no,full_name,level,course_of_study),cmis_payment_allocations(amount,payment_id)").order("created_at",{ascending:false}).limit(100),
+      db.from("cmis_finance_payments").select("id,payment_reference,student_id,amount,currency,payment_method,status,paid_at,confirmed_at,external_reference,evidence_path,notes,created_at,cbt_candidates(reg_no,full_name),cmis_payment_allocations(amount,invoice_id)").order("created_at",{ascending:false}).limit(100)
     ]);
     if(schedules.error||invoices.error||payments.error)return out({error:"Could not load finance registers."},500);
     return out({schedules:schedules.data||[],invoices:invoices.data||[],payments:payments.data||[]});
@@ -2489,6 +2489,15 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_payment_recorded_pending",entity_type:"finance_payment",entity_id:data.id,metadata:{reference,studentId:student.id,amount,method}});
     return out({payment:data,student},201);
   }
+  if(route===financeRoot+"/allocations"&&req.method==="POST"){
+    const actor=await admin(req);
+    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can allocate payments."},403);
+    const b=await body(req),paymentId=String(b.paymentId||""),invoiceId=String(b.invoiceId||""),amount=Number(b.amount);
+    if(!uuid(paymentId)||!uuid(invoiceId)||!Number.isFinite(amount)||amount<=0||amount>100000000)return out({error:"Select a valid confirmed payment and invoice, and enter a positive amount."},400);
+    const {data,error}=await db.rpc("cmis_allocate_payment",{p_payment_id:paymentId,p_invoice_id:invoiceId,p_amount:amount,p_actor_id:actor.id});
+    if(error){const message=String(error.message||"");const known=["Payment record not found.","Invoice record not found.","Only confirmed payments can be allocated.","Payment and invoice must belong to the same student.","Only issued or partially paid invoices can receive allocations.","Allocation exceeds the unallocated balance of this payment.","Allocation exceeds the outstanding invoice balance.","This payment has already been allocated to this invoice.","Allocation amount must be a positive amount with at most two decimal places."];return out({error:known.find(x=>message.includes(x))||"Payment allocation failed validation. Refresh the registers and retry."},message.includes("not found")?404:409);}
+    return out({allocation:data});
+  }
   const paymentRoute=route.match(/^admin\/cmis\/finance\/payments\/([0-9a-f-]+)$/i);
   if(paymentRoute&&uuid(paymentRoute[1])&&req.method==="PUT"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can confirm or reject payments."},403);
@@ -2496,6 +2505,11 @@ Deno.serve(async (req: Request) => {
     const {data:old,error:oe}=await db.from("cmis_finance_payments").select("id,status,payment_reference,amount,student_id").eq("id",paymentRoute[1]).maybeSingle();if(oe||!old)return out({error:"Payment record not found."},404);
     if(old.status==="REVERSED"||old.status==="REJECTED"||old.status==="CONFIRMED"&&status!=="REVERSED")return out({error:"This payment status transition is not permitted."},409);
     if(status==="REVERSED"&&old.status!=="CONFIRMED")return out({error:"Only a confirmed payment can be reversed."},409);
+    if(status==="REVERSED"){
+      const {count:allocatedCount,error:allocationCheckError}=await db.from("cmis_payment_allocations").select("id",{count:"exact",head:true}).eq("payment_id",old.id);
+      if(allocationCheckError)return out({error:"Could not verify payment allocations before reversal."},500);
+      if((allocatedCount||0)>0)return out({error:"This payment has invoice allocations. Reconcile those allocations through an approved finance reversal workflow before reversing the payment."},409);
+    }
     const patch:any={status,notes:b.notes===undefined?undefined:String(b.notes).slice(0,1000)};if(status==="CONFIRMED"){patch.confirmed_at=new Date().toISOString();patch.confirmed_by=actor.id;}
     const {data,error}=await db.from("cmis_finance_payments").update(patch).eq("id",paymentRoute[1]).eq("status",old.status).select("*").maybeSingle();
     if(error)return out({error:"Could not update payment status."},500);if(!data)return out({error:"Payment status changed concurrently. Refresh and retry."},409);
