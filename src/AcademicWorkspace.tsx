@@ -367,7 +367,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      <div><span>Active CBT Courses</span><b>{courses.length}</b></div>
      <div><span>Active CBT Subjects</span><b>{subjects.filter(x=>x.is_active).length}</b></div>
      <div><span>Student Records in Workspace</span><b>{students.length}</b></div>
-     <div><span>Official Academic Session</span><b>2025/2026</b></div>
+     <div><span>Official Academic Session</span><b>{data.activeAcademicSession||'Not configured'}</b></div>
     </div>
     <div className="academic-overview-summary">
      <h2>Registry migration blockers</h2>
@@ -420,7 +420,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
     {showSubjectForm&&<div className="academic-form-panel"><h3>Add Subject</h3><form className="academic-form-grid" onSubmit={saveSubject}>
      <Field label="Course"><select name="courseId" required defaultValue=""><option value="">Select course</option>{courses.filter(x=>x.is_active).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
      <Field label="Subject Code"><input name="subjectCode" required placeholder="e.g. CHE 101"/></Field><Field label="Subject Name"><input name="subjectName" required placeholder="Subject title"/></Field>
-     <Field label="Level"><select name="level">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field><Field label="Academic Session"><input name="session" required defaultValue="2025/2026"/></Field>
+     <Field label="Level"><select name="level">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field><Field label="Academic Session"><input name="session" required defaultValue={data.activeAcademicSession||'2025/2026'}/></Field>
      <Field label="Semester"><select name="semester"><option>First Semester</option><option>Second Semester</option></select></Field><Field label="Credit Units"><input name="creditUnits" type="number" min="1" max="20" defaultValue="3"/></Field><Field label="Duration Hours"><input name="durationHours" type="number" min="1" max="500" defaultValue="45"/></Field>
      <button className="academic-primary" disabled={busy}>Save Subject</button>
     </form></div>}
@@ -436,7 +436,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      <input type="hidden" name="deliveryMode" value="cbt"/><div className="academic-help"><b>CBT or manual assessment</b><br/>Add A–E questions for CBT delivery. Leave the question builder empty for manually scored Test, Assignment or Classwork. These C/A assessments share 20 marks in total; Semester Exam is 80 marks.</div>
      <Field label="Course"><select name="courseId" required><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
      <Field label="Level"><select name="level">{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field>
-     <Field label="Academic Session"><input name="academicSession" required defaultValue="2025/2026"/></Field>
+     <Field label="Academic Session"><input name="academicSession" required defaultValue={data.activeAcademicSession||'2025/2026'}/></Field>
      <Field label="Semester"><select name="semester"><option>First Semester</option><option>Second Semester</option></select></Field>
      <Field label="Duration (minutes)"><input name="durationMinutes" type="number" min="1" max="600" placeholder="Optional for classwork"/></Field>
      <Field label="Scheduled Start"><input name="startsAt" type="datetime-local"/></Field>
