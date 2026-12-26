@@ -2053,18 +2053,21 @@ Deno.serve(async (req: Request) => {
   // CMIS Phase 3 — Attendance, Venues and Teaching Operations.
   if(route==="admin/cmis/operations"&&req.method==="GET"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can access College Operations."},403);
-    const [venues,sessions,courses,attendance,timetable,allocationCount,enrolmentCount]=await Promise.all([
+    const [venues,sessions,courses,attendance,timetable,allocationCount,enrolmentCount,teachers,subjects,teacherAllocations]=await Promise.all([
       db.from("cmis_venues").select("*").order("name"),
       db.from("academic_sessions").select("id,code,label,status,is_current").order("code",{ascending:false}),
       db.from("cbt_courses").select("id,code,name,levels,is_active").eq("is_active",true).order("name"),
       db.from("cmis_attendance_sessions").select("id,academic_session_id,course_id,level,semester,roster_type,subject_id,attendance_date,starts_at,ends_at,status,created_at").order("attendance_date",{ascending:false}).limit(100),
       db.from("cmis_timetable_entries").select("id,academic_session_id,course_id,level,semester,subject_id,teacher_allocation_id,venue_id,day_of_week,starts_at,ends_at,effective_from,effective_to,status").order("day_of_week").limit(200),
       db.from("cbt_subject_teacher_allocations").select("id",{count:"exact",head:true}).eq("is_active",true),
-      db.from("cbt_candidate_subjects").select("id",{count:"exact",head:true})
+      db.from("cbt_candidate_subjects").select("id",{count:"exact",head:true}),
+      db.from("cbt_admin_profiles").select("user_id,display_name,staff_id,assigned_department,role,status").in("role",["lecturer","teacher"]).eq("status","active").order("display_name"),
+      db.from("cbt_subjects").select("id,course_id,subject_code,subject_name,level,academic_session,semester,is_active").eq("is_active",true).order("subject_code"),
+      db.from("cbt_subject_teacher_allocations").select("id,teacher_user_id,subject_id,course_id,level,academic_session,semester,is_active,created_at").order("created_at",{ascending:false}).limit(1000)
     ]);
-    const failed=[venues,sessions,courses,attendance,timetable].find(x=>x.error);
+    const failed=[venues,sessions,courses,attendance,timetable,teachers,subjects,teacherAllocations].find(x=>x.error);
     if(failed)return out({error:"Could not load College Operations registers."},500);
-    return out({venues:venues.data||[],sessions:sessions.data||[],courses:courses.data||[],attendanceSessions:attendance.data||[],timetableEntries:timetable.data||[],activeTeacherAllocations:allocationCount.count||0,studentSubjectEnrolments:enrolmentCount.count||0});
+    return out({venues:venues.data||[],sessions:sessions.data||[],courses:courses.data||[],attendanceSessions:attendance.data||[],timetableEntries:timetable.data||[],activeTeacherAllocations:allocationCount.count||0,studentSubjectEnrolments:enrolmentCount.count||0,teachers:teachers.data||[],subjects:subjects.data||[],teacherAllocations:teacherAllocations.data||[]});
   }
 
   if(route==="admin/cmis/venues"&&["POST","GET"].includes(req.method)){
