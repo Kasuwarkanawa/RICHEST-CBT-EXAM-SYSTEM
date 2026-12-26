@@ -22,9 +22,9 @@ export default function CmisOperations({token}:Props){
   const d=await cloudRequest('/admin/cmis/operations',token);
   setVenues(d.venues||[]);setCourses(d.courses||[]);setSessions(d.sessions||[]);setAttendance(d.attendanceSessions||[]);setTimetable(d.timetableEntries||[]);
   setActiveAllocations(Number(d.activeTeacherAllocations||0));setSubjectEnrolments(Number(d.studentSubjectEnrolments||0));
-  if(!attendanceForm.academicSessionId&&d.sessions?.length){const current=d.sessions.find((x:AcademicSession)=>x.is_current)||d.sessions.find((x:AcademicSession)=>x.status==='ACTIVE')||d.sessions[0];setAttendanceForm(v=>({...v,academicSessionId:current.id}));}
-  if(!attendanceForm.courseId&&d.courses?.length)setAttendanceForm(v=>({...v,courseId:d.courses[0].id}));
- }catch(e){setError(e instanceof Error?e.message:'Could not load College Operations.');}finally{setLoading(false);}},[token,attendanceForm.academicSessionId,attendanceForm.courseId]);
+  if(d.sessions?.length){const current=d.sessions.find((x:AcademicSession)=>x.is_current)||d.sessions.find((x:AcademicSession)=>x.status==='ACTIVE')||d.sessions[0];setAttendanceForm(v=>({...v,academicSessionId:v.academicSessionId||current.id}));}
+  if(d.courses?.length)setAttendanceForm(v=>({...v,courseId:v.courseId||d.courses[0].id}));
+ }catch(e){setError(e instanceof Error?e.message:'Could not load College Operations.');}finally{setLoading(false);}},[token]);
  useEffect(()=>{void refresh();},[refresh]);
  const selectedSession=attendance.find(x=>x.id===selectedId);
  const courseName=(id:string)=>courses.find(x=>x.id===id)?.name||'—';
