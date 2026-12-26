@@ -2506,9 +2506,9 @@ Deno.serve(async (req: Request) => {
     if(old.status==="REVERSED"||old.status==="REJECTED"||old.status==="CONFIRMED"&&status!=="REVERSED")return out({error:"This payment status transition is not permitted."},409);
     if(status==="REVERSED"&&old.status!=="CONFIRMED")return out({error:"Only a confirmed payment can be reversed."},409);
     if(status==="REVERSED"){
-      const {count:allocatedCount,error:allocationCheckError}=await db.from("cmis_payment_allocations").select("id",{count:"exact",head:true}).eq("payment_id",old.id);
-      if(allocationCheckError)return out({error:"Could not verify payment allocations before reversal."},500);
-      if((allocatedCount||0)>0)return out({error:"This payment has invoice allocations. Reconcile those allocations through an approved finance reversal workflow before reversing the payment."},409);
+      const {data:reversal,error:reversalError}=await db.rpc("cmis_reverse_payment",{p_payment_id:old.id,p_actor_id:actor.id,p_notes:b.notes===undefined?null:String(b.notes).slice(0,1000)});
+      if(reversalError){const message=String(reversalError.message||"");return out({error:message.includes("allocations")?"This payment has invoice allocations. Reconcile those allocations through an approved finance reversal workflow before reversing the payment.":message.includes("Only confirmed")?"Only confirmed payments can be reversed.":"Payment reversal failed. Refresh and retry."},message.includes("not found")?404:409);}
+      return out({payment:reversal});
     }
     const patch:any={status,notes:b.notes===undefined?undefined:String(b.notes).slice(0,1000)};if(status==="CONFIRMED"){patch.confirmed_at=new Date().toISOString();patch.confirmed_by=actor.id;}
     const {data,error}=await db.from("cmis_finance_payments").update(patch).eq("id",paymentRoute[1]).eq("status",old.status).select("*").maybeSingle();
