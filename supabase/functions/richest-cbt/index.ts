@@ -2050,6 +2050,129 @@ Deno.serve(async (req: Request) => {
     return out({ ok: true });
   }
 
+  // CMIS Phase 3 — Attendance, Venues and Teaching Operations.
+  if(route==="admin/cmis/operations"&&req.method==="GET"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can access College Operations."},403);
+    const [venues,sessions,courses,attendance,timetable,allocationCount,enrolmentCount]=await Promise.all([
+      db.from("cmis_venues").select("*").order("name"),
+      db.from("academic_sessions").select("id,code,label,status,is_current").order("code",{ascending:false}),
+      db.from("cbt_courses").select("id,code,name,levels,is_active").eq("is_active",true).order("name"),
+      db.from("cmis_attendance_sessions").select("id,academic_session_id,course_id,level,semester,roster_type,subject_id,attendance_date,starts_at,ends_at,status,created_at").order("attendance_date",{ascending:false}).limit(100),
+      db.from("cmis_timetable_entries").select("id,academic_session_id,course_id,level,semester,subject_id,teacher_allocation_id,venue_id,day_of_week,starts_at,ends_at,effective_from,effective_to,status").order("day_of_week").limit(200),
+      db.from("cbt_subject_teacher_allocations").select("id",{count:"exact",head:true}).eq("is_active",true),
+      db.from("cbt_candidate_subjects").select("id",{count:"exact",head:true})
+    ]);
+    const failed=[venues,sessions,courses,attendance,timetable].find(x=>x.error);
+    if(failed)return out({error:"Could not load College Operations registers."},500);
+    return out({venues:venues.data||[],sessions:sessions.data||[],courses:courses.data||[],attendanceSessions:attendance.data||[],timetableEntries:timetable.data||[],activeTeacherAllocations:allocationCount.count||0,studentSubjectEnrolments:enrolmentCount.count||0});
+  }
+
+  if(route==="admin/cmis/venues"&&["POST","GET"].includes(req.method)){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage venues."},403);
+    if(req.method==="GET"){const {data,error}=await db.from("cmis_venues").select("*").order("name");if(error)return out({error:"Could not load venues."},500);return out({venues:data||[]});}
+    const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\s+/g," "),type=String(b.venueType||"CLASSROOM"),capacity=b.capacity===""||b.capacity===undefined||b.capacity===null?null:Number(b.capacity),location=String(b.location||"").trim().slice(0,160);
+    if(!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(code)||name.length<2||name.length>100||!["CLASSROOM","LECTURE_HALL","LABORATORY","CLINICAL","OTHER"].includes(type)||(capacity!==null&&(!Number.isInteger(capacity)||capacity<1||capacity>5000)))return out({error:"Enter a valid venue code, name, type and capacity."},400);
+    const {data,error}=await db.from("cmis_venues").insert({code,name,venue_type:type,capacity,location:location||null,created_by:actor.id}).select("*").single();
+    if(error)return out({error:error.code==="23505"?"A venue with this code already exists.":"Could not create venue."},error.code==="23505"?409:500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_venue_created",entity_type:"venue",entity_id:data.id,metadata:{code,name,type,capacity}});
+    return out({venue:data},201);
+  }
+  const venueRoute=route.match(/^admin\/cmis\/venues\/([0-9a-f-]+)$/i);
+  if(venueRoute&&uuid(venueRoute[1])&&req.method==="PUT"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can update venues."},403);
+    const b=await body(req),patch:any={};
+    if(b.name!==undefined){const v=String(b.name).trim().replace(/\s+/g," ");if(v.length<2||v.length>100)return out({error:"Venue name must contain 2–100 characters."},400);patch.name=v;}
+    if(b.venueType!==undefined){const v=String(b.venueType);if(!["CLASSROOM","LECTURE_HALL","LABORATORY","CLINICAL","OTHER"].includes(v))return out({error:"Invalid venue type."},400);patch.venue_type=v;}
+    if(b.capacity!==undefined){const v=b.capacity===""||b.capacity===null?null:Number(b.capacity);if(v!==null&&(!Number.isInteger(v)||v<1||v>5000))return out({error:"Venue capacity must be between 1 and 5000."},400);patch.capacity=v;}
+    if(b.location!==undefined)patch.location=String(b.location).trim().slice(0,160)||null;
+    if(b.status!==undefined){if(!["ACTIVE","INACTIVE"].includes(String(b.status)))return out({error:"Invalid venue status."},400);patch.status=b.status;}
+    if(!Object.keys(patch).length)return out({error:"No venue changes supplied."},400);
+    const {data,error}=await db.from("cmis_venues").update(patch).eq("id",venueRoute[1]).select("*").maybeSingle();
+    if(error)return out({error:"Could not update venue."},500);if(!data)return out({error:"Venue not found."},404);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_venue_updated",entity_type:"venue",entity_id:data.id,metadata:{changes:Object.keys(patch)}});
+    return out({venue:data});
+  }
+
+  if(route==="admin/cmis/attendance/sessions"&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can create attendance sessions."},403);
+    const b=await body(req),sessionId=String(b.academicSessionId||""),courseId=String(b.courseId||""),level=String(b.level||""),date=String(b.attendanceDate||""),rosterType=String(b.rosterType||"CLASS");
+    if(!uuid(sessionId)||!uuid(courseId)||!["100L","200L","300L"].includes(level)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!["CLASS","SUBJECT"].includes(rosterType))return out({error:"Select an academic session, course, level and valid attendance date."},400);
+    if(rosterType!=="CLASS")return out({error:"Subject attendance is not enabled yet because verified student-subject enrolment is not available. Use Class Attendance for now."},409);
+    const [{data:session},{data:course}]=await Promise.all([
+      db.from("academic_sessions").select("id,code,status").eq("id",sessionId).maybeSingle(),
+      db.from("cbt_courses").select("id,name,is_active,levels").eq("id",courseId).maybeSingle()
+    ]);
+    if(!session||session.status!=="ACTIVE")return out({error:"Select an active academic session."},400);
+    if(!course||course.is_active===false||!(course.levels||[]).includes(level))return out({error:"The selected course is not active for this level."},400);
+    const {count:rosterCount,error:rosterError}=await db.from("cbt_candidates").select("id",{count:"exact",head:true}).eq("is_active",true).eq("course_of_study",course.name).eq("level",level).eq("session",session.code);
+    if(rosterError)return out({error:"Could not verify the class roster."},500);
+    if(!rosterCount)return out({error:"No active students were found for this course, level and academic session."},409);
+    const startsAt=b.startsAt?String(b.startsAt):null,endsAt=b.endsAt?String(b.endsAt):null;
+    if((startsAt&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(startsAt))||(endsAt&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(endsAt))||(startsAt&&endsAt&&endsAt<=startsAt)||Boolean(startsAt)!==Boolean(endsAt))return out({error:"Enter a valid start and end time."},400);
+    const {data,error}=await db.from("cmis_attendance_sessions").insert({academic_session_id:sessionId,course_id:courseId,level,semester:String(b.semester||"").slice(0,40)||null,roster_type:"CLASS",attendance_date:date,starts_at:startsAt,ends_at:endsAt,notes:String(b.notes||"").slice(0,1000)||null,created_by:actor.id}).select("*").single();
+    if(error)return out({error:"Could not create attendance session."},500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_attendance_session_created",entity_type:"attendance_session",entity_id:data.id,metadata:{courseId,level,academicSession:session.code,date,rosterCount}});
+    return out({attendanceSession:data,rosterCount},201);
+  }
+
+  const attendanceRosterRoute=route.match(/^admin\/cmis\/attendance\/sessions\/([0-9a-f-]+)\/roster$/i);
+  if(attendanceRosterRoute&&uuid(attendanceRosterRoute[1])&&req.method==="GET"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can view attendance rosters."},403);
+    const {data:session,error}=await db.from("cmis_attendance_sessions").select("*,academic_sessions(code,label),cbt_courses(name,code)").eq("id",attendanceRosterRoute[1]).maybeSingle();
+    if(error)return out({error:"Could not load attendance session."},500);if(!session)return out({error:"Attendance session not found."},404);
+    if(session.roster_type!=="CLASS")return out({error:"Subject attendance roster is not enabled until verified enrolment is available."},409);
+    const [{data:candidates,error:candidateError},{data:marks,error:markError}]=await Promise.all([
+      db.from("cbt_candidates").select("id,reg_no,full_name,level,course_of_study,session").eq("is_active",true).eq("course_of_study",session.cbt_courses.name).eq("level",session.level).eq("session",session.academic_sessions.code).order("full_name"),
+      db.from("cmis_attendance_records").select("candidate_id,attendance_status,notes").eq("attendance_session_id",session.id)
+    ]);
+    if(candidateError||markError)return out({error:"Could not load the attendance roster."},500);
+    const marksById=new Map((marks||[]).map((x:any)=>[x.candidate_id,x]));
+    return out({attendanceSession:session,students:(candidates||[]).map((x:any)=>({id:x.id,regNo:x.reg_no,fullName:x.full_name,level:x.level,mark:marksById.get(x.id)||null})),markedCount:(marks||[]).length});
+  }
+
+  const attendanceActionRoute=route.match(/^admin\/cmis\/attendance\/sessions\/([0-9a-f-]+)\/(open|marks|submit|approve|lock)$/i);
+  if(attendanceActionRoute&&uuid(attendanceActionRoute[1])){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage attendance sessions."},403);
+    const id=attendanceActionRoute[1],action=attendanceActionRoute[2];
+    if(action==="marks"&&req.method==="POST"){
+      const b=await body(req),rows=Array.isArray(b.rows)?b.rows:[];
+      if(!rows.length||rows.length>500)return out({error:"Submit between 1 and 500 student marks."},400);
+      const normalized=rows.map((x:any)=>({candidate_id:String(x.candidateId||""),attendance_status:String(x.status||"").toUpperCase(),reason:String(x.reason||"").slice(0,1000)}));
+      if(normalized.some((x:any)=>!uuid(x.candidate_id)||!["PRESENT","ABSENT","LATE","EXCUSED"].includes(x.attendance_status)))return out({error:"One or more attendance marks are invalid."},400);
+      const {data,error}=await db.rpc("cmis_save_attendance_marks",{p_session_id:id,p_actor_id:actor.id,p_rows:normalized});
+      if(error)return out({error:error.message||"Could not save attendance marks."},400);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_attendance_marks_saved",entity_type:"attendance_session",entity_id:id,metadata:data||{}});
+      return out({result:data});
+    }
+    if(action==="open"&&req.method==="POST"){
+      const {data:current}=await db.from("cmis_attendance_sessions").select("id,status,roster_type").eq("id",id).maybeSingle();
+      if(!current)return out({error:"Attendance session not found."},404);if(current.status!=="DRAFT")return out({error:"Only a DRAFT attendance session can be opened."},409);
+      if(current.roster_type!=="CLASS")return out({error:"Subject attendance is not enabled until verified enrolment is available."},409);
+      const {data,error}=await db.from("cmis_attendance_sessions").update({status:"OPEN"}).eq("id",id).eq("status","DRAFT").select("id,status").maybeSingle();
+      if(error)return out({error:"Could not open attendance session."},500);if(!data)return out({error:"Attendance session changed. Refresh and retry."},409);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_attendance_session_opened",entity_type:"attendance_session",entity_id:id});
+      return out({attendanceSession:data});
+    }
+    if(action==="submit"&&req.method==="POST"){
+      const {data,error}=await db.rpc("cmis_submit_attendance_session",{p_session_id:id,p_actor_id:actor.id});
+      if(error)return out({error:error.message||"Could not submit attendance session."},409);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_attendance_session_submitted",entity_type:"attendance_session",entity_id:id,metadata:data||{}});
+      return out({attendanceSession:data});
+    }
+    if(action==="approve"&&req.method==="POST"){
+      const {data,error}=await db.from("cmis_attendance_sessions").update({status:"APPROVED",approved_by:actor.id,approved_at:new Date().toISOString()}).eq("id",id).eq("status","SUBMITTED").select("id,status").maybeSingle();
+      if(error)return out({error:"Could not approve attendance session."},500);if(!data)return out({error:"Only a SUBMITTED attendance session can be approved."},409);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_attendance_session_approved",entity_type:"attendance_session",entity_id:id});
+      return out({attendanceSession:data});
+    }
+    if(action==="lock"&&req.method==="POST"){
+      const {data,error}=await db.from("cmis_attendance_sessions").update({status:"LOCKED",locked_by:actor.id,locked_at:new Date().toISOString()}).eq("id",id).eq("status","APPROVED").select("id,status").maybeSingle();
+      if(error)return out({error:"Could not lock attendance session."},500);if(!data)return out({error:"Only an APPROVED attendance session can be locked."},409);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_attendance_session_locked",entity_type:"attendance_session",entity_id:id});
+      return out({attendanceSession:data});
+    }
+  }
+
   // CMIS Phase 2E — Programme Register, linked to normalized Department master data.
   if(route==="admin/cmis/programmes"&&["GET","POST"].includes(req.method)){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage the institutional programme registry."},403);
