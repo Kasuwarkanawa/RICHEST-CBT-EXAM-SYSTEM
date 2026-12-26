@@ -59,12 +59,10 @@ begin
   if p_amount > v_invoice_remaining then
     raise exception using errcode='22023', message='Allocation exceeds the outstanding invoice balance.';
   end if;
-  if exists(select 1 from public.cmis_payment_allocations where payment_id=p_payment_id and invoice_id=p_invoice_id) then
-    raise exception using errcode='23505', message='This payment has already been allocated to this invoice. Use a different payment or invoice.';
-  end if;
-
   insert into public.cmis_payment_allocations(payment_id,invoice_id,amount)
   values(p_payment_id,p_invoice_id,p_amount)
+  on conflict (payment_id,invoice_id)
+  do update set amount=public.cmis_payment_allocations.amount+excluded.amount
   returning id into v_allocation_id;
 
   v_invoice_allocated := round(v_invoice_allocated+p_amount,2);
