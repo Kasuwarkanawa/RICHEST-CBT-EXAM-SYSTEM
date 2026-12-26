@@ -908,13 +908,31 @@ Deno.serve(async (req: Request) => {
       const email=String(request.email||"").trim().toLowerCase();
       if(!/^\S+@\S+\.\S+$/.test(email))return out({error:"A valid student email is required before portal access can be activated."},400);
       const {data:priorCandidate}=await db.from("cbt_candidates").select("id,is_active").eq("reg_no",request.reg_no).maybeSingle();
-      const {data:portalAuth,error:portalAuthError}=await db.auth.admin.createUser({email,password:newAccessToken(),email_confirm:false});
-      if(portalAuthError||!portalAuth.user)return out({error:"Could not create the secure student portal account. The email may already belong to another account; contact the Super Admin to resolve it."},409);
+      // Recover an earlier approval attempt that created the portal link but failed while enrolling subjects.
+      // Never attach an existing Auth identity to a different candidate or silently reactivate a suspended profile.
+      const {data:portalProfiles,error:portalProfileError}=await db.from("cbt_student_portal_profiles").select("user_id,student_id,email,status").eq("email",email).limit(2);
+      if(portalProfileError)return out({error:"Could not check for an existing student portal link. No new account was created."},500);
+      if((portalProfiles||[]).length>1)return out({error:"More than one portal profile uses this email. Ask the Super Admin to reconcile the duplicate before approval."},409);
+      const existingPortal=(portalProfiles||[])[0]||null;
+      if(existingPortal&&(existingPortal.status!=="active"||!priorCandidate||existingPortal.student_id!==priorCandidate.id))return out({error:"This email is already linked to a different or suspended student portal profile. Ask the Super Admin to reconcile it before approval."},409);
+      let portalUserId:string;
+      let newlyCreatedAuthUserId:string|null=null;
+      if(existingPortal){
+        portalUserId=existingPortal.user_id;
+      }else{
+        const {data:portalAuth,error:portalAuthError}=await db.auth.admin.createUser({email,password:newAccessToken(),email_confirm:false});
+        if(portalAuthError||!portalAuth.user)return out({error:"Could not create the secure student portal account. The email may already belong to another account; contact the Super Admin to resolve it."},409);
+        portalUserId=portalAuth.user.id;
+        newlyCreatedAuthUserId=portalAuth.user.id;
+      }
       const initial=await makeStudentPassword(request.reg_no);
       const {data:candidate,error:candidateError}=await db.from("cbt_candidates").upsert({reg_no:request.reg_no,full_name:request.full_name,department:course?.department||"",course_of_study:course?.name||"",level:request.level,session:request.session,academic_year:request.academic_year,photo_url:request.photo_url,phone_number:request.phone_number,email:email,password_hash:request.pin_hash&&request.pin_salt?request.pin_hash:initial.hash,password_salt:request.pin_hash&&request.pin_salt?request.pin_salt:initial.salt,pin_reset_required:!(request.pin_hash&&request.pin_salt),pin_failed_attempts:0,pin_locked_until:null,is_active:true,updated_at:now},{onConflict:"reg_no"}).select("id").single();
-      if(candidateError||!candidate){await db.auth.admin.deleteUser(portalAuth.user.id);return out({error:"Could not activate the student CBT account."},400);}
-      const {error:portalLinkError}=await db.from("cbt_student_portal_profiles").insert({user_id:portalAuth.user.id,student_id:candidate.id,email,status:"active"});
-      if(portalLinkError){await db.auth.admin.deleteUser(portalAuth.user.id);if(!priorCandidate)await db.from("cbt_candidates").update({is_active:false,updated_at:now}).eq("id",candidate.id);return out({error:"The student CBT account was prepared, but secure portal linking failed. Do not approve again; contact the Super Admin to reconcile the account."},500);}
+      if(candidateError||!candidate){if(newlyCreatedAuthUserId)await db.auth.admin.deleteUser(newlyCreatedAuthUserId);return out({error:"Could not activate the student CBT account."},400);}
+      if(existingPortal&&candidate.id!==existingPortal.student_id)return out({error:"The existing portal account does not match the activated student record. Ask the Super Admin to reconcile it."},409);
+      if(!existingPortal){
+        const {error:portalLinkError}=await db.from("cbt_student_portal_profiles").insert({user_id:portalUserId,student_id:candidate.id,email,status:"active"});
+        if(portalLinkError){if(newlyCreatedAuthUserId)await db.auth.admin.deleteUser(newlyCreatedAuthUserId);if(!priorCandidate)await db.from("cbt_candidates").update({is_active:false,updated_at:now}).eq("id",candidate.id);return out({error:"The student CBT account was prepared, but secure portal linking failed. No approval was completed; contact the Super Admin before retrying."},500);}
+      }
       const rows=(request.selected_subject_ids||[]).map((subjectId:string)=>({candidate_id:candidate.id,subject_id:subjectId,academic_session:request.session,semester:request.semester||"First Semester"}));
       if(rows.length){const {error:subjectError}=await db.from("cbt_candidate_subjects").upsert(rows,{onConflict:"candidate_id,subject_id,academic_session,semester"});if(subjectError)return out({error:"Portal account created, but subject enrolment needs administrator review."},500);}
     }
