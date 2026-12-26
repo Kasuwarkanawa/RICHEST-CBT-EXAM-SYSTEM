@@ -232,7 +232,7 @@ async function syncOnlineCbtResult(result: any): Promise<boolean> {
     const caRows = relevant.filter((x: any) => ["Classwork", "Assignment", "Test (CA)"].includes(x.assessment_type) || ["CA1","CA2"].includes(String(x.result_component||"").toUpperCase()));
     const ca = { score: caRows.reduce((n: number, x: any) => n + (scoreMap.get(x.id) || 0), 0), max: 20 };
     const ex = { score: relevant.filter((x:any) => x.assessment_type === "Semester Exam").reduce((n:number,x:any) => n + (scoreMap.get(x.id)||0),0), max: 80 };
-    const cw = { score: 0, max: 0 };
+    const cw = { score: 0, max: 10 };
     const { error: aggregateError } = await db.from("cbt_academic_results").upsert({
       student_id: student.id, course_id: assessment.course_id, level: assessment.level,
       academic_session: assessment.academic_session, semester: assessment.semester,
