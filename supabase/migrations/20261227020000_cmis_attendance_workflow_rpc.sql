@@ -18,7 +18,7 @@ declare
   v_saved integer := 0;
   v_corrected integer := 0;
 begin
-  if p_actor_id is null or jsonb_typeof(p_rows) <> 'array'
+  if p_actor_id is null or p_rows is null or jsonb_typeof(p_rows) <> 'array'
      or jsonb_array_length(p_rows) < 1 or jsonb_array_length(p_rows) > 500 then
     raise exception using errcode='22023', message='Submit between 1 and 500 attendance marks.';
   end if;
@@ -51,7 +51,7 @@ begin
       as x(candidate_id uuid, attendance_status text, reason text)
   loop
     v_candidate_id := v_item.candidate_id;
-    if v_candidate_id is null or v_item.attendance_status not in ('PRESENT','ABSENT','LATE','EXCUSED') then
+    if v_candidate_id is null or coalesce(v_item.attendance_status,'') not in ('PRESENT','ABSENT','LATE','EXCUSED') then
       raise exception using errcode='22023', message='Each mark needs a valid student and attendance status.';
     end if;
 
