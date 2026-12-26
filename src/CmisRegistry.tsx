@@ -29,7 +29,7 @@ export default function CmisRegistry({token}:Props) {
  const [editingDepartment,setEditingDepartment]=useState<Department|null>(null);
  const [editingProgramme,setEditingProgramme]=useState<Programme|null>(null);
  const [facultyForm,setFacultyForm]=useState({code:'',name:'',shortName:''});
- const [sessionForm,setSessionForm]=useState({code:'2025/2026',label:'2025/2026 Academic Session',startDate:'',endDate:''});
+ const [sessionForm,setSessionForm]=useState({code:'',label:'',startDate:'',endDate:''});
  const [departmentForm,setDepartmentForm]=useState({code:'',name:'',shortName:'',facultyId:''});
  const [programmeForm,setProgrammeForm]=useState({code:'',name:'',shortName:'',degreeType:'ND',durationInSemesters:'6',departmentId:''});
 
