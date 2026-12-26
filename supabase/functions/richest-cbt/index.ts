@@ -2247,12 +2247,58 @@ Deno.serve(async (req: Request) => {
     return out({error:"Unsupported academic register operation."},405);
   }
 
+  // CMIS — Super Admin-only student profile verification. Candidate identity and CBT credentials remain intact.
+  const studentProfileRoute=route.match(/^admin\/cmis\/student-profiles(?:\/([0-9a-f-]+))?$/i);
+  if(studentProfileRoute){
+    const actor=await admin(req);
+    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can verify student profiles."},403);
+    const id=studentProfileRoute[1];
+    if(req.method==="GET"&&!id){
+      const {data,error}=await db.from("cbt_candidates")
+        .select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,phone_number,email,photo_url,date_of_birth,gender,is_active")
+        .order("reg_no",{ascending:true});
+      if(error)return out({error:"Could not load student profile verification records."},500);
+      return out({students:data||[]});
+    }
+    if(req.method==="PUT"&&id&&uuid(id)){
+      const b=await body(req),patch:any={};
+      if(b.dateOfBirth!==undefined){
+        const value=b.dateOfBirth===null||b.dateOfBirth===""?null:String(b.dateOfBirth);
+        if(value!==null&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||value>new Date().toISOString().slice(0,10)))return out({error:"Enter a valid date of birth that is not in the future."},400);
+        patch.date_of_birth=value;
+      }
+      if(b.gender!==undefined){
+        const value=b.gender===null||b.gender===""?null:String(b.gender);
+        if(value!==null&&!["Male","Female","Other"].includes(value))return out({error:"Select a valid gender value."},400);
+        patch.gender=value;
+      }
+      if(b.phoneNumber!==undefined){
+        const value=String(b.phoneNumber||"").trim();
+        if(value.length>30||value&&!/^\+?[0-9 ()-]{7,30}$/.test(value))return out({error:"Enter a valid phone number."},400);
+        patch.phone_number=value;
+      }
+      if(b.email!==undefined){
+        const value=String(b.email||"").trim().toLowerCase();
+        if(value.length>160||value&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))return out({error:"Enter a valid email address."},400);
+        patch.email=value;
+      }
+      if(!Object.keys(patch).length)return out({error:"No profile fields were supplied."},400);
+      const {data,error}=await db.from("cbt_candidates").update(patch).eq("id",id)
+        .select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,phone_number,email,photo_url,date_of_birth,gender,is_active").maybeSingle();
+      if(error)return out({error:"Could not save student profile verification details."},400);
+      if(!data)return out({error:"Student record not found."},404);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_student_profile_verified",entity_type:"cbt_candidate",entity_id:id,metadata:{updated_fields:Object.keys(patch)}});
+      return out({student:data});
+    }
+    return out({error:"Unsupported student profile verification operation."},405);
+  }
+
   // CMIS — read-only student enrolment readiness audit. Aggregate counts only; no personal records leave the service role.
   if (req.method === "GET" && route === "admin/cmis/student-enrolment-readiness") {
     const actor = await admin(req);
     if (!actor || actor.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can view student enrolment readiness."},403);
     const [candidates,roster,students,batches,regulations,mappings,semesters,subjects] = await Promise.all([
-      db.from("cbt_candidates").select("id,phone_number,email,photo_url,is_active"),
+      db.from("cbt_candidates").select("id,phone_number,email,photo_url,is_active,date_of_birth,gender"),
       db.from("cbt_student_roster_drafts").select("id,address,status"),
       db.from("students").select("id",{count:"exact",head:true}),
       db.from("batches").select("id",{count:"exact",head:true}),
@@ -2268,8 +2314,8 @@ Deno.serve(async (req: Request) => {
     const readiness={
       candidateCount:candidateRows.length,
       activeCandidateCount:candidateRows.filter((x:any)=>x.is_active).length,
-      missingDateOfBirth:candidateRows.length,
-      missingGender:candidateRows.length,
+      missingDateOfBirth:candidateRows.filter((x:any)=>!x.date_of_birth).length,
+      missingGender:candidateRows.filter((x:any)=>empty(x.gender)).length,
       missingPhone:candidateRows.filter((x:any)=>empty(x.phone_number)).length,
       missingEmail:candidateRows.filter((x:any)=>empty(x.email)).length,
       missingPhoto:candidateRows.filter((x:any)=>empty(x.photo_url)).length,
