@@ -165,6 +165,7 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
   finally{setLoading(false);}
  },[token,courseId,pinCourseId]);
  useEffect(()=>{if(active)void loadData();},[active,loadData]);
+ useEffect(()=>{const current=data.activeAcademicSession;if(!current)return;setSession(v=>v==='2025/2026'?current:v);setStatementSession(v=>v==='2025/2026'?current:v);setNoticeSession(v=>v==='2025/2026'?current:v);setPinSession(v=>v==='2025/2026'?current:v);},[data.activeAcademicSession]);
  const students:AnyRow[]=data.students||[],courses:AnyRow[]=data.courses||[],assessments:AnyRow[]=data.assessments||[],results:AnyRow[]=data.academicResults||[],subjectResults:AnyRow[]=data.subjectResults||[],allocations:AnyRow[]=data.teacherAllocations||[];
  const selectedAssessment=assessments.find(x=>x.id===assessmentId);
  const eligibleStudents=useMemo(()=>students.filter(s=>s.isActive!==false&&(!selectedAssessment||(s.level===selectedAssessment.level&&s.session===selectedAssessment.academic_session&&s.courseOfStudy===courses.find(c=>c.id===selectedAssessment.course_id)?.name))),[students,selectedAssessment,courses]);
