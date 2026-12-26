@@ -106,7 +106,22 @@ export default function CmisRegistry({token}:Props) {
  return <section className="cmis-registry">
   <header className="cmis-registry-heading"><div><span className="cmis-eyebrow">SUPER ADMIN CONTROL PANEL / ACADEMIC REGISTRY</span><h2>Institutional Academic Registry</h2><p>Manage official faculties and academic sessions. Existing CBT courses, subjects and student records remain separate until approved mapping is completed.</p></div><button type="button" className="cmis-refresh" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
   <div className="cmis-summary"><article><Building2/><span>FACULTIES</span><b>{faculties.length}</b></article><article><Users/><span>DEPARTMENTS</span><b>{departments.length}</b></article><article><CalendarDays/><span>ACADEMIC SESSIONS</span><b>{sessions.length}</b></article><article><span className="cmis-current-dot"/><span>CURRENT SESSION</span><b>{sessions.find(s=>s.is_current)?.label||'Not configured'}</b></article></div>
-  <nav className="cmis-tabs" aria-label="Academic registry sections"><button className={tab==='faculties'?'active':''} onClick={()=>setTab('faculties')}><Building2 size={16}/> Faculties</button><button className={tab==='departments'?'active':''} onClick={()=>setTab('departments')}><Users size={16}/> Departments</button><button className={tab==='programmes'?'active':''} onClick={()=>setTab('programmes')}><GraduationCap size={16}/> Programmes</button><button className={tab==='sessions'?'active':''} onClick={()=>setTab('sessions')}><CalendarDays size={16}/> Academic Sessions</button><button className={tab==='curriculum'?'active':''} onClick={()=>setTab('curriculum')}><GraduationCap size={16}/> Curriculum & Subjects</button><button className={tab==='student-records'?'active':''} onClick={()=>setTab('student-records')}><Users size={16}/> Student Records</button><button className={tab==='student-readiness'?'active':''} onClick={()=>setTab('student-readiness')}><Users size={16}/> Enrolment Readiness</button><button className={tab==='student-verification'?'active':''} onClick={()=>setTab('student-verification')}><Users size={16}/> Profile Verification</button></nav>
+  <nav className="cmis-tabs cmis-registry-nav" aria-label="Academic registry sections">
+   <div className="cmis-tab-group"><span className="cmis-tab-group-label">College Structure</span>
+    <button type="button" className={tab==='faculties'?'active':''} onClick={()=>setTab('faculties')}><Building2 size={16}/> Faculties</button>
+    <button type="button" className={tab==='departments'?'active':''} onClick={()=>setTab('departments')}><Users size={16}/> Departments</button>
+    <button type="button" className={tab==='programmes'?'active':''} onClick={()=>setTab('programmes')}><GraduationCap size={16}/> Programmes</button>
+    <button type="button" className={tab==='sessions'?'active':''} onClick={()=>setTab('sessions')}><CalendarDays size={16}/> Academic Sessions</button>
+   </div>
+   <div className="cmis-tab-group"><span className="cmis-tab-group-label">Academic Setup</span>
+    <button type="button" className={tab==='curriculum'?'active':''} onClick={()=>setTab('curriculum')}><GraduationCap size={16}/> Curriculum & Subjects</button>
+   </div>
+   <div className="cmis-tab-group"><span className="cmis-tab-group-label">Student Administration</span>
+    <button type="button" className={tab==='student-records'?'active':''} onClick={()=>setTab('student-records')}><Users size={16}/> Student Records</button>
+    <button type="button" className={tab==='student-readiness'?'active':''} onClick={()=>setTab('student-readiness')}><Users size={16}/> Enrolment Readiness</button>
+    <button type="button" className={tab==='student-verification'?'active':''} onClick={()=>setTab('student-verification')}><Users size={16}/> Profile Verification</button>
+   </div>
+  </nav>
   {error&&<div className="cmis-message error" role="alert">{error}</div>}{notice&&<div className="cmis-message success" role="status">{notice}</div>}
   {tab==='curriculum'?<CmisAcademicSetup token={token}/>:null}
   {tab==='student-records'?<StudentAdminTools token={token} permissions={{students:true,courses:true,assessments:true,admissions:true,admins:true,settings:true,cbt:true}}/>:null}
