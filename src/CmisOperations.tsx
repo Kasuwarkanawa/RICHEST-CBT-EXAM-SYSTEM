@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {CalendarDays,ClipboardCheck,DoorOpen,RefreshCw,Plus,CheckCircle,AlertCircle,Users,Clock,Lock,Unlock,Save} from 'lucide-react';
 import {cloudRequest} from './cloud';
+import CmisTeacherAllocations from './CmisTeacherAllocations';
 import './cmis-operations.css';
 type Props={token:string};
 type Venue={id:string;code:string;name:string;venue_type:string;capacity:number|null;location:string|null;status:'ACTIVE'|'INACTIVE'};
@@ -41,6 +42,7 @@ export default function CmisOperations({token}:Props){
   <header className="cmis-operations-head"><div><span>SUPER ADMIN CONTROL PANEL / COLLEGE OPERATIONS</span><h2>Attendance & Timetable</h2><p>Manage class attendance, venues and teaching timetable readiness.</p></div><button type="button" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
   {error&&<div className="cmis-operations-alert error"><AlertCircle size={17}/>{error}</div>}{notice&&<div className="cmis-operations-alert success"><CheckCircle size={17}/>{notice}</div>}
   <div className="cmis-operations-stats"><article><Users/><span>ACTIVE CLASS ROSTER</span><b>Live</b><small>Verified active CBT candidates</small></article><article><DoorOpen/><span>VENUES</span><b>{venues.length}</b><small>{venues.filter(v=>v.status==='ACTIVE').length} active</small></article><article><ClipboardCheck/><span>ATTENDANCE SESSIONS</span><b>{attendance.length}</b><small>{attendance.filter(x=>x.status==='SUBMITTED').length} awaiting approval</small></article><article><CalendarDays/><span>TIMETABLE ENTRIES</span><b>{timetable.length}</b><small>{timetable.filter(x=>x.status==='PUBLISHED').length} published</small></article></div>
+  <CmisTeacherAllocations token={token}/>
   <div className="cmis-operations-grid">
    <form className="cmis-operations-panel" onSubmit={createVenue}>
     <div className="cmis-operations-panel-title"><DoorOpen/><div><h3>Venue Register</h3><p>Create classrooms, lecture halls, labs and clinical venues.</p></div></div>
