@@ -737,11 +737,16 @@ Deno.serve(async (req: Request) => {
       : {data:[],error:null};
     if(lettersResult.error)return out({error:"Student dashboard records could not be loaded. Contact the Registry."},500);
     const photo=accessType==="student_pin"?await signedStudentPhoto(student.photo_url):"";
+    const [financeInvoicesResult,financePaymentsResult]=accessType==="student_pin"?await Promise.all([
+      db.from("cmis_student_invoices").select("id,invoice_number,academic_session_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,cmis_student_invoice_items(item_code,item_name,quantity,unit_amount,line_total),cmis_payment_allocations(amount,payment_id)").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100),
+      db.from("cmis_finance_payments").select("id,payment_reference,amount,currency,payment_method,status,paid_at,confirmed_at,cmis_payment_allocations(amount,invoice_id)").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100)
+    ]):[{data:[],error:null},{data:[],error:null}];
+    if(financeInvoicesResult.error||financePaymentsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
     const studentSummary=accessType==="scratch_card"
       ? {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year}
       : {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo};
     const enrolledSubjects=(enrolledRows||[]).filter((row:any)=>row.cbt_subjects).map((row:any)=>({...row.cbt_subjects,academic_session:row.academic_session,semester:row.semester}));
-    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[]});
+    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
