@@ -27,7 +27,7 @@ export default function CmisStudentVerification({token}:Props){
   const q=search.trim().toLowerCase();if(!q)return rows;
   return rows.filter(s=>[s.reg_no,s.full_name,s.department,s.course_of_study,s.level].some(v=>String(v||'').toLowerCase().includes(q)));
  },[rows,search]);
- const complete=(s:Student)=>Boolean(s.date_of_birth&&s.gender&&s.phone_number&&s.email);
+ const complete=(s:Student)=>Boolean(s.date_of_birth&&s.gender&&s.phone_number&&s.email&&s.photo_url);
  const edit=(s:Student)=>{setSelected(s);setForm({dateOfBirth:s.date_of_birth||'',gender:s.gender||'',phoneNumber:s.phone_number||'',email:s.email||''});setError('');setNotice('');};
  const save=async(e:React.FormEvent)=>{
   e.preventDefault();if(!selected)return;setSaving(true);setError('');setNotice('');
@@ -45,7 +45,7 @@ export default function CmisStudentVerification({token}:Props){
   <div className="cmis-verify-layout">
    <div className="cmis-table-panel">
     <div className="cmis-verify-toolbar"><label className="cmis-verify-search"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, registration number, programme or level"/></label><span>{filtered.length} records</span></div>
-    {loading?<p className="cmis-empty">Loading student records…</p>:filtered.length===0?<p className="cmis-empty">No matching student records.</p>:<div className="cmis-table-wrap"><table><thead><tr><th>Student</th><th>Programme / Level</th><th>Session</th><th>Profile</th><th>Action</th></tr></thead><tbody>{filtered.map(s=><tr key={s.id}><td><b>{s.full_name}</b><small>{s.reg_no}</small></td><td>{s.course_of_study}<small>{s.department} · {s.level}</small></td><td>{s.session||s.academic_year}</td><td><span className={'cmis-verify-state '+(complete(s)?'complete':'pending')}>{complete(s)?<CheckCircle2 size={13}/>:<AlertCircle size={13}/>} {complete(s)?'Complete':'Incomplete'}</span><small>{[s.date_of_birth?'DOB':'DOB missing',s.gender?'Gender':'Gender missing',s.phone_number?'Phone':'Phone missing',s.email?'Email':'Email missing'].join(' · ')}</small></td><td><button type="button" className="cmis-verify-edit" onClick={()=>edit(s)}><UserCheck size={14}/> Verify</button></td></tr>)}</tbody></table></div>}
+    {loading?<p className="cmis-empty">Loading student records…</p>:filtered.length===0?<p className="cmis-empty">No matching student records.</p>:<div className="cmis-table-wrap"><table><thead><tr><th>Student</th><th>Programme / Level</th><th>Session</th><th>Profile</th><th>Action</th></tr></thead><tbody>{filtered.map(s=><tr key={s.id}><td><b>{s.full_name}</b><small>{s.reg_no}</small></td><td>{s.course_of_study}<small>{s.department} · {s.level}</small></td><td>{s.session||s.academic_year}</td><td><span className={'cmis-verify-state '+(complete(s)?'complete':'pending')}>{complete(s)?<CheckCircle2 size={13}/>:<AlertCircle size={13}/>} {complete(s)?'Complete':'Incomplete'}</span><small>{[s.date_of_birth?'DOB':'DOB missing',s.gender?'Gender':'Gender missing',s.phone_number?'Phone':'Phone missing',s.email?'Email':'Email missing',s.photo_url?'Photo':'Photo missing'].join(' · ')}</small></td><td><button type="button" className="cmis-verify-edit" onClick={()=>edit(s)}><UserCheck size={14}/> Verify</button></td></tr>)}</tbody></table></div>}
    </div>
    <form className="cmis-form cmis-verify-form" onSubmit={save}>
     <h3>{selected?'Verify Student Profile':'Select a student'}</h3>
