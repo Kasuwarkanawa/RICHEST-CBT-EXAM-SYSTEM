@@ -9,3 +9,14 @@
 .cmis-finance-print-total{text-align:right;font-size:14px;font-weight:700;margin-top:18px}
 .cmis-finance-print-note{margin-top:20px;color:#444}.cmis-finance-print-document footer{display:flex;justify-content:space-between;margin-top:55px}
 @media print{body *{visibility:hidden!important}.cmis-finance-print-document,.cmis-finance-print-document *{visibility:visible!important}.cmis-finance-print-document{display:block!important;position:absolute;left:0;top:0;width:100%;padding:8mm;box-sizing:border-box}.cmis-finance{padding:0!important}}
+
+.cmis-finance-reconciliation{display:grid;gap:13px}
+.cmis-finance-reconciliation-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.cmis-finance-reconciliation-head h3{margin:0 0 5px}
+.cmis-finance-reconciliation-head p{margin:0;color:#64756b;font-size:12px}
+.cmis-finance-reconciliation-head input{width:min(100%,300px);min-height:38px;padding:8px 10px;border:1px solid #cbd8cf;border-radius:8px;font:inherit}
+.cmis-finance-reconciliation-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.cmis-finance-reconciliation-stats article{display:grid;gap:6px;padding:12px;border:1px solid #e0e9e2;border-radius:9px;background:#f7faf7;min-width:0}
+.cmis-finance-reconciliation-stats small{font-size:9px;font-weight:800;letter-spacing:.04em;color:#68796e}
+.cmis-finance-reconciliation-stats b{font-size:clamp(13px,1.8vw,18px);color:#174b36;overflow-wrap:anywhere}
+@media(max-width:760px){.cmis-finance-reconciliation-head{flex-direction:column}.cmis-finance-reconciliation-head input{width:100%}.cmis-finance-reconciliation-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
