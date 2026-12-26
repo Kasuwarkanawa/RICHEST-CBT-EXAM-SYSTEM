@@ -2070,6 +2070,42 @@ Deno.serve(async (req: Request) => {
     return out({venues:venues.data||[],sessions:sessions.data||[],courses:courses.data||[],attendanceSessions:attendance.data||[],timetableEntries:timetable.data||[],activeTeacherAllocations:allocationCount.count||0,studentSubjectEnrolments:enrolmentCount.count||0,teachers:teachers.data||[],subjects:subjects.data||[],teacherAllocations:teacherAllocations.data||[]});
   }
 
+  // Weekly timetable authoring and publication; database RPC serializes writes and enforces clash checks.
+  if(route==="admin/cmis/timetable"&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can create timetable entries."},403);
+    const b=await body(req);
+    const {data,error}=await db.rpc("cmis_save_timetable_entry",{p_entry_id:null,p_actor_id:actor.id,p_data:b});
+    if(error)return out({error:error.message||"Could not save timetable entry."},409);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_created",entity_type:"timetable_entry",entity_id:data.id,metadata:{status:data.status,courseId:data.course_id,level:data.level,day:data.day_of_week}});
+    return out({entry:data},201);
+  }
+  const timetableRoute=route.match(/^admin\/cmis\/timetable\/([0-9a-f-]+)$/i);
+  if(timetableRoute&&uuid(timetableRoute[1])&&req.method==="PUT"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can edit timetable entries."},403);
+    const b=await body(req);
+    const {data,error}=await db.rpc("cmis_save_timetable_entry",{p_entry_id:timetableRoute[1],p_actor_id:actor.id,p_data:b});
+    if(error)return out({error:error.message||"Could not update timetable entry."},409);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_updated",entity_type:"timetable_entry",entity_id:data.id,metadata:{status:data.status}});
+    return out({entry:data});
+  }
+  const timetablePublishRoute=route.match(/^admin\/cmis\/timetable\/([0-9a-f-]+)\/publish$/i);
+  if(timetablePublishRoute&&uuid(timetablePublishRoute[1])&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can publish timetable entries."},403);
+    const {data,error}=await db.rpc("cmis_publish_timetable_entry",{p_entry_id:timetablePublishRoute[1],p_actor_id:actor.id});
+    if(error)return out({error:error.message||"Could not publish timetable entry."},409);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_published",entity_type:"timetable_entry",entity_id:data.id,metadata:{status:data.status}});
+    return out({entry:data});
+  }
+  const timetableCancelRoute=route.match(/^admin\/cmis\/timetable\/([0-9a-f-]+)\/cancel$/i);
+  if(timetableCancelRoute&&uuid(timetableCancelRoute[1])&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can cancel timetable entries."},403);
+    const b=await body(req),reason=String(b.reason||"").trim();
+    const {data,error}=await db.rpc("cmis_cancel_timetable_entry",{p_entry_id:timetableCancelRoute[1],p_actor_id:actor.id,p_reason:reason});
+    if(error)return out({error:error.message||"Could not cancel timetable entry."},409);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_cancelled",entity_type:"timetable_entry",entity_id:data.id,metadata:{reason}});
+    return out({entry:data});
+  }
+
   if(route==="admin/cmis/venues"&&["POST","GET"].includes(req.method)){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage venues."},403);
     if(req.method==="GET"){const {data,error}=await db.from("cmis_venues").select("*").order("name");if(error)return out({error:"Could not load venues."},500);return out({venues:data||[]});}

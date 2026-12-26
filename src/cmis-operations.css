@@ -8,3 +8,24 @@
 .cmis-teacher-allocations .cmis-operations-panel-title{display:flex;align-items:center;gap:12px}
 .cmis-teacher-allocations .cmis-operations-panel-title>button{margin-left:auto}
 @media(max-width:760px){.cmis-teacher-allocation-form{grid-template-columns:1fr}.cmis-teacher-allocations .cmis-operations-panel-title{align-items:flex-start;flex-wrap:wrap}}
+
+.cmis-timetable-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.cmis-timetable-form label{display:grid;gap:6px;font-size:12px;font-weight:750;color:#405c4b}
+.cmis-timetable-form input,.cmis-timetable-form select{width:100%;min-width:0;border:1px solid #cbd8cf;border-radius:8px;padding:10px;background:#fff;color:#183a28;font:inherit}
+.cmis-timetable-form .wide{grid-column:1/-1}
+.cmis-timetable-form-actions{display:flex;align-items:end;gap:9px;flex-wrap:wrap}
+.cmis-timetable-actions{display:flex;gap:6px}
+.cmis-timetable-actions button{padding:6px 8px;font-size:11px}
+.cmis-weekly-timetable .cmis-operations-panel-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cmis-weekly-timetable .cmis-operations-panel-title>button{margin-left:auto}
+@media(max-width:850px){.cmis-timetable-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.cmis-timetable-form{grid-template-columns:1fr}.cmis-timetable-form .wide{grid-column:auto}}
+@media print{
+ body *{visibility:hidden!important}
+ .cmis-weekly-timetable,.cmis-weekly-timetable *{visibility:visible!important}
+ .cmis-weekly-timetable{position:absolute;left:0;top:0;width:100%;border:0!important;box-shadow:none!important}
+ .cmis-weekly-timetable form,.cmis-weekly-timetable .cmis-operations-panel-title button,.cmis-timetable-actions{display:none!important}
+ .cmis-weekly-timetable .cmis-operations-table-wrap{overflow:visible}
+ .cmis-weekly-timetable table{font-size:9px!important;min-width:0!important}
+ .cmis-weekly-timetable th,.cmis-weekly-timetable td{white-space:normal!important;padding:5px!important}
+}
