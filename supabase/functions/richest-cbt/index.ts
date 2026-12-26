@@ -2050,6 +2050,33 @@ Deno.serve(async (req: Request) => {
     return out({ ok: true });
   }
 
+  // CMIS Phase 2E — Programme Register, linked to normalized Department master data.
+  if(route==="admin/cmis/programmes"&&["GET","POST"].includes(req.method)){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage the institutional programme registry."},403);
+    if(req.method==="GET"){const {data,error}=await db.from("programs").select("id,code,name,short_name,degree_type,duration_in_semesters,department_id,status,created_at,updated_at,departments(id,code,name)").order("name");if(error)return out({error:"Could not load programmes."},500);return out({programmes:data||[]});}
+    const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\s+/g," "),shortName=String(b.shortName||"").trim().replace(/\s+/g," "),degreeType=String(b.degreeType||"").trim(),duration=Number(b.durationInSemesters),departmentId=String(b.departmentId||"");
+    if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)||name.length<3||name.length>160||shortName.length<2||shortName.length>60||!degreeType||degreeType.length>60||!Number.isInteger(duration)||duration<1||duration>20||!uuid(departmentId))return out({error:"Enter valid programme details, duration (1–20 semesters) and department."},400);
+    const {data:department,error:departmentError}=await db.from("departments").select("id,status").eq("id",departmentId).maybeSingle();if(departmentError)return out({error:"Could not verify the selected department."},500);if(!department||department.status!=="ACTIVE")return out({error:"Select an existing active department."},400);
+    const {data,error}=await db.from("programs").insert({code,name,short_name:shortName,degree_type:degreeType,duration_in_semesters:duration,department_id:departmentId}).select("id,code,name,short_name,degree_type,duration_in_semesters,department_id,status,created_at,updated_at,departments(id,code,name)").single();
+    if(error)return out({error:error.code==="23505"?"A programme with this code already exists.":"Could not create programme."},error.code==="23505"?409:500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_programme_created",entity_type:"programme",entity_id:data.id,metadata:{code,name,departmentId}});return out({programme:data},201);
+  }
+  const programmeRoute=route.match(/^admin\/cmis\/programmes\/([0-9a-f-]+)$/i);
+  if(programmeRoute&&uuid(programmeRoute[1])&&req.method==="PUT"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can update programmes."},403);
+    const b=await body(req),patch:any={};
+    if(b.code!==undefined){const v=String(b.code).trim().toUpperCase();if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(v))return out({error:"Invalid programme code."},400);patch.code=v;}
+    if(b.name!==undefined){const v=String(b.name).trim().replace(/\s+/g," ");if(v.length<3||v.length>160)return out({error:"Programme name must contain 3–160 characters."},400);patch.name=v;}
+    if(b.shortName!==undefined){const v=String(b.shortName).trim().replace(/\s+/g," ");if(v.length<2||v.length>60)return out({error:"Programme short name must contain 2–60 characters."},400);patch.short_name=v;}
+    if(b.degreeType!==undefined){const v=String(b.degreeType).trim();if(!v||v.length>60)return out({error:"Invalid qualification type."},400);patch.degree_type=v;}
+    if(b.durationInSemesters!==undefined){const v=Number(b.durationInSemesters);if(!Number.isInteger(v)||v<1||v>20)return out({error:"Duration must be 1–20 semesters."},400);patch.duration_in_semesters=v;}
+    if(b.departmentId!==undefined){const v=String(b.departmentId);if(!uuid(v))return out({error:"Select a valid department."},400);const {data:department,error}=await db.from("departments").select("id,status").eq("id",v).maybeSingle();if(error)return out({error:"Could not verify the selected department."},500);if(!department||department.status!=="ACTIVE")return out({error:"Select an existing active department."},400);patch.department_id=v;}
+    if(b.status!==undefined){if(!["ACTIVE","INACTIVE"].includes(String(b.status)))return out({error:"Invalid programme status."},400);patch.status=b.status;}
+    if(!Object.keys(patch).length)return out({error:"No programme changes supplied."},400);
+    const {data,error}=await db.from("programs").update(patch).eq("id",programmeRoute[1]).select("id,code,name,short_name,degree_type,duration_in_semesters,department_id,status,created_at,updated_at,departments(id,code,name)").maybeSingle();
+    if(error)return out({error:error.code==="23505"?"A programme with this code already exists.":"Could not update programme."},error.code==="23505"?409:400);if(!data)return out({error:"Programme not found."},404);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_programme_updated",entity_type:"programme",entity_id:data.id,metadata:patch});return out({programme:data});
+  }
   // CMIS Phase 2D — normalized Department master data, linked to Faculty.
   if(route==="admin/cmis/departments"&&["GET","POST"].includes(req.method)){
     const actor=await admin(req);
