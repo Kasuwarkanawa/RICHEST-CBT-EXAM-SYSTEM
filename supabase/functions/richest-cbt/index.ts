@@ -1042,7 +1042,7 @@ Deno.serve(async (req: Request) => {
     const teacherAllocations = (allTeacherAllocations || []).filter((x:any) => profile.role === "super_admin" || profile.role === "admin" || profile.role === "exam_officer" ? true : x.teacher_user_id === user.id);
     const { data: profilePhoto } = profile.photo_path ? await db.storage.from("officer-avatars").createSignedUrl(profile.photo_path, 3600) : { data: null };
     return out({
-      profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, photoUrl: profilePhoto?.signedUrl || null, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, permissions: profile.permissions },
+      profile: { userId: user.id, email: user.email, role: profile.role, displayName: profile.display_name, staffId: profile.staff_id || null, phone: profile.phone || '', photoUrl: profilePhoto?.signedUrl || null, status: profile.status, assignedDepartment: profile.assigned_department, assignedCourseId: profile.assigned_course_id, assignedLevels, permissions: profile.permissions },
       courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, subjectResults, admissionLetters, packages, adminAccounts, teacherAllocations,
