@@ -7,11 +7,53 @@ Supabase project: `qqvbsykhkxwarsdjantc`
 
 ## 1. Audit scope and safety
 
-This is a source-code and repository-structure audit, supplemented by the existing production migration-reconciliation audit. It is not a full end-to-end acceptance test of every live workflow.
+This audit combines source-code/repository inspection with a fresh read-only query of the production Supabase project. It is not a full end-to-end acceptance test of every live workflow.
 
-No production database writes, schema migrations, student-data changes, or result-data changes were made during this audit. PR #126 was merged because its isolated print stylesheet change and regression test had successful Build and Validation checks. The resulting main-branch commit is `447710739ee5e7b946d820fb3a72e59cc851dd0d`. Its GitHub Pages publish run was queued at the time of this report; deployment must be confirmed from the Actions result.
+No production database writes, schema migrations, student-data changes, or result-data changes were made during this audit. PR #126 was merged because its isolated print stylesheet change and regression test had successful Build and Validation checks. The resulting main-branch commit is `447710739ee5e7b946d820fb3a72e59cc851dd0d`. Its GitHub Pages publish workflow completed successfully.
 
-## 2. Existing module inventory
+## 2. Live production baseline (read-only)
+
+Project `qqvbsykhkxwarsdjantc` is `ACTIVE_HEALTHY`, region `eu-west-1`, PostgreSQL `17.12.0.002`.
+
+| Measure | Live value |
+|---|---:|
+| Production migration ledger entries | 42 |
+| SQL migration files in current GitHub main tree | 31 |
+| Public tables | 42 |
+| Public tables with RLS enabled | 42 |
+| Public RLS policies | 7 |
+| Public tables granted to `anon` | 0 |
+| Public tables granted to `authenticated` | 6 |
+| Public tables granted to `service_role` | 42 |
+| CBT candidates | 55 |
+| CBT courses | 12 |
+| CBT subjects | 58 |
+| CBT assessments | 93 |
+| CBT audit log rows | 378 |
+| CBT assessment score rows | 1 |
+| CBT academic result rows | 0 |
+| CBT subject result rows | 0 |
+| CBT student registration rows | 0 |
+| CBT candidate-subject enrolment rows | 0 |
+| CBT packages | 0 |
+
+The legacy academic portal tables (for example `public.students`, `public.departments`, `public.programs`, `public.processed_results`) exist in the schema but were empty in the live table-count snapshot. The active RICHEST data is presently represented by the `cbt_*` tables. Do not assume the legacy academic tables contain the same student records.
+
+### RLS interpretation
+
+Supabase Security Advisor reports 35 RLS-enabled tables without policies. A direct read-only check shows:
+- All 42 public tables have RLS enabled.
+- No public table has an `anon` table grant.
+- Six tables have `authenticated` SELECT grants, and those six have corresponding authenticated SELECT policies.
+- The remaining no-policy tables are service-role-only under the current table grants.
+
+Therefore, the 35 no-policy findings are not by themselves proof of public exposure in the current grants snapshot. They still require a controlled endpoint/service-role access review; do not add broad policies just to silence the advisor. The seven existing policies are on the CBT admin/profile, admission letter, score, assessment, candidate and course tables.
+
+### Migration history discrepancy
+
+The current production ledger contains 42 versions, while the current GitHub `main` tree contains 31 SQL migration files. This is a confirmed drift in the current snapshots; it is not merely stale README text. The production ledger includes initial schema, private migration ledger/RPC and other historical migrations not all represented by same-named files in the current tree. Do not run `supabase db reset`, blind `supabase db push`, or manually alter the migration ledger. The next migration task must compare each production version with repository SQL, remote schema objects and migration identity records, then produce an explicit reconciliation matrix. No history repair is authorized by this audit.
+
+## 3. Existing module inventory
 
 | Module | Status | Evidence / finding |
 |---|---|---|
@@ -21,30 +63,33 @@ No production database writes, schema migrations, student-data changes, or resul
 | Student admission letter portal | Existing | `src/StudentAdmissionPortal.tsx`; authenticated admission-letter retrieval and print/PDF action. |
 | Student administration | Existing | `src/StudentAdminTools.tsx`; editable roster drafts, registration review, department/course/subject management and PIN issuance/reset. |
 | Academic workspace | Existing, needs expansion | `src/AcademicWorkspace.tsx`; student/course/department/subject administration, assessment creation and question builder, manual paper score entry, grade settings and academic records. |
-| CBT assessment and packages | Existing | Main application and academic workspace include assessment, question, package, monitoring and CBT result workflows. Desktop application and offline/online/both build modes are documented in README. |
+| CBT assessment and packages | Existing, needs live workflow verification | Assessments and questions exist, but the current production snapshot has 0 CBT package rows and 0 attempts/results. |
 | Staff registration | Existing, partial | `src/StaffRegistration.tsx`; invited staff registration with identity, contact, staff ID, password and photo. A complete HR/staff lifecycle module is not evidenced. |
-| Results management | Existing, partial | `src/StudentsResultsManagement.tsx`; C/A and exam score entry, result lists, print/export, approval/locking-related flows. Full transcript and all-semester GPA/CGPA require further verification/implementation. |
+| Results management | Existing, partial | `src/StudentsResultsManagement.tsx`; C/A and exam score entry, result lists, print/export, approval/locking-related flows. Current snapshot has 1 assessment score row but 0 rows in the official CBT academic and subject result tables. |
 | Admissions administration | Existing, partial | Admission letter generation and student admission portal exist. A complete applicant pipeline, document verification and offer tracking need audit/expansion. |
 | Roles and permissions | Existing, needs hardening | Role permission maps and profile permissions exist in `src/App.tsx`; needs a complete permission matrix, audit of every endpoint, and central management UI. |
 | Attendance | Missing as a dedicated module | No attendance workspace or attendance-specific frontend file is present in the audited source tree. |
 | Examination timetable / venue scheduling | Missing as a dedicated module | No timetable workspace or clash-check workflow is present in the audited source tree. |
 | School fees and finance | Missing as a dedicated module | No fee ledger, invoices, payment verification, receipts or finance workspace is present in the audited source tree. |
-| Academic transcript / GPA / CGPA | Partial / needs verification | Some academic grade/result structures exist, but a complete all-semester transcript and approved GPA/CGPA workflow is not evidenced by the current UI inventory. |
+| Academic transcript / GPA / CGPA | Partial / needs verification | Legacy schema includes GPA/CGPA summary structures, but those tables were empty in the production snapshot. A complete transcript workflow over the active CBT data is not evidenced. |
 | Academic calendar and notice board | Missing as dedicated modules | No calendar or institutional announcement workspace is present in the audited source tree. |
-| Audit logs and backup/restore | Partial / platform-specific | CBT audit/security and local desktop backup/restore code/tests exist. A unified institutional audit and cloud backup/restore console requires separate verification and design. |
+| Audit logs and backup/restore | Partial / platform-specific | CBT audit log exists. Local desktop backup/restore code/tests exist. A unified institutional audit and cloud backup/restore console requires separate verification and design. |
 
-## 3. Priority findings requiring repair or explicit decisions
+## 4. Priority findings requiring repair or explicit decisions
 
-1. **Migration history must remain protected.** The repository contains 35 versioned SQL migration files in the current tree. The historical reconciliation document records a prior production ledger of 27 versions and significant differences between repository SQL and remote SQL. The old README and audit counts are now stale. Do not run `supabase db reset`, blind `supabase db push`, or manually alter the migration ledger. Re-query the live migration ledger, retrieve current remote definitions, and produce a new statement-by-statement reconciliation before any history repair.
-2. **Single source of truth for academic results.** The repository documentation says CBT tables and legacy Result Portal tables are separate. Define authoritative ownership and controlled synchronization for assessment scores, official results, transcript calculations and publication before adding finance or transcript tables.
-3. **Scoring policy.** Preserve the current approved policy: C/A maximum 20, Semester Exam maximum 80, total 100. Do not reintroduce CA1/CA2 fields in the official result UI.
-4. **Academic session defaults.** The audited AcademicWorkspace source includes 2026/2027 defaults, while the current institutional records and previously approved work are associated with 2025/2026. Make session selection configuration-driven and avoid silently changing existing records or the active session.
-5. **Authentication presentation.** The audited App source contains a prefilled administrator email value. Remove any prefilled identity from the login form in a separately tested security/UI change; do not change account credentials or access policy as part of this documentation audit.
-6. **Student web services documentation.** README states there is no separate student academic web dashboard, while `src/StudentPortal.tsx` is present. Update documentation after confirming the exact portal capabilities and production routes.
-7. **Supabase Auth password protection.** The existing migration audit records leaked-password protection as disabled at project level. This is a Supabase Authentication setting, not a frontend code fix. Re-check current status and enable it through the supported dashboard setting if available.
-8. **Print fix.** PR #126 is merged as commit `447710739ee5e7b946d820fb3a72e59cc851dd0d`. Automated checks succeeded before merge. Real Android PDF preview and physical print verification remain outstanding.
+1. **Migration history must remain protected.** Production has 42 migration ledger entries; GitHub main has 31 SQL migration files. This is a confirmed 11-entry count gap. Reconcile versions and SQL contents individually before any migration operation. Do not reset, blindly push, or edit migration history.
+2. **Authoritative academic records.** The legacy Result Portal schema exists but is empty in the live row-count snapshot. Active student/course/subject records are in CBT tables. Define the official system of record and safe mapping before building transcript, attendance, finance or promotion.
+3. **Student registration/enrolment gap.** Live `cbt_candidates` has 55 records, while `cbt_student_registrations` and `cbt_candidate_subjects` each have 0 rows. Inspect the current registration approval and selected-subject storage flow. Do not infer that the 55 candidate records are unregistered or bulk-migrate them without a mapping audit.
+4. **Results gap.** There are 93 assessments and 1 assessment score row, but 0 rows in `cbt_academic_results` and `cbt_subject_results`. Establish a tested, auditable route from score entry/CBT submissions to approved official results before enabling transcript and finance integrations.
+5. **RLS review.** All public tables have RLS enabled and there are no `anon` table grants. Seven policies exist. The 35 no-policy advisor findings currently correspond to service-role-only grants; verify every Edge Function's authorization and service-role use before adding policies or changing grants.
+6. **Leaked-password protection.** Current Supabase Security Advisor reports leaked-password protection disabled. This is an Auth configuration hardening item; it was not changed during this read-only audit.
+7. **Performance advisor.** Advisor reports 77 unused indexes. This is informational for a newly evolving system; do not drop indexes until production query patterns and workload evidence justify it.
+8. **Scoring policy.** Preserve the currently approved policy: C/A maximum 20, Semester Exam maximum 80, total 100. Historical columns such as CA1/CA2 may remain in the database for compatibility but must not reappear in the official result UI.
+9. **Academic session defaults.** The audited AcademicWorkspace source includes a 2026/2027 default, while previously approved records are associated with 2025/2026. Make session selection configuration-driven and avoid silently changing existing records or the active session.
+10. **Authentication presentation.** The audited App source contains a prefilled administrator email value. Remove any prefilled identity from the login form in a separately tested security/UI change; do not change account credentials or access policy as part of this documentation audit.
+11. **Print fix.** PR #126 is merged as commit `447710739ee5e7b946d820fb3a72e59cc851dd0d`; Build and GitHub Pages Publish both completed successfully. Real Android PDF preview and physical A4 print verification remain outstanding.
 
-## 4. Proposed CMIS architecture
+## 5. Proposed CMIS architecture
 
 Keep one authenticated Super Admin shell and register modules behind a central role/permission matrix. Existing workspaces should be integrated incrementally rather than rewritten.
 
@@ -57,11 +102,11 @@ Keep one authenticated Super Admin shell and register modules behind a central r
 - **Student Services:** student portal, profile/document access, attendance, timetable, fee status, results, transcript requests and notices.
 - **Institutional Operations:** calendar, notices, staff workload, analytics, exports, backup/restore and system configuration.
 
-## 5. Implementation phases
+## 6. Implementation phases
 
 | Phase | Deliverables | Gate before proceeding |
 |---|---|---|
-| 0 — Stabilisation | Fresh migration reconciliation; current schema inventory; role/API map; end-to-end test plan; fix stale documentation; verify PR #126 deployment | No destructive DB operation; current production state and backup verified |
+| 0 — Stabilisation | Migration reconciliation; current schema inventory; role/API map; end-to-end test plan; update documentation; verify PR #126 deployment | No destructive DB operation; production state and backup verified |
 | 1 — Unified shell and profiles | Central navigation, role/permission matrix, complete student and staff profile views, profile photo/document handling | Existing login, refresh restore, registration and CBT regressions pass |
 | 2 — Academic registry | Faculty/department/programme catalogue, curriculum, sessions/semesters, enrolment, promotion and carryovers | Existing CHEW records and current 2025/2026 records preserved |
 | 3 — Examination and results | Timetable, venues, attendance at exams, result moderation/approval/locking, transcript and GPA/CGPA | C/A 20 + Exam 80; official result output regression passes |
@@ -70,7 +115,7 @@ Keep one authenticated Super Admin shell and register modules behind a central r
 | 6 — Student services and intelligence | Complete student portal, notifications, analytics, institutional reports, backups and restore drills | Privacy, RLS, permissions and restore tests pass |
 | 7 — Acceptance and release | Mobile/desktop testing, end-to-end workflows, user acceptance, production release | College acceptance and rollback plan recorded |
 
-## 6. Regression and acceptance checklist
+## 7. Regression and acceptance checklist
 
 - [ ] Super Admin login, refresh restoration, logout and role permissions.
 - [ ] Staff invitation, approval/rejection, profile photo and role scope.
@@ -88,6 +133,6 @@ Keep one authenticated Super Admin shell and register modules behind a central r
 - [ ] RLS, API authorization, audit logs, backup integrity and restore drill.
 - [ ] GitHub Actions build, validation and GitHub Pages publish.
 
-## 7. Explicit non-goals for Phase 0
+## 8. Explicit non-goals for Phase 0
 
 Phase 0 is an audit and stabilisation phase. It must not bulk-edit student records, replace curriculum, reset production, re-seed data, change official scoring rules, rotate credentials, or launch new finance/attendance tables before their requirements and schema ownership are approved.
