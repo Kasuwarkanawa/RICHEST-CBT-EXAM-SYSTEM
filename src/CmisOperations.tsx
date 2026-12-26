@@ -16,7 +16,7 @@ export default function CmisOperations({token}:Props){
  const [activeAllocations,setActiveAllocations]=useState(0),[subjectEnrolments,setSubjectEnrolments]=useState(0);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [venueForm,setVenueForm]=useState({code:'',name:'',venueType:'CLASSROOM',capacity:'',location:''});
- const [attendanceForm,setAttendanceForm]=useState({academicSessionId:'',courseId:'',level:'100L',semester:'',attendanceDate:new Date().toISOString().slice(0,10),startsAt:'',endsAt:''});
+ const [attendanceForm,setAttendanceForm]=useState({academicSessionId:'',courseId:'',level:'100L',semester:'',attendanceDate:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),startsAt:'',endsAt:''});
  const [selectedId,setSelectedId]=useState(''),[roster,setRoster]=useState<RosterStudent[]>([]),[marks,setMarks]=useState<Record<string,string>>({}),[correctionReason,setCorrectionReason]=useState('');
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{
   const d=await cloudRequest('/admin/cmis/operations',token);
@@ -36,7 +36,7 @@ export default function CmisOperations({token}:Props){
  const createAttendance=async(e:React.FormEvent)=>{e.preventDefault();await post('/admin/cmis/attendance/sessions',attendanceForm,'Class attendance session created. Open it to mark the register.');};
  const saveMarks=async()=>{const rows=roster.map(s=>({candidateId:s.id,status:marks[s.id]||'',reason:correctionReason}));if(rows.some(x=>!x.status)){setError('Select an attendance status for every student before saving.');return;}if(roster.some(s=>s.mark&&s.mark.attendance_status!==marks[s.id])&&correctionReason.trim().length<5){setError('Enter a correction reason (at least five characters) for changed marks.');return;}await post('/admin/cmis/attendance/sessions/'+selectedId+'/marks',{rows},'Attendance marks saved with correction history.');};
  const counts=useMemo(()=>STATUSES.reduce((o,s)=>({...o,[s]:Object.values(marks).filter(x=>x===s).length}),{} as Record<string,number>),[marks]);
- const canSubmit=roster.length>0&&roster.every(s=>Boolean(marks[s.id]));
+ const canSubmit=roster.length>0&&roster.every(s=>Boolean(s.mark)&&s.mark?.attendance_status===marks[s.id]);
  return <section className="cmis-operations">
   <header className="cmis-operations-head"><div><span>SUPER ADMIN CONTROL PANEL / COLLEGE OPERATIONS</span><h2>Attendance & Timetable</h2><p>Manage class attendance, venues and teaching timetable readiness.</p></div><button type="button" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
   {error&&<div className="cmis-operations-alert error"><AlertCircle size={17}/>{error}</div>}{notice&&<div className="cmis-operations-alert success"><CheckCircle size={17}/>{notice}</div>}
