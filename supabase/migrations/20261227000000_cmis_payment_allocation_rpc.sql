@@ -129,7 +129,7 @@ begin
 
   return jsonb_build_object('payment_id',p_payment_id,'status','REVERSED','payment_reference',v_payment.payment_reference);
 end;
-$;
+$$;
 
 revoke all on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) from public, anon, authenticated;
 grant execute on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) to service_role;
