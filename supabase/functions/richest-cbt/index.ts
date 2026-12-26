@@ -871,7 +871,7 @@ Deno.serve(async (req: Request) => {
     const duplicateRows=records.filter((r:any)=>r.draftDuplicateCount>1).length;
     return out({records,summary:{total:records.length,duplicateGroups,duplicateRows,candidateMatched:records.filter((r:any)=>r.candidateMatchCount>0).length,unmatched:records.filter((r:any)=>r.candidateMatchCount===0).length,needsReview:records.filter((r:any)=>r.status==="needs_review").length,draft:records.filter((r:any)=>r.status==="draft").length,imported:records.filter((r:any)=>r.status==="imported").length}});
   }
-  const draftReviewRoute=route.match(/^admin\\/academic\\/student-roster-drafts\\/([0-9a-f-]+)\\/review$/i);
+  const draftReviewRoute=route.match(/^admin\/academic\/student-roster-drafts\/([0-9a-f-]+)\/review$/i);
   if(req.method==="POST"&&draftReviewRoute&&uuid(draftReviewRoute[1])){
     if(forbidden(user,"students"))return out({error:"You do not have permission to review student identity matches."},403);
     const b=await body(req),id=draftReviewRoute[1],decision=String(b.decision||""),reason=String(b.reason||"").trim();
@@ -884,12 +884,12 @@ Deno.serve(async (req: Request) => {
     let candidateId:string|null=null,candidateSnapshot:any=null;
     if(decision==="confirmed"){
       const [{data:candidates,error:candidateError},{data:duplicates,error:duplicateError},{data:course,error:courseError}]=await Promise.all([
-        db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,level,session,academic_year,is_active").eq("reg_no",cleanReg(current.reg_no)).limit(3),
+        db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,level,session,academic_year,is_active").limit(5000),
         db.from("cbt_student_roster_drafts").select("id,reg_no").neq("id",id).limit(1000),
         db.from("cbt_courses").select("id,name").eq("id",current.course_id).maybeSingle()
       ]);
       if(candidateError||duplicateError||courseError)return out({error:"Could not verify candidate identity. No review decision was saved."},500);
-      const matches=candidates||[];
+      const matches=(candidates||[]).filter((candidate:any)=>cleanReg(candidate.reg_no)===cleanReg(current.reg_no));
       if(matches.length!==1)return out({error:matches.length>1?"Multiple CBT candidates share this registration number. Resolve the ambiguity before confirming.":"No existing CBT candidate matches this registration number. You may reject the match, but cannot confirm it."},409);
       const candidate=matches[0];
       if((duplicates||[]).some((r:any)=>cleanReg(r.reg_no)===cleanReg(current.reg_no)))return out({error:"This registration number is duplicated in the imported roster. Correct the duplicate records before confirming a match."},409);
