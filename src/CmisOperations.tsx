@@ -24,7 +24,7 @@ export default function CmisOperations({token}:Props){
   setActiveAllocations(Number(d.activeTeacherAllocations||0));setSubjectEnrolments(Number(d.studentSubjectEnrolments||0));
   if(!attendanceForm.academicSessionId&&d.sessions?.length){const current=d.sessions.find((x:AcademicSession)=>x.is_current)||d.sessions.find((x:AcademicSession)=>x.status==='ACTIVE')||d.sessions[0];setAttendanceForm(v=>({...v,academicSessionId:current.id}));}
   if(!attendanceForm.courseId&&d.courses?.length)setAttendanceForm(v=>({...v,courseId:d.courses[0].id}));
- }catch(e){setError(e instanceof Error?e.message:'Could not load College Operations.');}finally{setLoading(false);}},[token]);
+ }catch(e){setError(e instanceof Error?e.message:'Could not load College Operations.');}finally{setLoading(false);}},[token,attendanceForm.academicSessionId,attendanceForm.courseId]);
  useEffect(()=>{void refresh();},[refresh]);
  const selectedSession=attendance.find(x=>x.id===selectedId);
  const courseName=(id:string)=>courses.find(x=>x.id===id)?.name||'—';
