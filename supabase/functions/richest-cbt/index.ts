@@ -2438,6 +2438,31 @@ Deno.serve(async (req: Request) => {
     const actor=await admin(req);
     if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can verify student profiles."},403);
     const id=studentProfileRoute[1];
+    const studentPhotoUploadRoute=route.match(/^admin\/cmis\/student-profiles\/([0-9a-f-]+)\/photo$/i);
+    if(req.method==="POST"&&studentPhotoUploadRoute&&uuid(studentPhotoUploadRoute[1])){
+      const studentId=studentPhotoUploadRoute[1];
+      const {data:candidate,error:lookupError}=await db.from("cbt_candidates").select("id,photo_url").eq("id",studentId).maybeSingle();
+      if(lookupError)return out({error:"Could not verify the student record."},500);
+      if(!candidate)return out({error:"Student record not found."},404);
+      const contentType=(req.headers.get("content-type")||"").toLowerCase().split(";")[0].trim();
+      const extensions:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+      if(!extensions[contentType])return out({error:"Upload a JPG, PNG or WebP passport photo."},415);
+      const bytes=new Uint8Array(await req.arrayBuffer());
+      if(!bytes.byteLength||bytes.byteLength>5*1024*1024)return out({error:"Passport photo must be between 1 byte and 5 MB."},413);
+      const jpeg=contentType==="image/jpeg"&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+      const png=contentType==="image/png"&&bytes.length>=8&&[0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((v,i)=>bytes[i]===v);
+      const webp=contentType==="image/webp"&&bytes.length>=12&&String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP";
+      if(!jpeg&&!png&&!webp)return out({error:"The selected file does not match its image format."},415);
+      const path=studentId+"/"+crypto.randomUUID()+"."+extensions[contentType];
+      const {error:uploadError}=await db.storage.from("cbt-student-photos").upload(path,bytes,{contentType,upsert:false,cacheControl:"3600"});
+      if(uploadError)return out({error:"Could not upload the passport photo to private storage."},400);
+      const {data,error:updateError}=await db.from("cbt_candidates").update({photo_url:path}).eq("id",studentId)
+        .select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,phone_number,email,photo_url,date_of_birth,gender,is_active").maybeSingle();
+      if(updateError||!data){await db.storage.from("cbt-student-photos").remove([path]);return out({error:"Passport photo was uploaded but the student profile could not be updated."},500);}
+      const {error:auditError}=await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_student_passport_photo_uploaded",entity_type:"cbt_candidate",entity_id:studentId,metadata:{replaced_existing_photo:Boolean(candidate.photo_url),content_type:contentType,size_bytes:bytes.byteLength}});
+      if(auditError){await db.from("cbt_candidates").update({photo_url:candidate.photo_url}).eq("id",studentId);await db.storage.from("cbt-student-photos").remove([path]);return out({error:"Passport photo could not be audit logged; the previous profile photo was retained."},500);}
+      return out({student:{...data,photo_url:await signedStudentPhoto(data.photo_url)}});
+    }
     if(req.method==="GET"&&!id){
       const {data,error}=await db.from("cbt_candidates")
         .select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,phone_number,email,photo_url,date_of_birth,gender,is_active")

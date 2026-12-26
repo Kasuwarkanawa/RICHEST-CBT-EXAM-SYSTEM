@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
-import {cloudRequest} from './cloud';
-import {RefreshCw,Search,Save,X,UserCheck,AlertCircle,CheckCircle2} from 'lucide-react';
+import {cloudRequest,uploadStudentPassportPhoto} from './cloud';
+import {RefreshCw,Search,Save,X,UserCheck,AlertCircle,CheckCircle2,Upload} from 'lucide-react';
 import './cmis-student-verification.css';
 
 type Student={
@@ -12,7 +12,7 @@ type Props={token:string};
 
 export default function CmisStudentVerification({token}:Props){
  const [rows,setRows]=useState<Student[]>([]);
- const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
+ const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[uploadingPhoto,setUploadingPhoto]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[search,setSearch]=useState('');
  const [selected,setSelected]=useState<Student|null>(null);
  const [form,setForm]=useState({dateOfBirth:'',gender:'',phoneNumber:'',email:''});
@@ -37,6 +37,17 @@ export default function CmisStudentVerification({token}:Props){
   }catch(e){setError(e instanceof Error?e.message:'Could not save student profile.');}
   finally{setSaving(false);}
  };
+ const uploadPhoto=async(file?:File)=>{
+  if(!file||!selected)return;
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setError('Choose a JPG, PNG or WebP passport photo.');return;}
+  if(file.size<1||file.size>5*1024*1024){setError('Passport photo must be 5 MB or smaller.');return;}
+  setUploadingPhoto(true);setError('');setNotice('');
+  try{
+   const r=await uploadStudentPassportPhoto(selected.id,file,token);
+   setRows(old=>old.map(x=>x.id===selected.id?r.student:x));setSelected(r.student);setNotice('Passport photo uploaded privately and audit logged.');
+  }catch(e){setError(e instanceof Error?e.message:'Could not upload passport photo.');}
+  finally{setUploadingPhoto(false);}
+ };
  const completeCount=rows.filter(complete).length;
  return <section className="cmis-student-verify">
   <header className="cmis-registry-heading"><div><span className="cmis-eyebrow">SUPER ADMIN / STUDENT REGISTRY</span><h2>Student Profile Verification</h2><p>Verify date of birth, gender and contact details against official student documents. This updates profile fields only; it does not change PINs, accounts, scores or results.</p></div><button type="button" className="cmis-refresh" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
@@ -50,7 +61,7 @@ export default function CmisStudentVerification({token}:Props){
    <form className="cmis-form cmis-verify-form" onSubmit={save}>
     <h3>{selected?'Verify Student Profile':'Select a student'}</h3>
     {!selected?<p className="cmis-empty">Choose a student from the list to review and update verified details.</p>:<>
-     <div className="cmis-verify-student"><div className="cmis-verify-photo">{selected.photo_url?<img src={selected.photo_url} alt={selected.full_name+' passport photograph'}/>:<span>No passport photo</span>}</div><b>{selected.full_name}</b><span>{selected.reg_no}</span><small>{selected.course_of_study} · {selected.level}</small></div>
+     <div className="cmis-verify-student"><div className="cmis-verify-photo">{selected.photo_url?<img src={selected.photo_url} alt={selected.full_name+' passport photograph'}/>:<span>No passport photo</span>}</div><label className="cmis-photo-upload"><Upload size={14}/>{uploadingPhoto?'Uploading…':selected.photo_url?'Replace Passport Photo':'Upload Passport Photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingPhoto} onChange={e=>{void uploadPhoto(e.target.files?.[0]);e.currentTarget.value='';}}/></label><small className="cmis-footnote">JPG, PNG or WebP · maximum 5 MB. Stored privately.</small><b>{selected.full_name}</b><span>{selected.reg_no}</span><small>{selected.course_of_study} · {selected.level}</small></div>
      <label>Date of Birth<input type="date" value={form.dateOfBirth} onChange={e=>setForm(v=>({...v,dateOfBirth:e.target.value}))} max={new Date().toISOString().slice(0,10)}/></label>
      <label>Gender<select value={form.gender} onChange={e=>setForm(v=>({...v,gender:e.target.value}))}><option value="">Select gender</option><option>Male</option><option>Female</option><option>Other</option></select></label>
      <label>Phone Number<input type="tel" value={form.phoneNumber} onChange={e=>setForm(v=>({...v,phoneNumber:e.target.value}))} maxLength={30} placeholder="+234…"/></label>
