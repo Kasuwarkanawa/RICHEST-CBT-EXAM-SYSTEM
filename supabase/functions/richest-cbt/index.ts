@@ -2122,6 +2122,65 @@ Deno.serve(async (req: Request) => {
   }
 
 
+
+  // CMIS Phase 2F — controlled Programme / Batch / Regulation / Semester / Subject mappings.
+  const curriculumMappingRoute=route.match(/^admin\/cmis\/curriculum-mappings(?:\/([0-9a-f-]+))?$/i);
+  if(curriculumMappingRoute){
+    const actor=await admin(req);
+    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage curriculum mappings."},403);
+    const mappingId=curriculumMappingRoute[1];
+    const mappingSelect="id,batch_id,program_id,regulation_id,semester_id,subject_id,sequence_no,is_elective,is_active,created_at,updated_at,batches(label,start_year,end_year),programs(code,name,duration_in_semesters,departments(code,name)),regulations(code,name,effective_from_batch_year,effective_to_batch_year),semesters(number,label),subjects(code,name,credits,internal_max,external_max,total_max)";
+    if(req.method==="GET"&&!mappingId){
+      const [m,p,b,r,s,u]=await Promise.all([
+        db.from("curriculum_mappings").select(mappingSelect).order("sequence_no",{ascending:true}),
+        db.from("programs").select("id,code,name,duration_in_semesters,department_id,departments(code,name,status)").eq("status","ACTIVE").order("name"),
+        db.from("batches").select("id,label,start_year,end_year").eq("is_active",true).order("start_year"),
+        db.from("regulations").select("id,code,name,effective_from_batch_year,effective_to_batch_year").eq("is_active",true).order("effective_from_batch_year"),
+        db.from("semesters").select("id,number,label").eq("is_active",true).order("display_order"),
+        db.from("subjects").select("id,code,name,credits,internal_max,external_max,total_max").eq("is_active",true).order("code")
+      ]);
+      const failed=[m,p,b,r,s,u].find(x=>x.error);
+      if(failed)return out({error:"Could not load curriculum mapping register."},500);
+      const programmes=(p.data||[]).filter((x:any)=>x.departments?.status==="ACTIVE");
+      return out({mappings:m.data||[],options:{programmes,batches:b.data||[],regulations:r.data||[],semesters:s.data||[],subjects:u.data||[]}});
+    }
+    if(req.method==="POST"&&!mappingId){
+      const b=await body(req);
+      const programId=String(b.programId||""),batchId=String(b.batchId||""),regulationId=String(b.regulationId||""),semesterId=String(b.semesterId||""),subjectId=String(b.subjectId||"");
+      const sequenceNo=Number(b.sequenceNo??0),isElective=b.isElective===true;
+      if(!uuid(programId)||!uuid(batchId)||!uuid(regulationId)||!uuid(semesterId)||!uuid(subjectId)||!Number.isInteger(sequenceNo)||sequenceNo<1||sequenceNo>500)return out({error:"Select a valid programme, intake batch, regulation, semester and subject; sequence must be 1–500."},400);
+      const [p,bt,rg,sm,sj]=await Promise.all([
+        db.from("programs").select("id,status,duration_in_semesters,departments!inner(id,status)").eq("id",programId).maybeSingle(),
+        db.from("batches").select("id,start_year,is_active").eq("id",batchId).maybeSingle(),
+        db.from("regulations").select("id,effective_from_batch_year,effective_to_batch_year,is_active").eq("id",regulationId).maybeSingle(),
+        db.from("semesters").select("id,number,is_active").eq("id",semesterId).maybeSingle(),
+        db.from("subjects").select("id,is_active").eq("id",subjectId).maybeSingle()
+      ]);
+      if(p.error||bt.error||rg.error||sm.error||sj.error)return out({error:"Could not validate the selected academic records."},500);
+      if(!p.data||p.data.status!=="ACTIVE"||p.data.departments?.status!=="ACTIVE")return out({error:"The selected programme or its department is not active."},400);
+      if(!bt.data||!bt.data.is_active)return out({error:"The selected intake batch is not active."},400);
+      if(!rg.data||!rg.data.is_active)return out({error:"The selected regulation is not active."},400);
+      if(bt.data.start_year<rg.data.effective_from_batch_year||(rg.data.effective_to_batch_year!==null&&bt.data.start_year>rg.data.effective_to_batch_year))return out({error:"The regulation is not effective for the selected intake batch year."},400);
+      if(!sm.data||!sm.data.is_active||sm.data.number>p.data.duration_in_semesters)return out({error:"The selected semester is inactive or exceeds the programme duration."},400);
+      if(!sj.data||!sj.data.is_active)return out({error:"The selected subject is not active."},400);
+      const row={batch_id:batchId,program_id:programId,regulation_id:regulationId,semester_id:semesterId,subject_id:subjectId,sequence_no:sequenceNo,is_elective:isElective};
+      const {data,error}=await db.from("curriculum_mappings").insert(row).select(mappingSelect).single();
+      if(error)return out({error:error.code==="23505"?"This subject is already mapped to this programme, batch, regulation and semester.":error.code==="23503"?"One of the selected academic records no longer exists.":"Could not create curriculum mapping."},error.code==="23505"?409:400);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_curriculum_mapping_created",entity_type:"curriculum_mapping",entity_id:data.id,metadata:row});
+      return out({mapping:data},201);
+    }
+    if(req.method==="PUT"&&mappingId&&uuid(mappingId)){
+      const b=await body(req);
+      if(typeof b.isActive!=="boolean")return out({error:"Only active status can be changed for a curriculum mapping."},400);
+      const {data,error}=await db.from("curriculum_mappings").update({is_active:b.isActive}).eq("id",mappingId).select(mappingSelect).maybeSingle();
+      if(error)return out({error:"Could not update curriculum mapping status."},400);
+      if(!data)return out({error:"Curriculum mapping not found."},404);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_curriculum_mapping_status_updated",entity_type:"curriculum_mapping",entity_id:mappingId,metadata:{is_active:b.isActive}});
+      return out({mapping:data});
+    }
+    return out({error:"Unsupported curriculum mapping operation."},405);
+  }
+
   // CMIS Phase 2E — Super Admin-only normalized academic setup registers.
   const cmisSetupTables:any={semesters:"semesters",regulations:"regulations",batches:"batches",subjects:"subjects"};
   const cmisSetupRoute=route.match(/^admin\/cmis\/(semesters|regulations|batches|subjects)(?:\/([0-9a-f-]+))?$/i);
