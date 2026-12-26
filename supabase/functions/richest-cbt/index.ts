@@ -855,10 +855,20 @@ Deno.serve(async (req: Request) => {
 
   if(req.method==="GET"&&route==="admin/academic/student-roster-drafts"){
     if(forbidden(user,"students"))return out({error:"You do not have permission to view student roster drafts."},403);
-    const {data,error}=await db.from("cbt_student_roster_drafts").select("*,cbt_courses(name,code)").order("source_serial",{ascending:true}).limit(1000);
-    if(error)return out({error:"Could not load draft student roster."},500);
-    const visible=await Promise.all((data||[]).map(async (r:any)=>await inCourseLevelScope(user,r.course_id,r.level)?r:null));
-    return out({records:visible.filter(Boolean)});
+    const [{data,error},{data:candidates,error:candidateError}]=await Promise.all([
+      db.from("cbt_student_roster_drafts").select("*,cbt_courses(name,code)").order("source_serial",{ascending:true}).limit(1000),
+      db.from("cbt_candidates").select("reg_no").limit(5000)
+    ]);
+    if(error||candidateError)return out({error:"Could not load roster reconciliation checks."},500);
+    const visible=(await Promise.all((data||[]).map(async(r:any)=>await inCourseLevelScope(user,r.course_id,r.level)?r:null))).filter(Boolean);
+    const draftCounts=new Map<string,number>();
+    for(const r of visible){const key=cleanReg(r.reg_no);if(key)draftCounts.set(key,(draftCounts.get(key)||0)+1);}
+    const candidateCounts=new Map<string,number>();
+    for(const c of candidates||[]){const key=cleanReg(c.reg_no);if(key)candidateCounts.set(key,(candidateCounts.get(key)||0)+1);}
+    const records=visible.map((r:any)=>{const key=cleanReg(r.reg_no);return {...r,draftDuplicateCount:key?(draftCounts.get(key)||0):0,candidateMatchCount:key?(candidateCounts.get(key)||0):0};});
+    const duplicateGroups=[...draftCounts.values()].filter(n=>n>1).length;
+    const duplicateRows=records.filter((r:any)=>r.draftDuplicateCount>1).length;
+    return out({records,summary:{total:records.length,duplicateGroups,duplicateRows,candidateMatched:records.filter((r:any)=>r.candidateMatchCount>0).length,unmatched:records.filter((r:any)=>r.candidateMatchCount===0).length,needsReview:records.filter((r:any)=>r.status==="needs_review").length,draft:records.filter((r:any)=>r.status==="draft").length,imported:records.filter((r:any)=>r.status==="imported").length}});
   }
   const draftRosterRoute=route.match(/^admin\/academic\/student-roster-drafts\/([0-9a-f-]+)$/i);
   if(req.method==="PUT"&&draftRosterRoute&&uuid(draftRosterRoute[1])){
@@ -877,9 +887,10 @@ Deno.serve(async (req: Request) => {
     if(!await inCourseLevelScope(user,courseId,level))return out({error:"This student is outside your assigned course or level scope."},403);
     const {data:course}=await db.from("cbt_courses").select("id").eq("id",courseId).maybeSingle();
     if(!course)return out({error:"Choose a valid course."},400);
-    const {count:duplicateCount,error:duplicateError}=await db.from("cbt_student_roster_drafts").select("id",{count:"exact",head:true}).eq("reg_no",regNo).neq("id",id);
+    const {data:otherDrafts,error:duplicateError}=await db.from("cbt_student_roster_drafts").select("id,reg_no").neq("id",id).limit(1000);
     if(duplicateError)return out({error:"Could not validate the registration number."},500);
-    if(status==="ready"&&(duplicateCount||0)>0)return out({error:"This registration number is duplicated in the draft roster. Correct all matching records before marking it Ready."},409);
+    const duplicateCount=(otherDrafts||[]).filter((r:any)=>cleanReg(r.reg_no)===regNo).length;
+    if(status==="ready"&&duplicateCount>0)return out({error:"This registration number is duplicated in the draft roster (case and surrounding spaces ignored). Correct all matching records before marking it Ready."},409);
     const {data,error}=await db.from("cbt_student_roster_drafts").update({full_name:fullName,reg_no:regNo,address,course_id:courseId,level,status,updated_at:new Date().toISOString()}).eq("id",id).select("*,cbt_courses(name,code)").single();
     if(error)return out({error:"Could not save the draft student record."},400);
     await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_roster_draft_updated",entity_type:"student_roster_draft",entity_id:id,metadata:{regNo,level,courseId,status}});
