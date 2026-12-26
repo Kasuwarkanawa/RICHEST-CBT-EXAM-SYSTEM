@@ -4,7 +4,7 @@ import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap,
 import { cloudRequest, subscribeAcademicChanges, uploadOfficerAvatar } from './cloud';
 import './academic.css';
 
-type Section = 'overview' | 'students' | 'courses' | 'assessments' | 'packages' | 'results' | 'admissions' | 'officers' | 'admins' | 'settings';
+type Section = 'overview' | 'registry' | 'students' | 'courses' | 'assessments' | 'packages' | 'results' | 'admissions' | 'officers' | 'admins' | 'settings';
 type Student = { id:string; regNo:string; name:string; department:string; courseOfStudy:string; level:string; session:string; academicYear:string; photo?:string; isActive:boolean };
 type Course = { id:string; code:string; name:string; department:string; description:string; levels:string[]; is_active:boolean; faculty_name?:string|null; department_code?:string|null; official_programme_code?:string|null; qualification?:string|null; duration_years?:number|null };
 type Assessment = { id:string; title:string; assessment_type:string; course_id:string; level:string; academic_session:string; semester:string; duration_minutes:number|null; max_marks:number; status:string; cbt_questions?:{text:string;options:string[];answer:number}[]; cbt_package_status?:string };
@@ -27,7 +27,7 @@ const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
 function parseStudentCsv(source:string):string[][]{const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&source[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;}
 
 export default function AcademicWorkspace({token,localAdminMode=false,initialSection='overview'}:{token:string;localAdminMode?:boolean;initialSection?:'overview'|'packages'}){
- const [section,setSection]=useState<Section>(()=>{const saved=sessionStorage.getItem('richest-academic-section') as Section|null;return initialSection==='packages'?'packages':saved&&['overview','students','courses','assessments','packages','results','admissions','officers','admins','settings'].includes(saved)?saved:'overview';});
+ const [section,setSection]=useState<Section>(()=>{const saved=sessionStorage.getItem('richest-academic-section') as Section|null;return initialSection==='packages'?'packages':saved&&['overview','registry','students','courses','assessments','packages','results','admissions','officers','admins','settings'].includes(saved)?saved:'overview';});
  useEffect(()=>{if(initialSection==='packages')setSection('packages');},[initialSection]);
  const [data,setData]=useState<WorkspaceData>(emptyData);
  const [departments,setDepartments]=useState<string[]>([]);
@@ -326,15 +326,15 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
   setBusy(true);try{await request('/admins/'+a.user_id,{status:next},'PUT');await loadData();announce('Administrator status updated.');}catch(e){announce(e instanceof Error?e.message:'Administrator status update failed.');}finally{setBusy(false);}
  };
  const sectionItems:{id:Section;label:string;icon:any;permission?:string}[]=[
-  {id:'overview',label:'Overview',icon:LayoutDashboard},{id:'students',label:'Students',icon:Users,permission:'students'},
+  {id:'overview',label:'Overview',icon:LayoutDashboard},{id:'registry',label:'Academic Registry Audit',icon:Building2}, {id:'students',label:'Students',icon:Users,permission:'students'},
   {id:'courses',label:'Courses',icon:BookOpen,permission:'courses'},{id:'assessments',label:'Classwork & Exams',icon:ClipboardCheck,permission:'assessments'},{id:'packages',label:'CBT Packages',icon:Download,permission:'cbt'},
   {id:'results',label:'Results',icon:Award,permission:'results'},{id:'admissions',label:'Admissions',icon:FileBadge,permission:'admissions'},
   {id:'officers',label:'Staff Management',icon:ShieldCheck,permission:'admins'},{id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'},{id:'settings',label:'System Settings',icon:Building2,permission:'settings'}
  ];
- const availableSections=sectionItems.filter(x=>!x.permission||can(x.permission));
+ const availableSections=sectionItems.filter(x=>(!x.permission||can(x.permission))&&(x.id!=='registry'||data.profile?.role==='super_admin'));
  const menuGroups=[
   {id:'dashboard',label:'Dashboard',icon:LayoutDashboard,items:['overview']},
-  {id:'students',label:'Students',icon:Users,items:['students','courses']},
+  {id:'students',label:'Students',icon:Users,items:['registry','students','courses']},
   {id:'academics',label:'Academics',icon:ClipboardCheck,items:['assessments','packages']},
   {id:'results',label:'Results',icon:Award,items:['results']},
   {id:'administration',label:'Administration',icon:ShieldCheck,items:['admissions','officers','admins','settings']}
@@ -359,6 +359,37 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
     <div className="academic-welcome"><div><span>ACADEMIC SESSION MANAGEMENT</span><h2>Institutional Academic Control Centre</h2><p>Manage student records, paper assessments, Windows CBT examinations, official results and admission documents from the tabs above.</p></div><div className="academic-welcome-mark"><GraduationCap size={48}/></div></div>
     <div className="academic-overview-metrics"><div><span>Total Students (100L–300L)</span><b>{students.length}</b></div><div><span>Health Science Courses</span><b>{courses.length}</b></div><div><span>Registered Staff Accounts</span><b>{data.adminAccounts.filter(a=>a.role!=='super_admin').length}</b></div><div><span>Active Classwork / Tests / Exams</span><b>{assessments.filter(a=>a.status==='Active').length}</b></div><div><span>Computed / Published Results</span><b>{results.length} / {results.filter(r=>r.status==='Published').length}</b></div><div><span>Issued Admission Letters</span><b>{data.admissionLetters.length}</b></div></div>
     <div className="academic-overview-summary"><h2>Academic Overview</h2><p>Student distribution across the three approved levels</p><div className="academic-level-summary">{LEVELS.map(level=><div key={level}><span>{level}</span><b>{students.filter(s=>s.level===level).length}</b><small>registered students</small></div>)}</div><div className="academic-overview-status"><span><i/> Supabase database connected</span><span><i/> Realtime refresh enabled</span><span><i/> Role-based access active</span><small>Signed in as {data.profile?.email||'RICHEST administrator'}</small></div></div>
+   </div>}
+   {section==='registry'&&data.profile?.role==='super_admin'&&<div className="academic-content">
+    <div className="academic-section-title"><div><h2>Academic Registry — Readiness Audit</h2><p>Super Admin read-only view of the active CBT registry and normalized-registry migration readiness.</p></div><span className="academic-role">READ ONLY</span></div>
+    <div className="academic-import-report" role="note"><b>Production safety status</b><span>The normalized legacy academic tables are not yet the operational student registry. No student import, PIN migration, score change or curriculum rewrite is performed from this screen.</span></div>
+    <div className="academic-overview-metrics">
+     <div><span>Active CBT Courses</span><b>{courses.length}</b></div>
+     <div><span>Active CBT Subjects</span><b>{subjects.filter(x=>x.is_active).length}</b></div>
+     <div><span>Student Records in Workspace</span><b>{students.length}</b></div>
+     <div><span>Official Academic Session</span><b>2025/2026</b></div>
+    </div>
+    <div className="academic-overview-summary">
+     <h2>Registry migration blockers</h2>
+     <p>Verified production audit snapshot — 26 December 2026. Counts below are audit evidence, not live staging queries.</p>
+     <div className="academic-level-summary">
+      <div><span>Roster staging rows</span><b>72</b><small>42 imported 100L · 13 imported 200L · 16 review · 1 draft</small></div>
+      <div><span>Candidate records</span><b>55</b><small>100L and 200L in audited snapshot; no 300L candidate found</small></div>
+      <div><span>Normalized student rows</span><b>0</b><small>Legacy normalized student table was empty</small></div>
+     </div>
+    </div>
+    <div className="academic-overview-summary">
+     <h2>Programme metadata review</h2>
+     <p>Courses are shown from the existing CBT course records. Missing official fields require college confirmation before registry migration.</p>
+     <div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Code</th><th>Programme</th><th>Department</th><th>Faculty</th><th>Qualification</th><th>Duration</th><th>Subjects</th><th>Readiness</th></tr></thead><tbody>
+      {courses.map(c=>{const complete=Boolean(c.faculty_name&&c.department_code&&c.official_programme_code&&c.qualification&&c.duration_years);return <tr key={c.id}><td>{c.code}</td><td>{c.name}</td><td>{c.department||'—'}</td><td>{c.faculty_name||'Missing'}</td><td>{c.qualification||'Missing'}</td><td>{c.duration_years?c.duration_years+' years':'Missing'}</td><td>{subjects.filter(x=>x.course_id===c.id&&x.is_active).length}</td><td><span className={complete?'academic-status-active':'academic-status-pending'}>{complete?'Metadata complete':'Needs official review'}</span></td></tr>;})}
+      {!courses.length&&<tr><td colSpan={8}>No course records were returned by the current permission-scoped workspace.</td></tr>}
+     </tbody></table></div>
+    </div>
+    <div className="academic-overview-summary">
+     <h2>Import safeguards</h2>
+     <ul><li>Do not bulk-copy roster drafts into the legacy normalized students table: required DOB, regulation, batch and semester mapping are not present in the staging source.</li><li>Keep candidate UUIDs and PIN lifecycle intact; create an explicit identity bridge before any student import.</li><li>Do not duplicate curriculum rows marked “All Sessions” into 2025/2026 automatically.</li><li>Keep official CBT scoring on C/A 20 + Exam 80; legacy mark-entry tables are not yet approved for this workflow.</li><li>Do not invent BCH Basic Studies or ND programme metadata or missing curricula.</li></ul>
+    </div>
    </div>}
    {section==='students'&&<div className="academic-content">
     <div className="academic-section-title"><div><h2>Student Registry</h2><p>Search and maintain student records across all three levels</p></div><div className="academic-row-actions">{can('students')&&<><button type="button" className="academic-secondary" onClick={downloadStudentCsvTemplate}>CSV Template</button><label className="academic-secondary" style={{cursor:'pointer'}}>Import CSV<input type="file" accept=".csv,text/csv" onChange={importStudentsCsv} disabled={busy} style={{display:'none'}}/></label><button className="academic-primary" onClick={()=>{setEditingStudent(null);setShowStudentForm(v=>!v)}}><Plus size={16}/> Add Student</button></>}</div></div>
