@@ -30,8 +30,8 @@ declare
   v_conflict text;
 begin
   if p_actor_id is null or v_session_id is null or v_course_id is null or v_subject_id is null
-    or v_allocation_id is null or v_venue_id is null or v_level not in ('100L','200L','300L')
-    or v_semester is null or length(btrim(v_semester))=0 or v_day not between 1 and 7
+    or v_allocation_id is null or v_venue_id is null or v_level is null or v_level not in ('100L','200L','300L')
+    or v_day is null or v_semester is null or length(btrim(v_semester))=0 or v_day not between 1 and 7
     or v_start is null or v_end is null or v_end<=v_start or v_from is null
     or (v_to is not null and v_to<v_from) then
     raise exception 'Complete all timetable fields with valid dates and times.';
