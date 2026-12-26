@@ -132,7 +132,9 @@ end;
 $;
 
 revoke all on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) from public, anon, authenticated;
-grant execute on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) to service_role;\nrevoke all on function public.cmis_reverse_payment(uuid,uuid,text) from public, anon, authenticated;\ngrant execute on function public.cmis_reverse_payment(uuid,uuid,text) to service_role;
+grant execute on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) to service_role;
+revoke all on function public.cmis_reverse_payment(uuid,uuid,text) from public, anon, authenticated;
+grant execute on function public.cmis_reverse_payment(uuid,uuid,text) to service_role;
 
 comment on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) is
 'Atomically allocates a confirmed payment to an invoice for the same student, preventing over-allocation under concurrent requests. Execute only through the Super Admin Edge Function.';
