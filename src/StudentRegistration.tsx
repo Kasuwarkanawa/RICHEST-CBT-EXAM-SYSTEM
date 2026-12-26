@@ -50,7 +50,7 @@ export default function StudentRegistration({onBack}:Props){
   <label>Last name<input required autoComplete="family-name" value={lastName} onChange={e=>setLastName(e.target.value)} placeholder="Enter your last name"/></label>
   <label>Registration number<input required value={registrationNumber} onChange={e=>setRegistrationNumber(e.target.value.toUpperCase())} placeholder="Enter official registration number"/></label>
   <label>Academic session<input required value={session} onChange={e=>setSession(e.target.value)} placeholder="2025/2026"/></label>
-  <label>Academic year<input required value={academicYear} onChange={e=>setAcademicYear(e.target.value)} placeholder="2026/2027"/></label>
+  <label>Academic year<input required value={academicYear} onChange={e=>setAcademicYear(e.target.value)} placeholder="2025/2026"/></label>
   <label>Level<select value={levels.includes(level)?level:(levels[0]||'100L')} onChange={e=>setLevel(e.target.value)}>{levels.map(x=><option key={x}>{x}</option>)}</select></label>
   <label>Course of study<select required value={courseId} onChange={e=>setCourseId(e.target.value)}><option value="">Select your course</option>{courses.map(x=><option key={x.id} value={x.id}>{x.name} ({x.official_programme_code||x.code})</option>)}</select></label>
   <label>Semester<select value={semester} onChange={e=>setSemester(e.target.value)}><option>First Semester</option><option>Second Semester</option></select></label>

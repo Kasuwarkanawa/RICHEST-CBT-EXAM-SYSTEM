@@ -1055,7 +1055,7 @@ Deno.serve(async (req: Request) => {
 
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
     const profile = user.cbtProfile;
-    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, subjectResultRes, letterRes, settingsRes, packageRes] = await Promise.all([
+    const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, subjectResultRes, letterRes, settingsRes, packageRes, activeSessionRes] = await Promise.all([
       db.from("cbt_courses").select("*").order("name"),
       db.from("cbt_candidates").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_assessments").select("*").order("created_at", { ascending: false }).limit(2000),
@@ -1065,8 +1065,9 @@ Deno.serve(async (req: Request) => {
       db.from("cbt_admission_letters").select("*").order("created_at", { ascending: false }).limit(2000),
       db.from("cbt_settings").select("key,value").in("key", ["grade_bands","admission_template"]),
       db.from("cbt_packages").select("id,assessment_id,windows_versions,mode,status,created_at").order("created_at",{ascending:false}).limit(500),
+      db.from("academic_sessions").select("code").eq("status","ACTIVE").eq("is_current",true).maybeSingle(),
     ]);
-    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || subjectResultRes.error || letterRes.error || settingsRes.error || packageRes.error) {
+    if (courseRes.error || studentRes.error || assessmentRes.error || scoreRes.error || resultRes.error || subjectResultRes.error || letterRes.error || settingsRes.error || packageRes.error || activeSessionRes.error) {
       return out({ error: "Could not load academic workspace records." }, 500);
     }
     const course = (courseRes.data || []).find((x: any) => x.id === profile.assigned_course_id);
@@ -1120,6 +1121,7 @@ Deno.serve(async (req: Request) => {
       courses: (courseRes.data || []).filter((x:any)=>profile.role==="super_admin" || (assignedCourseIds.length ? assignedCourseIds.includes(x.id) : ((!profile.assigned_course_id && !profile.assigned_department) || x.id===profile.assigned_course_id || x.department===profile.assigned_department))), students: students.map((x: any) => ({ ...publicCandidate(x), id: x.id, isActive: x.is_active })),
       studentIds: students.map((x: any) => ({ regNo: x.reg_no, id: x.id })), adminCount: adminCount || 0,
       assessments, scores, academicResults, subjectResults, admissionLetters, packages, adminAccounts, teacherAllocations,
+      activeAcademicSession: activeSessionRes.data?.code || null,
       settings: {
         gradeBands: settingsRes.data?.find((x: any) => x.key === "grade_bands")?.value || [],
         admissionTemplate: settingsRes.data?.find((x: any) => x.key === "admission_template")?.value || {},
