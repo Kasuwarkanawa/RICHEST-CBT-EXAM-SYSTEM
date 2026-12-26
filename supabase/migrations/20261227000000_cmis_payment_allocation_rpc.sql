@@ -10,7 +10,7 @@ create or replace function public.cmis_allocate_payment(
 ) returns jsonb
 language plpgsql
 set search_path = public, pg_temp
-as $$
+as $allocate$
 declare
   v_payment public.cmis_finance_payments%rowtype;
   v_invoice public.cmis_student_invoices%rowtype;
@@ -89,7 +89,7 @@ begin
     'invoice_status',v_invoice_status
   );
 end;
-$$;
+$allocate$;
 
 create or replace function public.cmis_reverse_payment(
   p_payment_id uuid,
@@ -98,7 +98,7 @@ create or replace function public.cmis_reverse_payment(
 ) returns jsonb
 language plpgsql
 set search_path = public, pg_temp
-as $$
+as $reverse$
 declare
   v_payment public.cmis_finance_payments%rowtype;
   v_allocated_count integer;
@@ -129,7 +129,7 @@ begin
 
   return jsonb_build_object('payment_id',p_payment_id,'status','REVERSED','payment_reference',v_payment.payment_reference);
 end;
-$$;
+$reverse$;
 
 revoke all on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) from public, anon, authenticated;
 grant execute on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) to service_role;
