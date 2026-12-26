@@ -168,3 +168,13 @@ test('Subject-linked academic score aggregation and single/bulk entry enforce th
   assert.doesNotMatch(edge, /Official RICHEST format: C\/A is one 30-mark budget/);
 });
 
+
+test('Database result constraints and defaults match the official C/A 20 plus Exam 80 policy', () => {
+  const sql = read('supabase/migrations/20261226120000_restore_official_20_80_result_policy.sql');
+  assert.match(sql, /ca_max set default 20/i);
+  assert.match(sql, /exam_max set default 80/i);
+  assert.match(sql, /drop constraint if exists cbt_academic_results_official_component_max_check/i);
+  assert.match(sql, /drop constraint if exists cbt_subject_results_official_component_max_check/i);
+  assert.match(sql, /check \(ca_max = 20 and exam_max = 80\)/i);
+  assert.match(sql, /raise exception .*outside the official limits/i);
+});
