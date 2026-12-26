@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Building2, CalendarDays, Users, RefreshCw, Save, Pencil, X } from 'lucide-react';
+import { Building2, CalendarDays, Users, GraduationCap, RefreshCw, Save, Pencil, X } from 'lucide-react';
 import { cloudRequest } from './cloud';
 import './cmis-registry.css';
 
