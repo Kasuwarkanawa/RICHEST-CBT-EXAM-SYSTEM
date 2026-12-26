@@ -51,7 +51,7 @@ Therefore, the 35 no-policy findings are not by themselves proof of public expos
 
 ### Migration history discrepancy
 
-The current production ledger contains 42 versions, while the current GitHub `main` tree contains 31 SQL migration files. This is a confirmed drift in the current snapshots; it is not merely stale README text. The production ledger includes initial schema, private migration ledger/RPC and other historical migrations not all represented by same-named files in the current tree. Do not run `supabase db reset`, blind `supabase db push`, or manually alter the migration ledger. The next migration task must compare each production version with repository SQL, remote schema objects and migration identity records, then produce an explicit reconciliation matrix. No history repair is authorized by this audit.
+The current production ledger contains 42 versions, while the current GitHub `main` tree contains 31 SQL migration files. This is a confirmed drift in the current snapshots; it is not merely stale README text. The production ledger includes initial schema, private migration ledger/RPC and other historical migrations not all represented by same-named files in the current tree. Do not run `supabase db reset`, blind `supabase db push`, or manually alter the migration ledger. The private migration tracking tables `private.migration_runs` and `private.legacy_id_mappings` both currently contain 0 rows, so they do not provide a populated migration/reconciliation trail. The next migration task must compare each production version with repository SQL, remote schema objects and migration identity records, then produce an explicit reconciliation matrix. No history repair is authorized by this audit.
 
 ## 3. Existing module inventory
 
