@@ -75,7 +75,30 @@ The current production ledger contains 42 versions, while the current GitHub `ma
 | Academic calendar and notice board | Missing as dedicated modules | No calendar or institutional announcement workspace is present in the audited source tree. |
 | Audit logs and backup/restore | Partial / platform-specific | CBT audit log exists. Local desktop backup/restore code/tests exist. A unified institutional audit and cloud backup/restore console requires separate verification and design. |
 
-## 4. Priority findings requiring repair or explicit decisions
+## 4. Role and API permission audit
+
+The frontend `ROLE_PERMISSIONS` map in `src/App.tsx` and the Edge Function `ROLE_PERMISSIONS` map are currently aligned at the baseline level:
+
+| Role | Default permissions in source | Important server-side restrictions |
+|---|---|---|
+| Super Admin | All permissions by explicit bypass | Sole authority for administrator account management, grade/academic settings, official publish endpoint and result unlock. |
+| Admin | Students, courses, assessments, results, admissions, CBT | Can approve/publish/lock via results workflow; account management and academic settings remain Super Admin only. |
+| Exam Officer | Students, assessments, results, CBT | Course/level assignments are required; can approve/publish/lock via workflow. |
+| CBT Coordinator | Students, assessments, results, CBT | Scoped by assigned course/department/levels where configured. |
+| Admissions Officer | Students, admissions | Admissions actions are additionally checked against assigned course/department. |
+| Lecturer | Students, assessments, results | Score entry requires active subject allocation; student/course/level scope is checked. |
+| Department Admin | Students, courses, assessments, results, admissions | Scoped by department/course and assigned levels where configured. |
+| Provost | Students, courses, assessments, results, admissions | Important mismatch: role map grants results visibility, but the result workflow approve/publish/lock allow-list excludes Provost. |
+
+### Permission findings to resolve before Phase 1
+
+1. **Provost approval authority mismatch:** The college workflow previously specified Provost approval, but the current `admin/academic/results/workflow` endpoint only permits `super_admin`, `admin`, and `exam_officer` for approve/publish/lock. Provost is excluded. Confirm the intended chain of authority and implement one consistent workflow; do not silently widen privileges.
+2. **Two official publish paths:** The result workflow route permits Admin and Exam Officer to publish, while the separate `admin/academic/results/publish` route is Super Admin-only. Consolidate or explicitly define the two paths so the UI cannot expose conflicting authority.
+3. **Explicit permission overrides:** The Edge Function honours boolean values in each profile's `permissions` object before falling back to role defaults. Keep Super Admin-only operations protected by explicit role checks, not only a permission flag.
+4. **Scope enforcement:** The backend checks assigned course, department, level, Exam Officer assignments and lecturer subject allocations on several sensitive routes. Phase 1 must preserve server-side checks; hiding a menu item is not authorization.
+5. **Invitation/admin creation:** Staff registration invitations and administrator account management are Super Admin-only in the Edge Function. Preserve this server-side enforcement.
+
+## 5. Priority findings requiring repair or explicit decisions
 
 1. **Migration history must remain protected.** Production has 42 migration ledger entries; GitHub main has 31 SQL migration files. This is a confirmed 11-entry count gap. Reconcile versions and SQL contents individually before any migration operation. Do not reset, blindly push, or edit migration history.
 2. **Authoritative academic records.** The legacy Result Portal schema exists but is empty in the live row-count snapshot. Active student/course/subject records are in CBT tables. Define the official system of record and safe mapping before building transcript, attendance, finance or promotion.
@@ -89,7 +112,7 @@ The current production ledger contains 42 versions, while the current GitHub `ma
 10. **Authentication presentation.** The audited App source contains a prefilled administrator email value. Remove any prefilled identity from the login form in a separately tested security/UI change; do not change account credentials or access policy as part of this documentation audit.
 11. **Print fix.** PR #126 is merged as commit `447710739ee5e7b946d820fb3a72e59cc851dd0d`; Build and GitHub Pages Publish both completed successfully. Real Android PDF preview and physical A4 print verification remain outstanding.
 
-## 5. Proposed CMIS architecture
+## 6. Proposed CMIS architecture
 
 Keep one authenticated Super Admin shell and register modules behind a central role/permission matrix. Existing workspaces should be integrated incrementally rather than rewritten.
 
@@ -102,7 +125,7 @@ Keep one authenticated Super Admin shell and register modules behind a central r
 - **Student Services:** student portal, profile/document access, attendance, timetable, fee status, results, transcript requests and notices.
 - **Institutional Operations:** calendar, notices, staff workload, analytics, exports, backup/restore and system configuration.
 
-## 6. Implementation phases
+## 7. Implementation phases
 
 | Phase | Deliverables | Gate before proceeding |
 |---|---|---|
@@ -115,7 +138,7 @@ Keep one authenticated Super Admin shell and register modules behind a central r
 | 6 — Student services and intelligence | Complete student portal, notifications, analytics, institutional reports, backups and restore drills | Privacy, RLS, permissions and restore tests pass |
 | 7 — Acceptance and release | Mobile/desktop testing, end-to-end workflows, user acceptance, production release | College acceptance and rollback plan recorded |
 
-## 7. Regression and acceptance checklist
+## 8. Regression and acceptance checklist
 
 - [ ] Super Admin login, refresh restoration, logout and role permissions.
 - [ ] Staff invitation, approval/rejection, profile photo and role scope.
@@ -133,6 +156,6 @@ Keep one authenticated Super Admin shell and register modules behind a central r
 - [ ] RLS, API authorization, audit logs, backup integrity and restore drill.
 - [ ] GitHub Actions build, validation and GitHub Pages publish.
 
-## 8. Explicit non-goals for Phase 0
+## 9. Explicit non-goals for Phase 0
 
 Phase 0 is an audit and stabilisation phase. It must not bulk-edit student records, replace curriculum, reset production, re-seed data, change official scoring rules, rotate credentials, or launch new finance/attendance tables before their requirements and schema ownership are approved.
