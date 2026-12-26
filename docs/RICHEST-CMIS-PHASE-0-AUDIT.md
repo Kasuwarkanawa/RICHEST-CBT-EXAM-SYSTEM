@@ -26,6 +26,13 @@ Project `qqvbsykhkxwarsdjantc` is `ACTIVE_HEALTHY`, region `eu-west-1`, PostgreS
 | Public tables granted to `authenticated` | 6 |
 | Public tables granted to `service_role` | 42 |
 | CBT candidates | 55 |
+| Candidate records with photo URL | 0 |
+| Candidate records with phone | 0 |
+| Candidate records with email | 0 |
+| Active admin profiles | 1 |
+| Admin profiles with photo path | 0 |
+| Active lecturer subject allocations | 0 |
+| Exam Officer course/level assignments | 0 |
 | CBT courses | 12 |
 | CBT subjects | 58 |
 | CBT assessments | 93 |
@@ -102,15 +109,16 @@ The frontend `ROLE_PERMISSIONS` map in `src/App.tsx` and the Edge Function `ROLE
 
 1. **Migration history must remain protected.** Production has 42 migration ledger entries; GitHub main has 31 SQL migration files. This is a confirmed 11-entry count gap. Reconcile versions and SQL contents individually before any migration operation. Do not reset, blindly push, or edit migration history.
 2. **Authoritative academic records.** The legacy Result Portal schema exists but is empty in the live row-count snapshot. Active student/course/subject records are in CBT tables. Define the official system of record and safe mapping before building transcript, attendance, finance or promotion.
-3. **Student registration/enrolment gap.** Live `cbt_candidates` has 55 records, while `cbt_student_registrations` and `cbt_candidate_subjects` each have 0 rows. Inspect the current registration approval and selected-subject storage flow. Do not infer that the 55 candidate records are unregistered or bulk-migrate them without a mapping audit.
-4. **Results gap.** There are 93 assessments and 1 assessment score row, but 0 rows in `cbt_academic_results` and `cbt_subject_results`. Establish a tested, auditable route from score entry/CBT submissions to approved official results before enabling transcript and finance integrations.
-5. **RLS review.** All public tables have RLS enabled and there are no `anon` table grants. Seven policies exist. The 35 no-policy advisor findings currently correspond to service-role-only grants; verify every Edge Function's authorization and service-role use before adding policies or changing grants.
-6. **Leaked-password protection.** Current Supabase Security Advisor reports leaked-password protection disabled. This is an Auth configuration hardening item; it was not changed during this read-only audit.
-7. **Performance advisor.** Advisor reports 77 unused indexes. This is informational for a newly evolving system; do not drop indexes until production query patterns and workload evidence justify it.
-8. **Scoring policy.** Preserve the currently approved policy: C/A maximum 20, Semester Exam maximum 80, total 100. Historical columns such as CA1/CA2 may remain in the database for compatibility but must not reappear in the official result UI.
-9. **Academic session defaults.** The audited AcademicWorkspace source includes a 2026/2027 default, while previously approved records are associated with 2025/2026. Make session selection configuration-driven and avoid silently changing existing records or the active session.
-10. **Authentication presentation.** The audited App source contains a prefilled administrator email value. Remove any prefilled identity from the login form in a separately tested security/UI change; do not change account credentials or access policy as part of this documentation audit.
-11. **Print fix.** PR #126 is merged as commit `447710739ee5e7b946d820fb3a72e59cc851dd0d`; Build and GitHub Pages Publish both completed successfully. Real Android PDF preview and physical A4 print verification remain outstanding.
+3. **Student registration/enrolment and profile completeness.** Live `cbt_candidates` has 55 active records, while `cbt_student_registrations` and `cbt_candidate_subjects` each have 0 rows. In the same snapshot, all 55 candidate rows have empty photo URL, phone and email fields. Inspect the current registration approval and selected-subject storage flow, then verify which imported candidates need profile completion. Do not infer that the 55 candidate records are unregistered or bulk-migrate them without a mapping audit.
+4. **Staff profile completeness and teaching assignments.** Production has one active admin profile and no stored profile photo path; there are 0 active lecturer subject allocations and 0 Exam Officer course/level assignments. Confirm whether staff invitations/accounts are pending or simply not yet created, then design profile completion and allocation setup without fabricating staff data.
+5. **Results gap.** There are 93 assessments and 1 assessment score row, but 0 rows in `cbt_academic_results` and `cbt_subject_results`. Establish a tested, auditable route from score entry/CBT submissions to approved official results before enabling transcript and finance integrations.
+6. **RLS review.** All public tables have RLS enabled and there are no `anon` table grants. Seven policies exist. The 35 no-policy advisor findings currently correspond to service-role-only grants; verify every Edge Function's authorization and service-role use before adding policies or changing grants.
+7. **Leaked-password protection.** Current Supabase Security Advisor reports leaked-password protection disabled. This is an Auth configuration hardening item; it was not changed during this read-only audit.
+8. **Performance advisor.** Advisor reports 77 unused indexes. This is informational for a newly evolving system; do not drop indexes until production query patterns and workload evidence justify it.
+9. **Scoring policy.** Preserve the currently approved policy: C/A maximum 20, Semester Exam maximum 80, total 100. Historical columns such as CA1/CA2 may remain in the database for compatibility but must not reappear in the official result UI.
+10. **Academic session defaults.** The audited AcademicWorkspace source includes a 2026/2027 default, while previously approved records are associated with 2025/2026. Make session selection configuration-driven and avoid silently changing existing records or the active session.
+11. **Authentication presentation.** The audited App source contains a prefilled administrator email value. Remove any prefilled identity from the login form in a separately tested security/UI change; do not change account credentials or access policy as part of this documentation audit.
+12. **Print fix.** PR #126 is merged as commit `447710739ee5e7b946d820fb3a72e59cc851dd0d`; Build and GitHub Pages Publish both completed successfully. Real Android PDF preview and physical A4 print verification remain outstanding.
 
 ## 6. Proposed CMIS architecture
 
