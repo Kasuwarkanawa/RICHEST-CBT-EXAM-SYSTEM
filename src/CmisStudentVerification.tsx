@@ -32,7 +32,7 @@ export default function CmisStudentVerification({token}:Props){
  const save=async(e:React.FormEvent)=>{
   e.preventDefault();if(!selected)return;setSaving(true);setError('');setNotice('');
   try{
-   const r=await cloudRequest('/admin/cmis/student-profiles/'+selected.id,{dateOfBirth:form.dateOfBirth||null,gender:form.gender||null,phoneNumber:form.phoneNumber,email:form.email},'PUT');
+   const r=await cloudRequest('/admin/cmis/student-profiles/'+selected.id,token,{dateOfBirth:form.dateOfBirth||null,gender:form.gender||null,phoneNumber:form.phoneNumber,email:form.email},'PUT');
    setRows(old=>old.map(x=>x.id===selected.id?r.student:x));setSelected(r.student);setNotice('Student profile details saved and audit logged.');
   }catch(e){setError(e instanceof Error?e.message:'Could not save student profile.');}
   finally{setSaving(false);}
