@@ -77,6 +77,10 @@ begin
   set status=v_invoice_status
   where id=p_invoice_id;
 
+  insert into public.cbt_audit_logs(actor_id,action,entity_type,entity_id,metadata)
+  values(p_actor_id,'cmis_payment_allocated','payment_allocation',v_allocation_id,
+    jsonb_build_object('payment_id',p_payment_id,'invoice_id',p_invoice_id,'amount',p_amount,'invoice_status',v_invoice_status));
+
   return jsonb_build_object(
     'allocation_id',v_allocation_id,
     'payment_id',p_payment_id,
