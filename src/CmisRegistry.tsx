@@ -6,23 +6,27 @@ import './cmis-registry.css';
 type Faculty = { id:string; code:string; name:string; short_name:string; status:'ACTIVE'|'INACTIVE'; created_at:string; updated_at:string };
 type Department = { id:string; code:string; name:string; short_name:string; status:'ACTIVE'|'INACTIVE'; faculty_id:string|null; faculties?:{id:string;code:string;name:string}|null; created_at:string; updated_at:string };
 type AcademicSession = { id:string; code:string; label:string; start_date:string|null; end_date:string|null; status:'PLANNED'|'ACTIVE'|'CLOSED'; is_current:boolean; created_at:string; updated_at:string };
-type Programme = { id:string; code:string; name:string; short_name:string; degree_type:string; duration_in_semesters:number; department_id:string; status:'ACTIVE'|'INACTIVE'; departments?:{id:string;code:string;name:string}|null };\ntype Props = { token:string };
+type Programme = { id:string; code:string; name:string; short_name:string; degree_type:string; duration_in_semesters:number; department_id:string; status:'ACTIVE'|'INACTIVE'; departments?:{id:string;code:string;name:string}|null };
+type Props = { token:string };
 
 export default function CmisRegistry({token}:Props) {
  const [tab,setTab]=useState<'faculties'|'departments'|'programmes'|'sessions'>('faculties');
  const [faculties,setFaculties]=useState<Faculty[]>([]);
  const [sessions,setSessions]=useState<AcademicSession[]>([]);
- const [departments,setDepartments]=useState<Department[]>([]);\n const [programmes,setProgrammes]=useState<Programme[]>([]);
+ const [departments,setDepartments]=useState<Department[]>([]);
+ const [programmes,setProgrammes]=useState<Programme[]>([]);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const [editingFaculty,setEditingFaculty]=useState<Faculty|null>(null);
  const [editingSession,setEditingSession]=useState<AcademicSession|null>(null);
- const [editingDepartment,setEditingDepartment]=useState<Department|null>(null);\n const [editingProgramme,setEditingProgramme]=useState<Programme|null>(null);
+ const [editingDepartment,setEditingDepartment]=useState<Department|null>(null);
+ const [editingProgramme,setEditingProgramme]=useState<Programme|null>(null);
  const [facultyForm,setFacultyForm]=useState({code:'',name:'',shortName:''});
  const [sessionForm,setSessionForm]=useState({code:'2025/2026',label:'2025/2026 Academic Session',startDate:'',endDate:''});
- const [departmentForm,setDepartmentForm]=useState({code:'',name:'',shortName:'',facultyId:''});\n const [programmeForm,setProgrammeForm]=useState({code:'',name:'',shortName:'',degreeType:'ND',durationInSemesters:'6',departmentId:''});
+ const [departmentForm,setDepartmentForm]=useState({code:'',name:'',shortName:'',facultyId:''});
+ const [programmeForm,setProgrammeForm]=useState({code:'',name:'',shortName:'',degreeType:'ND',durationInSemesters:'6',departmentId:''});
 
  const refresh=useCallback(async()=>{
   setLoading(true);setError('');
@@ -33,7 +37,8 @@ export default function CmisRegistry({token}:Props) {
     cloudRequest('/admin/cmis/academic-sessions',token)
    ]);
    setFaculties(Array.isArray(f.faculties)?f.faculties:[]);
-   setDepartments(Array.isArray(d.departments)?d.departments:[]);\n   setProgrammes(Array.isArray(p.programmes)?p.programmes:[]);
+   setDepartments(Array.isArray(d.departments)?d.departments:[]);
+   setProgrammes(Array.isArray(p.programmes)?p.programmes:[]);
    setSessions(Array.isArray(s.sessions)?s.sessions:[]);
   } catch(e) { setError(e instanceof Error?e.message:'Could not load the institutional registry.'); }
   finally { setLoading(false); }
