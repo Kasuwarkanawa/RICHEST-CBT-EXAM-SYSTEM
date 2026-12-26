@@ -145,3 +145,15 @@ test('Score Entry follows official 20-mark C/A and 80-mark examination policy us
   assert.match(edge, /examScore > 80/);
   assert.match(edge, /richest_save_academic_score_pair/);
 });
+
+test('Subject-linked academic score aggregation and single/bulk entry enforce the official 20/80 policy', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  assert.match(edge, /const caMax=20;/);
+  assert.match(edge, /groupRows\(rows,"EXAM",80,"Semester Exam"\)/);
+  assert.match(edge, /Combined C\/A allocation cannot exceed 20 marks/);
+  assert.match(edge, /subject-linked Semester Exam maximum must be exactly 80/);
+  assert.match(edge, /const cap=assessment\.subject_id\?\(isCa\?20:80\):\(isCa\?30:70\)/);
+  assert.match(edge, /\.not\("subject_id","is",null\)/);
+  assert.doesNotMatch(edge, /Official RICHEST format: C\/A is one 30-mark budget/);
+});
+
