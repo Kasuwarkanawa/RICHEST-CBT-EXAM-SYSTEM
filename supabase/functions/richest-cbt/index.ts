@@ -394,9 +394,12 @@ Deno.serve(async (req: Request) => {
     }
   }
   if (req.method === "GET" && route === "public/courses") {
-    const {data,error}=await db.from("cbt_courses").select("id,code,name,levels,faculty_name,department_code,official_programme_code,qualification,duration_years").eq("is_active",true).order("name");
-    if(error)return out({error:"Could not load available courses."},500);
-    return out({courses:data||[]});
+    const [courseRes,activeSessionRes]=await Promise.all([
+      db.from("cbt_courses").select("id,code,name,levels,faculty_name,department_code,official_programme_code,qualification,duration_years").eq("is_active",true).order("name"),
+      db.from("academic_sessions").select("code").eq("status","ACTIVE").eq("is_current",true).maybeSingle(),
+    ]);
+    if(courseRes.error||activeSessionRes.error)return out({error:"Could not load available courses and academic session."},500);
+    return out({courses:courseRes.data||[],activeAcademicSession:activeSessionRes.data?.code||null});
   }
   if (req.method === "POST" && route === "public/exam-officer-login") {
     const b=await body(req),identifier=String(b.identifier||"").trim(),password=String(b.password||"");
