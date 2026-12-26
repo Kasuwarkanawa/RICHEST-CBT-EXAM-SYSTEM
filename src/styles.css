@@ -1496,3 +1496,6 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 .student-finance-print-total{text-align:right;margin-top:18px}.student-finance-print-note{margin-top:20px;color:#444}
 .student-finance-print-document footer{display:flex;justify-content:space-between;margin-top:55px}
 @media print{body *{visibility:hidden!important}.student-finance-print-document,.student-finance-print-document *{visibility:visible!important}.student-finance-print-document{display:block!important;position:absolute;left:0;top:0;width:100%;padding:8mm;box-sizing:border-box}}
+
+.student-finance-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:560px){.student-finance-heading-actions{justify-content:flex-start}}
