@@ -1454,3 +1454,34 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 .student-profile-result:hover,.student-profile-result[aria-pressed="true"]{border-color:#176b3a;box-shadow:0 0 0 2px #176b3a18}
 .student-profile-detail{margin-top:14px}
 .student-profile-detail>.student-registration-card{align-items:flex-start}
+
+
+/* Student Finance Account — simple read-only account view. */
+.student-finance-panel{margin:18px 0}
+.student-finance-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.student-finance-heading h2{margin:0 0 5px;color:#154f43}
+.student-finance-heading p{margin:0;color:#64756b;font-size:13px}
+.student-finance-readonly{flex:none;padding:6px 9px;border-radius:20px;background:#edf5ef;color:#23623e;font-size:10px;font-weight:800;letter-spacing:.06em}
+.student-finance-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.student-finance-summary article{display:grid;gap:7px;min-width:0;padding:13px;border:1px solid #e0e9e2;border-radius:10px;background:#f7faf7}
+.student-finance-summary small{color:#68796e;font-size:10px;font-weight:800;letter-spacing:.04em}
+.student-finance-summary b{color:#174b36;font-size:clamp(15px,2vw,20px);overflow-wrap:anywhere}
+.student-finance-section{margin-top:18px}
+.student-finance-section h3{margin:0 0 10px;color:#174b36;font-size:16px}
+.student-finance-section table{width:100%;border-collapse:collapse;font-size:12px}
+.student-finance-section th,.student-finance-section td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid #e5ece7;white-space:nowrap}
+.student-finance-section th{background:#f5f8f5;color:#52675a;font-size:10px}
+.student-finance-section td small{display:block;margin-top:4px;color:#6f7e74}
+.student-finance-breakdown{margin-top:6px;white-space:normal}
+.student-finance-breakdown summary{color:#23623e;font-size:11px;font-weight:700;cursor:pointer}
+.student-finance-breakdown ul{margin:6px 0;padding-left:16px;color:#64756b}
+.student-finance-breakdown li{margin:3px 0}
+.student-finance-status{display:inline-block;padding:5px 8px;border-radius:20px;background:#eef2ef;color:#53645a;font-size:10px;font-weight:800}
+.student-finance-status.paid,.student-finance-status.confirmed{background:#eaf6ee;color:#17643b}
+.student-finance-status.partially_paid{background:#fff6e4;color:#8b641c}
+.student-finance-status.pending{background:#fff6e4;color:#8b641c}
+.student-finance-status.rejected,.student-finance-status.reversed{background:#fff0ef;color:#9b2821}
+.student-finance-empty{padding:14px;border:1px dashed #cbd9cf;border-radius:9px;color:#65766b;font-size:13px}
+.student-finance-note{margin:16px 0 0;padding:11px 13px;border-radius:9px;background:#f4f7f5;color:#65766b;font-size:12px;line-height:1.55}
+@media(max-width:760px){.student-finance-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.student-finance-heading{align-items:flex-start}.student-finance-section th,.student-finance-section td{padding:8px;font-size:11px}}
+@media(max-width:420px){.student-finance-summary{gap:7px}.student-finance-summary article{padding:10px}.student-finance-summary small{font-size:9px}}
