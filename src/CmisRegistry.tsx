@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Building2, CalendarDays, Plus, RefreshCw, Save, Pencil, X } from 'lucide-react';
+import { Building2, CalendarDays, Users, RefreshCw, Save, Pencil, X } from 'lucide-react';
 import { cloudRequest } from './cloud';
 import './cmis-registry.css';
 
-type Faculty = { id:string; code:string; name:string; short_name:string|null; status:'ACTIVE'|'INACTIVE'; created_at:string; updated_at:string };
+type Faculty = { id:string; code:string; name:string; short_name:string; status:'ACTIVE'|'INACTIVE'; created_at:string; updated_at:string };
+type Department = { id:string; code:string; name:string; short_name:string; status:'ACTIVE'|'INACTIVE'; faculty_id:string|null; faculties?:{id:string;code:string;name:string}|null; created_at:string; updated_at:string };
 type AcademicSession = { id:string; code:string; label:string; start_date:string|null; end_date:string|null; status:'PLANNED'|'ACTIVE'|'CLOSED'; is_current:boolean; created_at:string; updated_at:string };
 type Props = { token:string };
 
 export default function CmisRegistry({token}:Props) {
- const [tab,setTab]=useState<'faculties'|'sessions'>('faculties');
+ const [tab,setTab]=useState<'faculties'|'departments'|'sessions'>('faculties');
  const [faculties,setFaculties]=useState<Faculty[]>([]);
  const [sessions,setSessions]=useState<AcademicSession[]>([]);
+ const [departments,setDepartments]=useState<Department[]>([]);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const [editingFaculty,setEditingFaculty]=useState<Faculty|null>(null);
  const [editingSession,setEditingSession]=useState<AcademicSession|null>(null);
+ const [editingDepartment,setEditingDepartment]=useState<Department|null>(null);
  const [facultyForm,setFacultyForm]=useState({code:'',name:'',shortName:''});
  const [sessionForm,setSessionForm]=useState({code:'2025/2026',label:'2025/2026 Academic Session',startDate:'',endDate:''});
+ const [departmentForm,setDepartmentForm]=useState({code:'',name:'',shortName:'',facultyId:''});
 
  const refresh=useCallback(async()=>{
   setLoading(true);setError('');
@@ -45,6 +49,19 @@ export default function CmisRegistry({token}:Props) {
   } catch(e) {setError(e instanceof Error?e.message:'Could not save faculty.');}
   finally {setSaving(false);}
  };
+ const saveDepartment=async(e:React.FormEvent)=>{
+  e.preventDefault();setSaving(true);setError('');setNotice('');
+  try {
+   const payload={code:departmentForm.code,name:departmentForm.name,shortName:departmentForm.shortName,facultyId:departmentForm.facultyId};
+   if(editingDepartment) await cloudRequest('/admin/cmis/departments/'+editingDepartment.id,token,payload,'PUT');
+   else await cloudRequest('/admin/cmis/departments',token,payload,'POST');
+   setNotice(editingDepartment?'Department updated.':'Department created.');
+   setEditingDepartment(null);setDepartmentForm({code:'',name:'',shortName:'',facultyId:''});await refresh();
+  } catch(e) {setError(e instanceof Error?e.message:'Could not save department.');}
+  finally {setSaving(false);}
+ };
+ const editDepartment=(d:Department)=>{setEditingDepartment(d);setDepartmentForm({code:d.code,name:d.name,shortName:d.short_name,facultyId:d.faculty_id||''});setTab('departments');};
+ const updateDepartmentStatus=async(d:Department)=>{setSaving(true);setError('');try{await cloudRequest('/admin/cmis/departments/'+d.id,token,{status:d.status==='ACTIVE'?'INACTIVE':'ACTIVE'},'PUT');setNotice('Department status updated.');await refresh();}catch(e){setError(e instanceof Error?e.message:'Could not update department status.');}finally{setSaving(false);}};
  const saveSession=async(e:React.FormEvent)=>{
   e.preventDefault();setSaving(true);setError('');setNotice('');
   try {
@@ -60,13 +77,17 @@ export default function CmisRegistry({token}:Props) {
  const editSession=(s:AcademicSession)=>{setEditingSession(s);setSessionForm({code:s.code,label:s.label,startDate:s.start_date||'',endDate:s.end_date||''});setTab('sessions');};
  const updateFacultyStatus=async(f:Faculty)=>{setSaving(true);setError('');try{await cloudRequest('/admin/cmis/faculties/'+f.id,token,{status:f.status==='ACTIVE'?'INACTIVE':'ACTIVE'},'PUT');setNotice('Faculty status updated.');await refresh();}catch(e){setError(e instanceof Error?e.message:'Could not update faculty status.');}finally{setSaving(false);}};
  const updateSession=async(s:AcademicSession,patch:Record<string,unknown>)=>{setSaving(true);setError('');try{await cloudRequest('/admin/cmis/academic-sessions/'+s.id,token,patch,'PUT');setNotice('Academic session updated.');await refresh();}catch(e){setError(e instanceof Error?e.message:'Could not update academic session.');}finally{setSaving(false);}};
- const cancelEdit=()=>{setEditingFaculty(null);setFacultyForm({code:'',name:'',shortName:''});setEditingSession(null);setSessionForm({code:'',label:'',startDate:'',endDate:''});};
+ const cancelEdit=()=>{setEditingDepartment(null);setDepartmentForm({code:'',name:'',shortName:'',facultyId:''});setEditingFaculty(null);setFacultyForm({code:'',name:'',shortName:''});setEditingSession(null);setSessionForm({code:'',label:'',startDate:'',endDate:''});};
 
  return <section className="cmis-registry">
   <header className="cmis-registry-heading"><div><span className="cmis-eyebrow">SUPER ADMIN CONTROL PANEL / ACADEMIC REGISTRY</span><h2>Institutional Academic Registry</h2><p>Manage official faculties and academic sessions. Existing CBT courses, subjects and student records remain separate until approved mapping is completed.</p></div><button type="button" className="cmis-refresh" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
-  <div className="cmis-summary"><article><Building2/><span>FACULTIES</span><b>{faculties.length}</b></article><article><CalendarDays/><span>ACADEMIC SESSIONS</span><b>{sessions.length}</b></article><article><span className="cmis-current-dot"/><span>CURRENT SESSION</span><b>{sessions.find(s=>s.is_current)?.label||'Not configured'}</b></article></div>
-  <nav className="cmis-tabs" aria-label="Academic registry sections"><button className={tab==='faculties'?'active':''} onClick={()=>setTab('faculties')}><Building2 size={16}/> Faculties</button><button className={tab==='sessions'?'active':''} onClick={()=>setTab('sessions')}><CalendarDays size={16}/> Academic Sessions</button></nav>
+  <div className="cmis-summary"><article><Building2/><span>FACULTIES</span><b>{faculties.length}</b></article><article><Users/><span>DEPARTMENTS</span><b>{departments.length}</b></article><article><CalendarDays/><span>ACADEMIC SESSIONS</span><b>{sessions.length}</b></article><article><span className="cmis-current-dot"/><span>CURRENT SESSION</span><b>{sessions.find(s=>s.is_current)?.label||'Not configured'}</b></article></div>
+  <nav className="cmis-tabs" aria-label="Academic registry sections"><button className={tab==='faculties'?'active':''} onClick={()=>setTab('faculties')}><Building2 size={16}/> Faculties</button><button className={tab==='departments'?'active':''} onClick={()=>setTab('departments')}><Users size={16}/> Departments</button><button className={tab==='sessions'?'active':''} onClick={()=>setTab('sessions')}><CalendarDays size={16}/> Academic Sessions</button></nav>
   {error&&<div className="cmis-message error" role="alert">{error}</div>}{notice&&<div className="cmis-message success" role="status">{notice}</div>}
+  {tab==='departments'?<div className="cmis-content-grid">
+   <form className="cmis-form" onSubmit={saveDepartment}><h3>{editingDepartment?'Edit Department':'Add Department'}</h3><label>Department Code<input value={departmentForm.code} onChange={e=>setDepartmentForm(v=>({...v,code:e.target.value.toUpperCase()}))} placeholder="e.g. NS" maxLength={20} required/></label><label>Department Name<input value={departmentForm.name} onChange={e=>setDepartmentForm(v=>({...v,name:e.target.value}))} placeholder="Department of Nursing Science" minLength={3} maxLength={160} required/></label><label>Short Name<input value={departmentForm.shortName} onChange={e=>setDepartmentForm(v=>({...v,shortName:e.target.value}))} placeholder="Nursing" minLength={2} maxLength={60} required/></label><label>Faculty<select value={departmentForm.facultyId} onChange={e=>setDepartmentForm(v=>({...v,facultyId:e.target.value}))} required><option value="">Select active faculty</option>{faculties.filter(f=>f.status==='ACTIVE').map(f=><option key={f.id} value={f.id}>{f.code} — {f.name}</option>)}</select></label><div className="cmis-form-actions"><button className="cmis-primary" disabled={saving||!faculties.some(f=>f.status==='ACTIVE')}><Save size={15}/>{saving?'Saving…':editingDepartment?'Update Department':'Create Department'}</button>{editingDepartment&&<button type="button" className="cmis-secondary" onClick={cancelEdit}><X size={15}/> Cancel</button>}</div>{!faculties.some(f=>f.status==='ACTIVE')&&<p className="cmis-empty">Create and activate a Faculty first. Departments must belong to an active Faculty.</p>}</form>
+   <div className="cmis-table-panel"><div className="cmis-panel-title"><div><h3>Department Register</h3><p>{departments.length} departments recorded</p></div></div>{loading?<p>Loading departments…</p>:departments.length===0?<p className="cmis-empty">No departments have been created. Add an approved department under an active faculty.</p>:<div className="cmis-table-wrap"><table><thead><tr><th>Code</th><th>Department</th><th>Faculty</th><th>Status</th><th>Actions</th></tr></thead><tbody>{departments.map(d=><tr key={d.id}><td><b>{d.code}</b></td><td>{d.name}<small>{d.short_name}</small></td><td>{d.faculties?d.faculties.code+' — '+d.faculties.name:'Faculty not assigned'}</td><td><span className={'cmis-status '+d.status.toLowerCase()}>{d.status}</span></td><td><div className="cmis-row-actions"><button onClick={()=>editDepartment(d)} aria-label="Edit department"><Pencil size={14}/></button><button disabled={saving} onClick={()=>void updateDepartmentStatus(d)}>{d.status==='ACTIVE'?'Deactivate':'Activate'}</button></div></td></tr>)}</tbody></table></div>}</div>
+  </div>:null}
   {tab==='faculties'?<div className="cmis-content-grid">
    <form className="cmis-form" onSubmit={saveFaculty}><h3>{editingFaculty?'Edit Faculty':'Add Faculty'}</h3><label>Faculty Code<input value={facultyForm.code} onChange={e=>setFacultyForm(v=>({...v,code:e.target.value.toUpperCase()}))} placeholder="e.g. FNS" maxLength={20} required/></label><label>Faculty Name<input value={facultyForm.name} onChange={e=>setFacultyForm(v=>({...v,name:e.target.value}))} placeholder="Faculty of Nursing and Midwifery" minLength={3} maxLength={160} required/></label><label>Short Name (optional)<input value={facultyForm.shortName} onChange={e=>setFacultyForm(v=>({...v,shortName:e.target.value}))} placeholder="Nursing" maxLength={60}/></label><div className="cmis-form-actions"><button className="cmis-primary" disabled={saving}><Save size={15}/>{saving?'Saving…':editingFaculty?'Update Faculty':'Create Faculty'}</button>{editingFaculty&&<button type="button" className="cmis-secondary" onClick={cancelEdit}><X size={15}/> Cancel</button>}</div></form>
    <div className="cmis-table-panel"><div className="cmis-panel-title"><div><h3>Faculty Register</h3><p>{faculties.length} registered faculties</p></div></div>{loading?<p>Loading faculty records…</p>:faculties.length===0?<p className="cmis-empty">No faculties have been created. Add approved faculty records using the form.</p>:<div className="cmis-table-wrap"><table><thead><tr><th>Code</th><th>Faculty</th><th>Short Name</th><th>Status</th><th>Action</th></tr></thead><tbody>{faculties.map(f=><tr key={f.id}><td><b>{f.code}</b></td><td>{f.name}</td><td>{f.short_name||'—'}</td><td><span className={'cmis-status '+f.status.toLowerCase()}>{f.status}</span></td><td><div className="cmis-row-actions"><button onClick={()=>editFaculty(f)} aria-label="Edit faculty"><Pencil size={14}/></button><button disabled={saving} onClick={()=>void updateFacultyStatus(f)}>{f.status==='ACTIVE'?'Deactivate':'Activate'}</button></div></td></tr>)}</tbody></table></div>}</div>
