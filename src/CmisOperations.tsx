@@ -17,7 +17,8 @@ const STATUSES=['PRESENT','ABSENT','LATE','EXCUSED'];
 const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 export default function CmisOperations({token}:Props){
  const [venues,setVenues]=useState<Venue[]>([]),[courses,setCourses]=useState<Course[]>([]),[sessions,setSessions]=useState<AcademicSession[]>([]);
- const [attendance,setAttendance]=useState<AttendanceSession[]>([]),[timetable,setTimetable]=useState<TimetableEntry[]>([]);\n const [subjects,setSubjects]=useState<SubjectOption[]>([]),[teacherAllocations,setTeacherAllocations]=useState<TeacherAllocation[]>([]),[teachers,setTeachers]=useState<TeacherOption[]>([]);
+ const [attendance,setAttendance]=useState<AttendanceSession[]>([]),[timetable,setTimetable]=useState<TimetableEntry[]>([]);
+ const [subjects,setSubjects]=useState<SubjectOption[]>([]),[teacherAllocations,setTeacherAllocations]=useState<TeacherAllocation[]>([]),[teachers,setTeachers]=useState<TeacherOption[]>([]);
  const [activeAllocations,setActiveAllocations]=useState(0),[subjectEnrolments,setSubjectEnrolments]=useState(0);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [venueForm,setVenueForm]=useState({code:'',name:'',venueType:'CLASSROOM',capacity:'',location:''});
