@@ -1061,7 +1061,9 @@ Deno.serve(async (req: Request) => {
     if (!code || !name) return out({ error: "Course code and course name are required." }, 400);
     if (user.cbtProfile.assigned_department && String(b.department || "") !== user.cbtProfile.assigned_department) return out({ error: "This account is restricted to its assigned department." }, 403);
     if (user.cbtProfile.assigned_course_id) return out({ error: "Course creation is not available to course-scoped administrators." }, 403);
-    const { data, error } = await db.from("cbt_courses").insert({ code, name, department: String(b.department || "Health Science and Technology").slice(0,160), description: String(b.description || "").slice(0,1000), levels: Array.isArray(b.levels) ? b.levels.filter((x: string) => ["100L","200L","300L"].includes(x)) : ["100L","200L","300L"] }).select("*").single();
+    const durationYears = b.durationYears === undefined || b.durationYears === null || b.durationYears === "" ? null : Number(b.durationYears);
+    if (durationYears !== null && (!Number.isInteger(durationYears) || durationYears < 1 || durationYears > 10)) return out({ error: "Programme duration must be a whole number from 1 to 10 years." }, 400);
+    const { data, error } = await db.from("cbt_courses").insert({ code, name, department: String(b.department || "Health Science and Technology").slice(0,160), description: String(b.description || "").slice(0,1000), faculty_name: String(b.facultyName || "").trim().slice(0,160) || null, department_code: String(b.departmentCode || "").trim().toUpperCase().slice(0,16) || null, official_programme_code: String(b.officialProgrammeCode || "").trim().toUpperCase().slice(0,32) || null, qualification: String(b.qualification || "").trim().slice(0,80) || null, duration_years: durationYears, levels: Array.isArray(b.levels) ? b.levels.filter((x: string) => ["100L","200L","300L"].includes(x)) : ["100L","200L","300L"] }).select("*").single();
     if (error) return out({ error: error.code === "23505" ? "That course code or name already exists." : "Could not create course." }, 400);
     await db.from("cbt_audit_logs").insert({ actor_id: user.id, action: "academic_course_created", entity_type: "course", entity_id: data.id });
     return out({ course: data });
@@ -1079,6 +1081,15 @@ Deno.serve(async (req: Request) => {
     if (b.name !== undefined) patch.name = String(b.name).trim().slice(0,160);
     if (b.department !== undefined) patch.department = String(b.department).slice(0,160);
     if (b.description !== undefined) patch.description = String(b.description).slice(0,1000);
+    if (b.facultyName !== undefined) patch.faculty_name = String(b.facultyName || "").trim().slice(0,160) || null;
+    if (b.departmentCode !== undefined) patch.department_code = String(b.departmentCode || "").trim().toUpperCase().slice(0,16) || null;
+    if (b.officialProgrammeCode !== undefined) patch.official_programme_code = String(b.officialProgrammeCode || "").trim().toUpperCase().slice(0,32) || null;
+    if (b.qualification !== undefined) patch.qualification = String(b.qualification || "").trim().slice(0,80) || null;
+    if (b.durationYears !== undefined) {
+      const durationYears = b.durationYears === null || b.durationYears === "" ? null : Number(b.durationYears);
+      if (durationYears !== null && (!Number.isInteger(durationYears) || durationYears < 1 || durationYears > 10)) return out({ error: "Programme duration must be a whole number from 1 to 10 years." }, 400);
+      patch.duration_years = durationYears;
+    }
     if (b.isActive !== undefined) patch.is_active = Boolean(b.isActive);
     const { data, error } = await db.from("cbt_courses").update(patch).eq("id", courseRoute[1]).select("*").single();
     if (error) return out({ error: "Could not update course." }, 400);
