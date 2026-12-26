@@ -739,7 +739,7 @@ Deno.serve(async (req: Request) => {
     const photo=accessType==="student_pin"?await signedStudentPhoto(student.photo_url):"";
     const [financeInvoicesResult,financePaymentsResult]=accessType==="student_pin"?await Promise.all([
       db.from("cmis_student_invoices").select("id,invoice_number,academic_session_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,cmis_student_invoice_items(item_code,item_name,quantity,unit_amount,line_total),cmis_payment_allocations(amount,reversed_amount,payment_id)").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100),
-      db.from("cmis_finance_payments").select("id,payment_reference,amount,currency,payment_method,status,paid_at,confirmed_at,cmis_payment_allocations(amount,reversed_amount,invoice_id,cmis_student_invoices(invoice_number))").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100)
+      db.from("cmis_finance_payments").select("id,payment_reference,amount,currency,payment_method,status,paid_at,confirmed_at,cmis_payment_allocations(id,amount,reversed_amount,invoice_id,created_at,cmis_student_invoices(invoice_number))").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100)
     ]):[{data:[],error:null},{data:[],error:null}];
     if(financeInvoicesResult.error||financePaymentsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
     const studentSummary=accessType==="scratch_card"

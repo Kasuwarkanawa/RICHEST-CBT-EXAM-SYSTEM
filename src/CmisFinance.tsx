@@ -5,7 +5,7 @@ import './cmis-finance.css';
 type Props={token:string};
 type Schedule={id:string;code:string;name:string;academic_session_id:string;programme_id:string|null;level:string|null;status:string;academic_sessions?:{code:string};programs?:{code:string};cmis_fee_schedule_items:{id:string;item_code:string;item_name:string;amount:number}[]};
 type Invoice={id:string;invoice_number:string;student_id:string;currency:string;subtotal:number;discount_total:number;total_due:number;status:string;issued_at:string|null;due_date:string|null;created_at:string;cmis_student_invoice_items?:{item_code:string;item_name:string;quantity:number;unit_amount:number;line_total:number}[];cmis_payment_allocations?:{amount:number;reversed_amount:number;payment_id:string}[];cbt_candidates?:{reg_no:string;full_name:string;level:string;course_of_study?:string}};
-type Payment={id:string;payment_reference:string;student_id:string;amount:number;currency:string;payment_method:string;status:string;paid_at:string|null;confirmed_at:string|null;external_reference?:string;cmis_payment_allocations?:{amount:number;reversed_amount:number;invoice_id:string;cmis_student_invoices?:{invoice_number:string}}[];cbt_candidates?:{reg_no:string;full_name:string}};
+type Payment={id:string;payment_reference:string;student_id:string;amount:number;currency:string;payment_method:string;status:string;paid_at:string|null;confirmed_at:string|null;external_reference?:string;cmis_payment_allocations?:{id:string;amount:number;reversed_amount:number;invoice_id:string;created_at:string;cmis_student_invoices?:{invoice_number:string}}[];cbt_candidates?:{reg_no:string;full_name:string}};
 export default function CmisFinance({token}:Props){
  const [schedules,setSchedules]=useState<Schedule[]>([]),[invoices,setInvoices]=useState<Invoice[]>([]),[payments,setPayments]=useState<Payment[]>([]);
  const [sessions,setSessions]=useState<any[]>([]),[programmes,setProgrammes]=useState<any[]>([]);
@@ -16,6 +16,7 @@ export default function CmisFinance({token}:Props){
  const [pm,setPm]=useState({registrationNumber:'',paymentReference:'',amount:'',paymentMethod:'BANK_TRANSFER',externalReference:'',notes:''});
  const [al,setAl]=useState({paymentId:'',invoiceId:'',amount:''});
  const [printDoc,setPrintDoc]=useState<{kind:'invoice'|'receipt';record:any}|null>(null);
+ const [reconciliationSearch,setReconciliationSearch]=useState('');
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{
   const [f,s,p]=await Promise.all([cloudRequest('/admin/cmis/finance',token),cloudRequest('/admin/cmis/academic-sessions',token),cloudRequest('/admin/cmis/programmes',token)]);
   setSchedules(f.schedules||[]);setInvoices(f.invoices||[]);setPayments(f.payments||[]);setSessions(s.sessions||[]);setProgrammes(p.programmes||[]);
@@ -29,6 +30,13 @@ export default function CmisFinance({token}:Props){
  const activeAllocated=(a:{amount:number;reversed_amount?:number})=>Math.max(0,Number(a.amount)-Number(a.reversed_amount||0));
  const paymentRemaining=(p:Payment)=>Math.max(0,Number(p.amount)-(p.cmis_payment_allocations||[]).reduce((n,a)=>n+activeAllocated(a),0));
  const invoiceRemaining=(i:Invoice)=>Math.max(0,Number(i.total_due)-(i.cmis_payment_allocations||[]).reduce((n,a)=>n+activeAllocated(a),0));
+ const confirmedPayments=payments.filter(p=>p.status==='CONFIRMED');
+ const confirmedTotal=confirmedPayments.reduce((n,p)=>n+Number(p.amount||0),0);
+ const netAllocated=confirmedPayments.reduce((n,p)=>n+(p.cmis_payment_allocations||[]).reduce((m,a)=>m+activeAllocated(a),0),0);
+ const unallocatedConfirmed=Math.max(0,confirmedTotal-netAllocated);
+ const outstandingTotal=invoices.filter(i=>['ISSUED','PARTIALLY_PAID'].includes(i.status)).reduce((n,i)=>n+invoiceRemaining(i),0);
+ const reversedTotal=payments.filter(p=>p.status==='REVERSED').reduce((n,p)=>n+Number(p.amount||0),0);
+ const reconciliationRows=payments.flatMap(payment=>(payment.cmis_payment_allocations||[]).map(allocation=>({payment,allocation}))).filter(({payment,allocation})=>{const q=reconciliationSearch.trim().toLowerCase();return !q||[payment.payment_reference,payment.cbt_candidates?.reg_no,payment.cbt_candidates?.full_name,allocation.cmis_student_invoices?.invoice_number].some(v=>String(v||'').toLowerCase().includes(q));});
  const selectedPayment=payments.find(p=>p.id===al.paymentId);
  const eligibleInvoices=invoices.filter(i=>i.student_id===selectedPayment?.student_id&&['ISSUED','PARTIALLY_PAID'].includes(i.status)&&invoiceRemaining(i)>0);
 
@@ -36,6 +44,7 @@ export default function CmisFinance({token}:Props){
  <header className="cmis-finance-head"><div><span>SUPER ADMIN CONTROL PANEL / FINANCE</span><h2>Finance Management</h2><p>Configure approved fee schedules, issue invoices, record payments and verify receipts.</p></div><button onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
  {error&&<div className="cmis-finance-alert error"><AlertCircle size={17}/>{error}</div>}{notice&&<div className="cmis-finance-alert success"><CheckCircle size={17}/>{notice}</div>}
  <div className="cmis-finance-stats"><article><Banknote/><span>FEE SCHEDULES</span><b>{schedules.length}</b></article><article><FileText/><span>INVOICES</span><b>{invoices.length}</b></article><article><Banknote/><span>PENDING PAYMENTS</span><b>{payments.filter(x=>x.status==='PENDING').length}</b></article><article><CheckCircle/><span>CONFIRMED PAYMENTS</span><b>{payments.filter(x=>x.status==='CONFIRMED').length}</b></article></div>
+ <section className="cmis-finance-panel cmis-finance-reconciliation"><div className="cmis-finance-reconciliation-head"><div><h3>Payment Reconciliation</h3><p>Reconcile the latest 100 invoices and payments loaded by the Finance register.</p></div><input aria-label="Search reconciliation" placeholder="Search payment, student or invoice" value={reconciliationSearch} onChange={e=>setReconciliationSearch(e.target.value)}/></div><div className="cmis-finance-reconciliation-stats"><article><small>CONFIRMED RECEIPTS</small><b>{money(confirmedTotal)}</b></article><article><small>ALLOCATED FUNDS</small><b>{money(netAllocated)}</b></article><article><small>UNALLOCATED FUNDS</small><b>{money(unallocatedConfirmed)}</b></article><article><small>OUTSTANDING INVOICES</small><b>{money(outstandingTotal)}</b></article></div><div className="cmis-finance-table-wrap"><table><thead><tr><th>Payment Reference</th><th>Student</th><th>Invoice</th><th>Gross Allocation</th><th>Reversed</th><th>Net Allocated</th><th>Payment Status</th></tr></thead><tbody>{reconciliationRows.map(({payment,allocation})=><tr key={allocation.id}><td>{payment.payment_reference}</td><td>{payment.cbt_candidates?.full_name}<small>{payment.cbt_candidates?.reg_no}</small></td><td>{allocation.cmis_student_invoices?.invoice_number||'—'}</td><td>{money(allocation.amount)}</td><td>{money(allocation.reversed_amount||0)}</td><td><b>{money(activeAllocated(allocation))}</b></td><td>{payment.status}</td></tr>)}{!reconciliationRows.length&&<tr><td colSpan={7}>No matching payment allocations.</td></tr>}</tbody></table></div><p className="cmis-finance-foot">Reversed amounts remain visible for audit and do not reduce invoice balances. Unallocated confirmed funds are not treated as payment against any invoice.</p><p className="cmis-finance-foot">Total reversed payments: <b>{money(reversedTotal)}</b></p></section>
  <div className="cmis-finance-grid">
  <form className="cmis-finance-form" onSubmit={e=>void send(e,'/admin/cmis/finance/fee-schedules',sf,'Draft fee schedule created.',()=>setSf(v=>({...v,code:'',name:'',programmeId:'',level:'',notes:''})))}>
  <h3>Create Fee Schedule</h3><p>Use only officially approved fee amounts.</p>
