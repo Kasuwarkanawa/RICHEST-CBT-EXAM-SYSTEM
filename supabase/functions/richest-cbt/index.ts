@@ -2409,5 +2409,99 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_academic_session_updated",entity_type:"academic_session",entity_id:data.id,metadata:patch});
     return out({session:data});
   }
+
+  // CMIS Finance — Super Admin only. All money operations are server-side and audited.
+  const financeRoot = "admin/cmis/finance";
+  if (route === financeRoot && req.method === "GET") {
+    const actor = await admin(req);
+    if (!actor || actor.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can access Finance Management."},403);
+    const [schedules,invoices,payments] = await Promise.all([
+      db.from("cmis_fee_schedules").select("id,code,name,academic_session_id,programme_id,level,currency,status,effective_from,effective_to,notes,academic_sessions(code,label),programs(code,name),cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory,sort_order)").order("created_at",{ascending:false}),
+      db.from("cmis_student_invoices").select("id,invoice_number,student_id,academic_session_id,fee_schedule_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,created_at,cbt_candidates(reg_no,full_name,level,course_of_study)").order("created_at",{ascending:false}).limit(100),
+      db.from("cmis_finance_payments").select("id,payment_reference,student_id,amount,currency,payment_method,status,paid_at,confirmed_at,external_reference,evidence_path,notes,created_at,cbt_candidates(reg_no,full_name)").order("created_at",{ascending:false}).limit(100)
+    ]);
+    if(schedules.error||invoices.error||payments.error)return out({error:"Could not load finance registers."},500);
+    return out({schedules:schedules.data||[],invoices:invoices.data||[],payments:payments.data||[]});
+  }
+  if (route === financeRoot + "/fee-schedules" && req.method === "POST") {
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can create fee schedules."},403);
+    const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim(),sessionId=String(b.academicSessionId||""),programmeId=b.programmeId?String(b.programmeId):null,level=b.level?String(b.level):null;
+    if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)||name.length<3||name.length>160||!uuid(sessionId)||programmeId&&!uuid(programmeId)||level&&!["100L","200L","300L"].includes(level))return out({error:"Enter valid schedule code, name, academic session, programme and level."},400);
+    const {data:session,error:se}=await db.from("academic_sessions").select("id").eq("id",sessionId).maybeSingle();if(se||!session)return out({error:"Select a valid academic session."},400);
+    if(programmeId){const {data:programme,error:pe}=await db.from("programs").select("id").eq("id",programmeId).maybeSingle();if(pe||!programme)return out({error:"Select a valid programme."},400);}
+    const {data,error}=await db.from("cmis_fee_schedules").insert({code,name,academic_session_id:sessionId,programme_id:programmeId,level,currency:"NGN",status:"DRAFT",effective_from:b.effectiveFrom||null,effective_to:b.effectiveTo||null,notes:String(b.notes||"").slice(0,1000),created_by:actor.id}).select("*").single();
+    if(error)return out({error:error.code==="23505"?"Fee schedule code already exists.":"Could not create fee schedule."},error.code==="23505"?409:500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_fee_schedule_created",entity_type:"fee_schedule",entity_id:data.id,metadata:{code,name,sessionId,programmeId,level}});
+    return out({schedule:data},201);
+  }
+  const feeScheduleRoute=route.match(/^admin\/cmis\/finance\/fee-schedules\/([0-9a-f-]+)$/i);
+  if(feeScheduleRoute&&uuid(feeScheduleRoute[1])&&req.method==="PUT"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can update fee schedules."},403);
+    const b=await body(req),patch:any={};
+    if(b.name!==undefined){const v=String(b.name).trim();if(v.length<3||v.length>160)return out({error:"Schedule name must contain 3–160 characters."},400);patch.name=v;}
+    if(b.status!==undefined){if(!["DRAFT","ACTIVE","INACTIVE"].includes(String(b.status)))return out({error:"Invalid fee schedule status."},400);patch.status=b.status;}
+    if(b.notes!==undefined)patch.notes=String(b.notes).slice(0,1000);
+    if(!Object.keys(patch).length)return out({error:"No schedule changes supplied."},400);
+    const {data,error}=await db.from("cmis_fee_schedules").update(patch).eq("id",feeScheduleRoute[1]).select("*").maybeSingle();
+    if(error)return out({error:"Could not update fee schedule."},500);if(!data)return out({error:"Fee schedule not found."},404);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_fee_schedule_updated",entity_type:"fee_schedule",entity_id:data.id,metadata:patch});return out({schedule:data});
+  }
+  const feeItemRoute=route.match(/^admin\/cmis\/finance\/fee-schedules\/([0-9a-f-]+)\/items$/i);
+  if(feeItemRoute&&uuid(feeItemRoute[1])&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can add fee items."},403);
+    const b=await body(req),itemCode=String(b.itemCode||"").trim().toUpperCase(),itemName=String(b.itemName||"").trim(),amount=Number(b.amount);
+    if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(itemCode)||itemName.length<2||itemName.length>160||!Number.isFinite(amount)||amount<=0||amount>100000000)return out({error:"Enter valid fee item code, name and positive NGN amount."},400);
+    const {data:schedule,error:se}=await db.from("cmis_fee_schedules").select("id,status").eq("id",feeItemRoute[1]).maybeSingle();if(se||!schedule)return out({error:"Fee schedule not found."},404);if(schedule.status!=="DRAFT")return out({error:"Only DRAFT fee schedules can be edited. Deactivate and create a new version instead."},409);
+    const {data,error}=await db.from("cmis_fee_schedule_items").insert({fee_schedule_id:feeItemRoute[1],item_code:itemCode,item_name:itemName,amount,is_mandatory:b.isMandatory!==false,sort_order:Number.isInteger(Number(b.sortOrder))?Number(b.sortOrder):0}).select("*").single();
+    if(error)return out({error:error.code==="23505"?"This fee item code already exists in the schedule.":"Could not add fee item."},error.code==="23505"?409:500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_fee_item_created",entity_type:"fee_schedule_item",entity_id:data.id,metadata:{scheduleId:feeItemRoute[1],itemCode,itemName,amount}});return out({item:data},201);
+  }
+  if(route===financeRoot+"/invoices"&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can issue student invoices."},403);
+    const b=await body(req),regNo=String(b.registrationNumber||"").trim().toUpperCase(),scheduleId=String(b.feeScheduleId||""),invoiceNumber=String(b.invoiceNumber||"").trim().toUpperCase();
+    if(regNo.length<3||!uuid(scheduleId)||!/^[A-Z0-9_-]{4,40}$/.test(invoiceNumber))return out({error:"Enter a valid registration number, fee schedule and invoice number."},400);
+    const [{data:student,error:studentError},{data:schedule,error:scheduleError}]=await Promise.all([
+      db.from("cbt_candidates").select("id,reg_no,full_name,level,course_of_study").eq("reg_no",regNo).maybeSingle(),
+      db.from("cmis_fee_schedules").select("id,academic_session_id,programme_id,level,status,cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory)").eq("id",scheduleId).maybeSingle()
+    ]);
+    if(studentError||!student)return out({error:"Student registration number was not found."},404);
+    if(scheduleError||!schedule)return out({error:"Fee schedule was not found."},404);
+    if(schedule.status!=="ACTIVE")return out({error:"Only ACTIVE fee schedules can generate invoices."},409);
+    if(schedule.level&&schedule.level!==student.level)return out({error:"This fee schedule is not assigned to the student's level."},400);
+    if(!schedule.cmis_fee_schedule_items?.length)return out({error:"Add at least one fee item before issuing invoices."},400);
+    const subtotal=schedule.cmis_fee_schedule_items.reduce((sum:any,item:any)=>sum+Number(item.amount),0),discount=Number(b.discountTotal||0);
+    if(!Number.isFinite(discount)||discount<0||discount>subtotal)return out({error:"Discount must be between zero and the invoice subtotal."},400);
+    const {data:invoice,error:ie}=await db.from("cmis_student_invoices").insert({invoice_number:invoiceNumber,student_id:student.id,academic_session_id:schedule.academic_session_id,fee_schedule_id:schedule.id,currency:"NGN",subtotal,discount_total:discount,total_due:subtotal-discount,status:"ISSUED",issued_at:new Date().toISOString(),due_date:b.dueDate||null,notes:String(b.notes||"").slice(0,1000),created_by:actor.id}).select("*").single();
+    if(ie)return out({error:ie.code==="23505"?"Invoice number already exists.":"Could not issue invoice."},ie.code==="23505"?409:500);
+    const invoiceItems=schedule.cmis_fee_schedule_items.map((item:any)=>({invoice_id:invoice.id,fee_schedule_item_id:item.id,item_code:item.item_code,item_name:item.item_name,quantity:1,unit_amount:item.amount,line_total:item.amount}));
+    const {error:itemError}=await db.from("cmis_student_invoice_items").insert(invoiceItems);
+    if(itemError){await db.from("cmis_student_invoices").delete().eq("id",invoice.id);return out({error:"Invoice items could not be saved; the incomplete invoice was rolled back."},500);}
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_student_invoice_issued",entity_type:"student_invoice",entity_id:invoice.id,metadata:{invoiceNumber,studentId:student.id,subtotal,discount,totalDue:subtotal-discount}});
+    return out({invoice,student,items:invoiceItems},201);
+  }
+  if(route===financeRoot+"/payments"&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can record student payments."},403);
+    const b=await body(req),regNo=String(b.registrationNumber||"").trim().toUpperCase(),reference=String(b.paymentReference||"").trim().toUpperCase(),amount=Number(b.amount),method=String(b.paymentMethod||"");
+    if(regNo.length<3||!/^[A-Z0-9_-]{4,50}$/.test(reference)||!Number.isFinite(amount)||amount<=0||amount>100000000||!["BANK_TRANSFER","CASH","POS","ONLINE"].includes(method))return out({error:"Enter valid student registration, payment reference, amount and method."},400);
+    const {data:student,error:se}=await db.from("cbt_candidates").select("id,reg_no,full_name").eq("reg_no",regNo).maybeSingle();if(se||!student)return out({error:"Student registration number was not found."},404);
+    const {data,error}=await db.from("cmis_finance_payments").insert({payment_reference:reference,student_id:student.id,amount,currency:"NGN",payment_method:method,status:"PENDING",paid_at:b.paidAt||null,external_reference:String(b.externalReference||"").slice(0,100),evidence_path:String(b.evidencePath||"").slice(0,500),notes:String(b.notes||"").slice(0,1000),created_by:actor.id}).select("*").single();
+    if(error)return out({error:error.code==="23505"?"Payment reference already exists.":"Could not record payment."},error.code==="23505"?409:500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_payment_recorded_pending",entity_type:"finance_payment",entity_id:data.id,metadata:{reference,studentId:student.id,amount,method}});
+    return out({payment:data,student},201);
+  }
+  const paymentRoute=route.match(/^admin\/cmis\/finance\/payments\/([0-9a-f-]+)$/i);
+  if(paymentRoute&&uuid(paymentRoute[1])&&req.method==="PUT"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can confirm or reject payments."},403);
+    const b=await body(req),status=String(b.status||"");if(!["CONFIRMED","REJECTED","REVERSED"].includes(status))return out({error:"Payment status must be CONFIRMED, REJECTED or REVERSED."},400);
+    const {data:old,error:oe}=await db.from("cmis_finance_payments").select("id,status,payment_reference,amount,student_id").eq("id",paymentRoute[1]).maybeSingle();if(oe||!old)return out({error:"Payment record not found."},404);
+    if(old.status==="REVERSED"||old.status==="REJECTED"||old.status==="CONFIRMED"&&status!=="REVERSED")return out({error:"This payment status transition is not permitted."},409);
+    if(status==="REVERSED"&&old.status!=="CONFIRMED")return out({error:"Only a confirmed payment can be reversed."},409);
+    const patch:any={status,notes:b.notes===undefined?undefined:String(b.notes).slice(0,1000)};if(status==="CONFIRMED"){patch.confirmed_at=new Date().toISOString();patch.confirmed_by=actor.id;}
+    const {data,error}=await db.from("cmis_finance_payments").update(patch).eq("id",paymentRoute[1]).eq("status",old.status).select("*").maybeSingle();
+    if(error)return out({error:"Could not update payment status."},500);if(!data)return out({error:"Payment status changed concurrently. Refresh and retry."},409);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_payment_"+status.toLowerCase(),entity_type:"finance_payment",entity_id:data.id,metadata:{previousStatus:old.status,status,amount:old.amount,reference:old.payment_reference,notes:b.notes||""}});
+    return out({payment:data});
+  }
+
   return out({ error: "Unknown RICHEST CBT API route." }, 404);
 });
