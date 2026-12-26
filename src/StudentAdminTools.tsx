@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { cloudRequest } from './cloud';
+import './academic.css';
 type Props={token:string;permissions:Record<string,boolean>};
 type Course={id:string;name:string;code:string};
 type Subject={id:string;course_id:string;subject_code:string;subject_name:string;level:string;academic_session:string;semester:string;duration_hours:number;credit_units:number;is_active:boolean};
