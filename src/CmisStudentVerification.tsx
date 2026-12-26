@@ -50,7 +50,7 @@ export default function CmisStudentVerification({token}:Props){
    <form className="cmis-form cmis-verify-form" onSubmit={save}>
     <h3>{selected?'Verify Student Profile':'Select a student'}</h3>
     {!selected?<p className="cmis-empty">Choose a student from the list to review and update verified details.</p>:<>
-     <div className="cmis-verify-student"><b>{selected.full_name}</b><span>{selected.reg_no}</span><small>{selected.course_of_study} · {selected.level}</small></div>
+     <div className="cmis-verify-student"><div className="cmis-verify-photo">{selected.photo_url?<img src={selected.photo_url} alt={selected.full_name+' passport photograph'}/>:<span>No passport photo</span>}</div><b>{selected.full_name}</b><span>{selected.reg_no}</span><small>{selected.course_of_study} · {selected.level}</small></div>
      <label>Date of Birth<input type="date" value={form.dateOfBirth} onChange={e=>setForm(v=>({...v,dateOfBirth:e.target.value}))} max={new Date().toISOString().slice(0,10)}/></label>
      <label>Gender<select value={form.gender} onChange={e=>setForm(v=>({...v,gender:e.target.value}))}><option value="">Select gender</option><option>Male</option><option>Female</option><option>Other</option></select></label>
      <label>Phone Number<input type="tel" value={form.phoneNumber} onChange={e=>setForm(v=>({...v,phoneNumber:e.target.value}))} maxLength={30} placeholder="+234…"/></label>
