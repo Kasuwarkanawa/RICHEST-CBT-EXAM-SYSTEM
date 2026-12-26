@@ -91,8 +91,48 @@ begin
 end;
 $$;
 
+create or replace function public.cmis_reverse_payment(
+  p_payment_id uuid,
+  p_actor_id uuid,
+  p_notes text default null
+) returns jsonb
+language plpgsql
+set search_path = public, pg_temp
+as $
+declare
+  v_payment public.cmis_finance_payments%rowtype;
+  v_allocated_count integer;
+begin
+  select * into v_payment
+  from public.cmis_finance_payments
+  where id=p_payment_id
+  for update;
+  if not found then raise exception using errcode='P0002', message='Payment record not found.'; end if;
+  if v_payment.status <> 'CONFIRMED' then
+    raise exception using errcode='22023', message='Only confirmed payments can be reversed.';
+  end if;
+
+  select count(*) into v_allocated_count
+  from public.cmis_payment_allocations
+  where payment_id=p_payment_id;
+  if v_allocated_count > 0 then
+    raise exception using errcode='22023', message='This payment has invoice allocations. Reconcile those allocations through an approved finance reversal workflow before reversing the payment.';
+  end if;
+
+  update public.cmis_finance_payments
+  set status='REVERSED',notes=coalesce(left(p_notes,1000),notes)
+  where id=p_payment_id;
+
+  insert into public.cbt_audit_logs(actor_id,action,entity_type,entity_id,metadata)
+  values(p_actor_id,'cmis_payment_reversed','finance_payment',p_payment_id,
+    jsonb_build_object('previous_status','CONFIRMED','status','REVERSED','amount',v_payment.amount,'payment_reference',v_payment.payment_reference,'notes',coalesce(p_notes,'')));
+
+  return jsonb_build_object('payment_id',p_payment_id,'status','REVERSED','payment_reference',v_payment.payment_reference);
+end;
+$;
+
 revoke all on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) from public, anon, authenticated;
-grant execute on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) to service_role;
+grant execute on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) to service_role;\nrevoke all on function public.cmis_reverse_payment(uuid,uuid,text) from public, anon, authenticated;\ngrant execute on function public.cmis_reverse_payment(uuid,uuid,text) to service_role;
 
 comment on function public.cmis_allocate_payment(uuid,uuid,numeric,uuid) is
 'Atomically allocates a confirmed payment to an invoice for the same student, preventing over-allocation under concurrent requests. Execute only through the Super Admin Edge Function.';
