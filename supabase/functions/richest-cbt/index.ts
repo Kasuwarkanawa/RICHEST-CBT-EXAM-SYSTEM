@@ -2060,21 +2060,21 @@ Deno.serve(async (req: Request) => {
       if(error)return out({error:"Could not load faculties."},500);
       return out({faculties:data||[]});
     }
-    const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\\s+/g," "),shortName=String(b.shortName||"").trim().replace(/\\s+/g," ");
+    const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\s+/g," "),shortName=String(b.shortName||"").trim().replace(/\s+/g," ");
     if(!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(code)||name.length<3||name.length>160||shortName.length>60)return out({error:"Enter a valid faculty code (2–20 characters), name and optional short name."},400);
     const {data,error}=await db.from("faculties").insert({code,name,short_name:shortName}).select("id,code,name,short_name,status,created_at,updated_at").single();
     if(error)return out({error:error.code==="23505"?"A faculty with this code already exists.":"Could not create faculty."},error.code==="23505"?409:500);
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_faculty_created",entity_type:"faculty",entity_id:data.id,metadata:{code,name}});
     return out({faculty:data},201);
   }
-  const facultyRoute=route.match(/^admin\\/cmis\\/faculties\\/([0-9a-f-]+)$/i);
+  const facultyRoute=route.match(/^admin\/cmis\/faculties\/([0-9a-f-]+)$/i);
   if(facultyRoute&&uuid(facultyRoute[1])&&req.method==="PUT"){
     const actor=await admin(req);
     if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can update faculties."},403);
     const b=await body(req),patch:any={};
     if(b.code!==undefined){const code=String(b.code).trim().toUpperCase();if(!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(code))return out({error:"Invalid faculty code."},400);patch.code=code;}
-    if(b.name!==undefined){const name=String(b.name).trim().replace(/\\s+/g," ");if(name.length<3||name.length>160)return out({error:"Faculty name must contain 3–160 characters."},400);patch.name=name;}
-    if(b.shortName!==undefined){const shortName=String(b.shortName).trim().replace(/\\s+/g," ");if(shortName.length>60)return out({error:"Short name is too long."},400);patch.short_name=shortName;}
+    if(b.name!==undefined){const name=String(b.name).trim().replace(/\s+/g," ");if(name.length<3||name.length>160)return out({error:"Faculty name must contain 3–160 characters."},400);patch.name=name;}
+    if(b.shortName!==undefined){const shortName=String(b.shortName).trim().replace(/\s+/g," ");if(shortName.length>60)return out({error:"Short name is too long."},400);patch.short_name=shortName;}
     if(b.status!==undefined){if(!["ACTIVE","INACTIVE"].includes(String(b.status)))return out({error:"Invalid faculty status."},400);patch.status=b.status;}
     if(!Object.keys(patch).length)return out({error:"No faculty changes supplied."},400);
     const {data,error}=await db.from("faculties").update(patch).eq("id",facultyRoute[1]).select("id,code,name,short_name,status,created_at,updated_at").maybeSingle();
@@ -2091,27 +2091,27 @@ Deno.serve(async (req: Request) => {
       if(error)return out({error:"Could not load academic sessions."},500);
       return out({sessions:data||[]});
     }
-    const b=await body(req),code=String(b.code||"").trim().toUpperCase(),label=String(b.label||"").trim().replace(/\\s+/g," "),startDate=b.startDate?String(b.startDate):null,endDate=b.endDate?String(b.endDate):null;
-    if(!/^[0-9]{4}\\/[0-9]{4}$/.test(code)||label.length<4||label.length>80)return out({error:"Use an academic session code such as 2025/2026 and a valid display label."},400);
-    if(startDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(startDate)||endDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(endDate)||(startDate&&endDate&&startDate>endDate))return out({error:"Enter valid session dates in YYYY-MM-DD order."},400);
+    const b=await body(req),code=String(b.code||"").trim().toUpperCase(),label=String(b.label||"").trim().replace(/\s+/g," "),startDate=b.startDate?String(b.startDate):null,endDate=b.endDate?String(b.endDate):null;
+    if(!/^[0-9]{4}\/[0-9]{4}$/.test(code)||label.length<4||label.length>80)return out({error:"Use an academic session code such as 2025/2026 and a valid display label."},400);
+    if(startDate&&!/^\d{4}-\d{2}-\d{2}$/.test(startDate)||endDate&&!/^\d{4}-\d{2}-\d{2}$/.test(endDate)||(startDate&&endDate&&startDate>endDate))return out({error:"Enter valid session dates in YYYY-MM-DD order."},400);
     const {data,error}=await db.from("academic_sessions").insert({code,label,start_date:startDate,end_date:endDate}).select("id,code,label,start_date,end_date,status,is_current,created_at,updated_at").single();
     if(error)return out({error:error.code==="23505"?"This academic session already exists.":"Could not create academic session."},error.code==="23505"?409:500);
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_academic_session_created",entity_type:"academic_session",entity_id:data.id,metadata:{code,label}});
     return out({session:data},201);
   }
-  const sessionRoute=route.match(/^admin\\/cmis\\/academic-sessions\\/([0-9a-f-]+)$/i);
+  const sessionRoute=route.match(/^admin\/cmis\/academic-sessions\/([0-9a-f-]+)$/i);
   if(sessionRoute&&uuid(sessionRoute[1])&&req.method==="PUT"){
     const actor=await admin(req);
     if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can update academic sessions."},403);
     const b=await body(req),patch:any={};
-    if(b.label!==undefined){const label=String(b.label).trim().replace(/\\s+/g," ");if(label.length<4||label.length>80)return out({error:"Session label must contain 4–80 characters."},400);patch.label=label;}
+    if(b.label!==undefined){const label=String(b.label).trim().replace(/\s+/g," ");if(label.length<4||label.length>80)return out({error:"Session label must contain 4–80 characters."},400);patch.label=label;}
     if(b.startDate!==undefined)patch.start_date=b.startDate||null;
     if(b.endDate!==undefined)patch.end_date=b.endDate||null;
     if(b.status!==undefined){if(!["PLANNED","ACTIVE","CLOSED"].includes(String(b.status)))return out({error:"Invalid academic session status."},400);patch.status=b.status;}
     if(b.isCurrent===true){patch.is_current=true;patch.status="ACTIVE";}
     if(b.isCurrent===false)patch.is_current=false;
     if(!Object.keys(patch).length)return out({error:"No academic session changes supplied."},400);
-    if(patch.start_date&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(patch.start_date))||patch.end_date&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(patch.end_date))||(patch.start_date&&patch.end_date&&patch.start_date>patch.end_date))return out({error:"Enter valid session dates in YYYY-MM-DD order."},400);
+    if(patch.start_date&&!/^\d{4}-\d{2}-\d{2}$/.test(String(patch.start_date))||patch.end_date&&!/^\d{4}-\d{2}-\d{2}$/.test(String(patch.end_date))||(patch.start_date&&patch.end_date&&patch.start_date>patch.end_date))return out({error:"Enter valid session dates in YYYY-MM-DD order."},400);
     const {data,error}=await db.from("academic_sessions").update(patch).eq("id",sessionRoute[1]).select("id,code,label,start_date,end_date,status,is_current,created_at,updated_at").maybeSingle();
     if(error)return out({error:error.code==="23505"?"This academic session code is already in use.":error.code==="23514"?"A current session must have ACTIVE status.":"Could not update academic session."},error.code==="23505"?409:400);
     if(!data)return out({error:"Academic session not found."},404);
