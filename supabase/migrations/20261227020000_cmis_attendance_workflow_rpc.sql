@@ -11,9 +11,7 @@ language plpgsql
 set search_path = public, pg_temp
 as $attendance$
 declare
-  v_session public.cmis_attendance_sessions%rowtype;
-  v_session_code text;
-  v_course_name text;
+  v_session record;
   v_item record;
   v_candidate_id uuid;
   v_existing public.cmis_attendance_records%rowtype;
@@ -32,8 +30,8 @@ begin
     raise exception using errcode='22023', message='A student appears more than once in this attendance submission.';
   end if;
 
-  select s.*, a.code, c.name
-    into v_session, v_session_code, v_course_name
+  select s.*, a.code as session_code, c.name as course_name
+    into v_session
   from public.cmis_attendance_sessions s
   join public.academic_sessions a on a.id=s.academic_session_id
   join public.cbt_courses c on c.id=s.course_id
@@ -60,9 +58,9 @@ begin
     if not exists (
       select 1 from public.cbt_candidates c
       where c.id=v_candidate_id and c.is_active=true
-        and c.course_of_study=v_course_name
+        and c.course_of_study=v_session.course_name
         and c.level=v_session.level
-        and c.session=v_session_code
+        and c.session=v_session.session_code
     ) then
       raise exception using errcode='22023', message='A selected student is not an active member of this class roster.';
     end if;
@@ -110,14 +108,12 @@ language plpgsql
 set search_path = public, pg_temp
 as $submit$
 declare
-  v_session public.cmis_attendance_sessions%rowtype;
-  v_session_code text;
-  v_course_name text;
+  v_session record;
   v_roster_count integer;
   v_mark_count integer;
 begin
-  select s.*, a.code, c.name
-    into v_session, v_session_code, v_course_name
+  select s.*, a.code as session_code, c.name as course_name
+    into v_session
   from public.cmis_attendance_sessions s
   join public.academic_sessions a on a.id=s.academic_session_id
   join public.cbt_courses c on c.id=s.course_id
@@ -129,13 +125,13 @@ begin
   if v_session.roster_type <> 'CLASS' then raise exception using errcode='22023', message='Subject attendance is not enabled until verified enrolment is available.'; end if;
 
   select count(*) into v_roster_count from public.cbt_candidates c
-  where c.is_active=true and c.course_of_study=v_course_name
-    and c.level=v_session.level and c.session=v_session_code;
+  where c.is_active=true and c.course_of_study=v_session.course_name
+    and c.level=v_session.level and c.session=v_session.session_code;
 
   select count(*) into v_mark_count from public.cmis_attendance_records r
   join public.cbt_candidates c on c.id=r.candidate_id
   where r.attendance_session_id=p_session_id and c.is_active=true
-    and c.course_of_study=v_course_name and c.level=v_session.level and c.session=v_session_code;
+    and c.course_of_study=v_session.course_name and c.level=v_session.level and c.session=v_session.session_code;
 
   if v_roster_count=0 or v_mark_count<>v_roster_count then
     raise exception using errcode='22023', message='Every active student on the class roster must have a mark before submission.';
