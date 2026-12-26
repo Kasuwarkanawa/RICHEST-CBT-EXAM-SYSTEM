@@ -2079,7 +2079,7 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_created",entity_type:"timetable_entry",entity_id:data.id,metadata:{status:data.status,courseId:data.course_id,level:data.level,day:data.day_of_week}});
     return out({entry:data},201);
   }
-  const timetableRoute=route.match(/^admin\\/cmis\\/timetable\\/([0-9a-f-]+)$/i);
+  const timetableRoute=route.match(/^admin\/cmis\/timetable\/([0-9a-f-]+)$/i);
   if(timetableRoute&&uuid(timetableRoute[1])&&req.method==="PUT"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can edit timetable entries."},403);
     const b=await body(req);
@@ -2088,7 +2088,7 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_updated",entity_type:"timetable_entry",entity_id:data.id,metadata:{status:data.status}});
     return out({entry:data});
   }
-  const timetablePublishRoute=route.match(/^admin\\/cmis\\/timetable\\/([0-9a-f-]+)\\/publish$/i);
+  const timetablePublishRoute=route.match(/^admin\/cmis\/timetable\/([0-9a-f-]+)\/publish$/i);
   if(timetablePublishRoute&&uuid(timetablePublishRoute[1])&&req.method==="POST"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can publish timetable entries."},403);
     const {data,error}=await db.rpc("cmis_publish_timetable_entry",{p_entry_id:timetablePublishRoute[1],p_actor_id:actor.id});
@@ -2096,7 +2096,7 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_published",entity_type:"timetable_entry",entity_id:data.id,metadata:{status:data.status}});
     return out({entry:data});
   }
-  const timetableCancelRoute=route.match(/^admin\\/cmis\\/timetable\\/([0-9a-f-]+)\\/cancel$/i);
+  const timetableCancelRoute=route.match(/^admin\/cmis\/timetable\/([0-9a-f-]+)\/cancel$/i);
   if(timetableCancelRoute&&uuid(timetableCancelRoute[1])&&req.method==="POST"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can cancel timetable entries."},403);
     const b=await body(req),reason=String(b.reason||"").trim();
