@@ -135,6 +135,17 @@ test('Student registration keeps the same subject list when switching semesters'
 });
 
 
+
+test('Individual Statement of Results prints as one compact A4 document without forced blank pages', () => {
+  const css = read('src/students-results.css');
+  const printBlock = css.slice(css.lastIndexOf('/* Compact, isolated A4 print layout'));
+  assert.match(printBlock, /@page \{ size: A4 portrait; margin: 5mm; \}/);
+  assert.match(printBlock, /#srm-print-report[\s\S]*zoom: \.75/);
+  assert.match(printBlock, /break-inside: auto !important/);
+  assert.match(printBlock, /page-break-inside: auto !important/);
+  assert.doesNotMatch(printBlock, /position: absolute !important/);
+});
+
 test('Score Entry follows official 20-mark C/A and 80-mark examination policy using atomic pair save', () => {
   const workspace = read('src/StudentsResultsManagement.tsx');
   const edge = read('supabase/functions/richest-cbt/index.ts');
