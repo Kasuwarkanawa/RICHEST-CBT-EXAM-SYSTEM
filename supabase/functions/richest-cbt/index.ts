@@ -857,15 +857,16 @@ Deno.serve(async (req: Request) => {
     if(forbidden(user,"students"))return out({error:"You do not have permission to view student roster drafts."},403);
     const [{data,error},{data:candidates,error:candidateError}]=await Promise.all([
       db.from("cbt_student_roster_drafts").select("*,cbt_courses(name,code)").order("source_serial",{ascending:true}).limit(1000),
-      db.from("cbt_candidates").select("reg_no").limit(5000)
+      db.from("cbt_candidates").select("reg_no,full_name,course_of_study,level,session,academic_year,is_active").limit(5000)
     ]);
     if(error||candidateError)return out({error:"Could not load roster reconciliation checks."},500);
     const visible=(await Promise.all((data||[]).map(async(r:any)=>await inCourseLevelScope(user,r.course_id,r.level)?r:null))).filter(Boolean);
     const draftCounts=new Map<string,number>();
     for(const r of visible){const key=cleanReg(r.reg_no);if(key)draftCounts.set(key,(draftCounts.get(key)||0)+1);}
     const candidateCounts=new Map<string,number>();
-    for(const c of candidates||[]){const key=cleanReg(c.reg_no);if(key)candidateCounts.set(key,(candidateCounts.get(key)||0)+1);}
-    const records=visible.map((r:any)=>{const key=cleanReg(r.reg_no);return {...r,draftDuplicateCount:key?(draftCounts.get(key)||0):0,candidateMatchCount:key?(candidateCounts.get(key)||0):0};});
+    const candidateByReg=new Map<string,any[]>();
+    for(const c of candidates||[]){const key=cleanReg(c.reg_no);if(key){candidateCounts.set(key,(candidateCounts.get(key)||0)+1);candidateByReg.set(key,[...(candidateByReg.get(key)||[]),c]);}}
+    const records=visible.map((r:any)=>{const key=cleanReg(r.reg_no),matches=key?(candidateByReg.get(key)||[]):[];const match=matches.length===1?matches[0]:null;return {...r,draftDuplicateCount:key?(draftCounts.get(key)||0):0,candidateMatchCount:key?(candidateCounts.get(key)||0):0,candidateMatch:match?{regNo:match.reg_no,fullName:match.full_name,courseOfStudy:match.course_of_study,level:match.level,session:match.session,academicYear:match.academic_year,isActive:Boolean(match.is_active)}:null};});
     const duplicateGroups=[...draftCounts.values()].filter(n=>n>1).length;
     const duplicateRows=records.filter((r:any)=>r.draftDuplicateCount>1).length;
     return out({records,summary:{total:records.length,duplicateGroups,duplicateRows,candidateMatched:records.filter((r:any)=>r.candidateMatchCount>0).length,unmatched:records.filter((r:any)=>r.candidateMatchCount===0).length,needsReview:records.filter((r:any)=>r.status==="needs_review").length,draft:records.filter((r:any)=>r.status==="draft").length,imported:records.filter((r:any)=>r.status==="imported").length}});
