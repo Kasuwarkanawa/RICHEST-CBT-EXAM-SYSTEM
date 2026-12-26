@@ -98,7 +98,7 @@ create or replace function public.cmis_reverse_payment(
 ) returns jsonb
 language plpgsql
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_payment public.cmis_finance_payments%rowtype;
   v_allocated_count integer;
