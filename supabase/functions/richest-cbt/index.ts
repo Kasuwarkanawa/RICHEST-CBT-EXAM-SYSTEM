@@ -2108,7 +2108,14 @@ Deno.serve(async (req: Request) => {
     if(b.startDate!==undefined)patch.start_date=b.startDate||null;
     if(b.endDate!==undefined)patch.end_date=b.endDate||null;
     if(b.status!==undefined){if(!["PLANNED","ACTIVE","CLOSED"].includes(String(b.status)))return out({error:"Invalid academic session status."},400);patch.status=b.status;}
-    if(b.isCurrent===true){patch.is_current=true;patch.status="ACTIVE";}
+    if(b.isCurrent===true){
+      const {data:target,error:targetError}=await db.from("academic_sessions").select("id").eq("id",sessionRoute[1]).maybeSingle();
+      if(targetError)return out({error:"Could not verify the selected academic session."},500);
+      if(!target)return out({error:"Academic session not found."},404);
+      const {error:clearError}=await db.from("academic_sessions").update({is_current:false}).eq("is_current",true).neq("id",sessionRoute[1]);
+      if(clearError)return out({error:"Could not safely switch the current academic session."},500);
+      patch.is_current=true;patch.status="ACTIVE";
+    }
     if(b.isCurrent===false)patch.is_current=false;
     if(!Object.keys(patch).length)return out({error:"No academic session changes supplied."},400);
     if(patch.start_date&&!/^\d{4}-\d{2}-\d{2}$/.test(String(patch.start_date))||patch.end_date&&!/^\d{4}-\d{2}-\d{2}$/.test(String(patch.end_date))||(patch.start_date&&patch.end_date&&patch.start_date>patch.end_date))return out({error:"Enter valid session dates in YYYY-MM-DD order."},400);
