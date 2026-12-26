@@ -13,7 +13,8 @@ export default function CmisFinance({token}:Props){
  const [sf,setSf]=useState({code:'',name:'',academicSessionId:'',programmeId:'',level:'',notes:''});
  const [it,setIt]=useState({scheduleId:'',itemCode:'',itemName:'',amount:''});
  const [iv,setIv]=useState({registrationNumber:'',feeScheduleId:'',invoiceNumber:'',discountTotal:'0',dueDate:''});
- const [pm,setPm]=useState({registrationNumber:'',paymentReference:'',amount:'',paymentMethod:'BANK_TRANSFER',externalReference:'',notes:''});\n const [al,setAl]=useState({paymentId:'',invoiceId:'',amount:''});
+ const [pm,setPm]=useState({registrationNumber:'',paymentReference:'',amount:'',paymentMethod:'BANK_TRANSFER',externalReference:'',notes:''});
+ const [al,setAl]=useState({paymentId:'',invoiceId:'',amount:''});
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{
   const [f,s,p]=await Promise.all([cloudRequest('/admin/cmis/finance',token),cloudRequest('/admin/cmis/academic-sessions',token),cloudRequest('/admin/cmis/programmes',token)]);
   setSchedules(f.schedules||[]);setInvoices(f.invoices||[]);setPayments(f.payments||[]);setSessions(s.sessions||[]);setProgrammes(p.programmes||[]);
