@@ -2443,7 +2443,8 @@ Deno.serve(async (req: Request) => {
         .select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,phone_number,email,photo_url,date_of_birth,gender,is_active")
         .order("reg_no",{ascending:true});
       if(error)return out({error:"Could not load student profile verification records."},500);
-      return out({students:data||[]});
+      const students=await Promise.all((data||[]).map(async(student:any)=>({...student,photo_url:await signedStudentPhoto(student.photo_url)})));
+      return out({students});
     }
     if(req.method==="PUT"&&id&&uuid(id)){
       const b=await body(req),patch:any={};
@@ -2473,7 +2474,7 @@ Deno.serve(async (req: Request) => {
       if(error)return out({error:"Could not save student profile verification details."},400);
       if(!data)return out({error:"Student record not found."},404);
       await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_student_profile_verified",entity_type:"cbt_candidate",entity_id:id,metadata:{updated_fields:Object.keys(patch)}});
-      return out({student:data});
+      return out({student:{...data,photo_url:await signedStudentPhoto(data.photo_url)}});
     }
     return out({error:"Unsupported student profile verification operation."},405);
   }
