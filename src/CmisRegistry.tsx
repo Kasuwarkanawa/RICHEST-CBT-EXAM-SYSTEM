@@ -34,6 +34,7 @@ export default function CmisRegistry({token}:Props) {
    const [f,d,p,s]=await Promise.all([
     cloudRequest('/admin/cmis/faculties',token),
     cloudRequest('/admin/cmis/departments',token),
+    cloudRequest('/admin/cmis/programmes',token),
     cloudRequest('/admin/cmis/academic-sessions',token)
    ]);
    setFaculties(Array.isArray(f.faculties)?f.faculties:[]);
