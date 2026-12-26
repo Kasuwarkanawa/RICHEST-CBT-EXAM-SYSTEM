@@ -404,8 +404,8 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      <Field label="Student Full Name"><input name="name" required defaultValue={editingStudent?.name||''} placeholder="Full name"/></Field>
      <Field label="Health Science Course"><select name="courseId" required defaultValue={courses.find(c=>c.name===editingStudent?.courseOfStudy)?.id||''}><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
      <Field label="Level"><select name="level" required defaultValue={editingStudent?.level||'100L'}>{LEVELS.map(l=><option key={l}>{l}</option>)}</select></Field>
-     <Field label="Academic Session"><input name="session" required defaultValue={editingStudent?.session||'2026/2027'} placeholder="2026/2027"/></Field>
-     <Field label="Academic Year"><input name="academicYear" defaultValue={editingStudent?.academicYear||'2026/2027'} placeholder="2026/2027"/></Field>
+     <Field label="Academic Session"><input name="session" required defaultValue={editingStudent?.session||'2025/2026'} placeholder="2025/2026"/></Field>
+     <Field label="Academic Year"><input name="academicYear" defaultValue={editingStudent?.academicYear||'2025/2026'} placeholder="2025/2026"/></Field>
      <label className="academic-check"><input type="checkbox" name="isActive" defaultChecked={editingStudent?.isActive!==false}/> Active student record</label>
      <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Student</button>
     </form></div>}
