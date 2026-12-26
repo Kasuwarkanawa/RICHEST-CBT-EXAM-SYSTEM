@@ -52,6 +52,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  const [showDepartmentForm,setShowDepartmentForm]=useState(false);
  const [showSubjectForm,setShowSubjectForm]=useState(false);
  const [showAssessmentForm,setShowAssessmentForm]=useState(false);
+ const [assessmentTypeChoice,setAssessmentTypeChoice]=useState<'Classwork'|'Assignment'|'Test (CA)'|'Semester Exam'>('Classwork');
  const [assessmentDelivery,setAssessmentDelivery]=useState<'paper'|'cbt'>('cbt');
  const [packageVersions,setPackageVersions]=useState<string[]>(['Windows 10','Windows 11']);
  const [packageMode,setPackageMode]=useState<'online'|'offline'|'both'>('both');
@@ -398,7 +399,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
     <div className="academic-section-title"><div><h2>Classwork, Test (CA) & Semester Exams</h2><p>Create assessments by course, level and academic session</p></div>{can('assessments')&&<button className="academic-primary" onClick={()=>setShowAssessmentForm(v=>!v)}><Plus size={16}/> Create Assessment</button>}</div>
     {showAssessmentForm&&<div className="academic-form-panel"><form className="academic-form-grid" onSubmit={saveAssessment}>
      <Field label="Assessment Title"><input name="title" required placeholder="e.g. Human Anatomy CA 1"/></Field>
-     <Field label="Assessment Type"><select name="assessmentType"><option>Classwork</option><option>Assignment</option><option>Test (CA)</option><option>Semester Exam</option></select></Field>
+     <Field label="Assessment Type"><select name="assessmentType" value={assessmentTypeChoice} onChange={e=>setAssessmentTypeChoice(e.target.value as typeof assessmentTypeChoice)}><option>Classwork</option><option>Assignment</option><option>Test (CA)</option><option>Semester Exam</option></select></Field>
      <Field label="Subject"><select name="subjectId" required defaultValue=""><option value="">Select subject (required for teacher allocation)</option>{subjects.map(subject=><option key={subject.id} value={subject.id}>{subject.subject_code} — {subject.subject_name} • {subject.level} • {subject.academic_session}</option>)}</select></Field>
      <input type="hidden" name="deliveryMode" value="cbt"/><div className="academic-help"><b>CBT or manual assessment</b><br/>Add A–E questions for CBT delivery. Leave the question builder empty for manually scored Test, Assignment or Classwork. These C/A assessments share 20 marks in total; Semester Exam is 80 marks.</div>
      <Field label="Course"><select name="courseId" required><option value="">Select course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
@@ -408,7 +409,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      <Field label="Duration (minutes)"><input name="durationMinutes" type="number" min="1" max="600" placeholder="Optional for classwork"/></Field>
      <Field label="Scheduled Start"><input name="startsAt" type="datetime-local"/></Field>
      <Field label="Scheduled End / Closing"><input name="endsAt" type="datetime-local"/></Field>
-     <Field label="Maximum Marks (C/A up to 20; Exam 80)"><input name="maxMarks" type="number" min="1" max="80" required placeholder="Enter assessment maximum"/></Field>
+     <Field label={assessmentTypeChoice==='Semester Exam'?'Maximum Marks (Exam 80)':'Maximum Marks (C/A 20 combined)'}><input name="maxMarks" type="number" min="1" max={assessmentTypeChoice==='Semester Exam'?80:20} required placeholder="Enter assessment maximum"/></Field>
      <Field label="Status"><select name="status"><option>Scheduled</option><option>Active</option><option>Closed</option></select></Field>
      <Field label="Maximum Attempts"><input name="maxAttempts" type="number" min="1" max="10" defaultValue="1"/></Field>
      <label className="academic-check"><input name="shuffleQuestions" type="checkbox"/> Shuffle question order</label>
