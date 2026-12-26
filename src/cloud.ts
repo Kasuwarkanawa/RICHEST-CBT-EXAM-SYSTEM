@@ -206,3 +206,15 @@ export async function studentPortalRequest(path: string, accessToken: string) {
   if (!response.ok) throw new Error(data.error || 'Student portal request failed.');
   return data;
 }
+
+export async function uploadStudentPassportPhoto(studentId: string, file: File, token: string) {
+  const response = await fetch(CBT_API + '/admin/cmis/student-profiles/' + encodeURIComponent(studentId) + '/photo', {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': file.type },
+    body: file,
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Passport photo upload failed.');
+  return data as { student: any };
+}
