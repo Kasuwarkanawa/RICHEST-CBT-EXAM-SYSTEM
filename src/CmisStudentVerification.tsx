@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
-import {cloudRequest} from './cloud';
+import {cloudRequest,uploadStudentPassportPhoto} from './cloud';
 import {RefreshCw,Search,Save,X,UserCheck,AlertCircle,CheckCircle2,Upload} from 'lucide-react';
 import './cmis-student-verification.css';
 
