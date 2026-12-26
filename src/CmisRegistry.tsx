@@ -27,11 +27,13 @@ export default function CmisRegistry({token}:Props) {
  const refresh=useCallback(async()=>{
   setLoading(true);setError('');
   try {
-   const [f,s]=await Promise.all([
+   const [f,d,s]=await Promise.all([
     cloudRequest('/admin/cmis/faculties',token),
+    cloudRequest('/admin/cmis/departments',token),
     cloudRequest('/admin/cmis/academic-sessions',token)
    ]);
    setFaculties(Array.isArray(f.faculties)?f.faculties:[]);
+   setDepartments(Array.isArray(d.departments)?d.departments:[]);
    setSessions(Array.isArray(s.sessions)?s.sessions:[]);
   } catch(e) { setError(e instanceof Error?e.message:'Could not load the institutional registry.'); }
   finally { setLoading(false); }
