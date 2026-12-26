@@ -738,8 +738,8 @@ Deno.serve(async (req: Request) => {
     if(lettersResult.error)return out({error:"Student dashboard records could not be loaded. Contact the Registry."},500);
     const photo=accessType==="student_pin"?await signedStudentPhoto(student.photo_url):"";
     const [financeInvoicesResult,financePaymentsResult]=accessType==="student_pin"?await Promise.all([
-      db.from("cmis_student_invoices").select("id,invoice_number,academic_session_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,cmis_student_invoice_items(item_code,item_name,quantity,unit_amount,line_total),cmis_payment_allocations(amount,payment_id)").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100),
-      db.from("cmis_finance_payments").select("id,payment_reference,amount,currency,payment_method,status,paid_at,confirmed_at,cmis_payment_allocations(amount,invoice_id)").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100)
+      db.from("cmis_student_invoices").select("id,invoice_number,academic_session_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,cmis_student_invoice_items(item_code,item_name,quantity,unit_amount,line_total),cmis_payment_allocations(amount,reversed_amount,payment_id)").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100),
+      db.from("cmis_finance_payments").select("id,payment_reference,amount,currency,payment_method,status,paid_at,confirmed_at,cmis_payment_allocations(amount,reversed_amount,invoice_id,cmis_student_invoices(invoice_number))").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100)
     ]):[{data:[],error:null},{data:[],error:null}];
     if(financeInvoicesResult.error||financePaymentsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
     const studentSummary=accessType==="scratch_card"
@@ -2584,8 +2584,8 @@ Deno.serve(async (req: Request) => {
     if (!actor || actor.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can access Finance Management."},403);
     const [schedules,invoices,payments] = await Promise.all([
       db.from("cmis_fee_schedules").select("id,code,name,academic_session_id,programme_id,level,currency,status,effective_from,effective_to,notes,academic_sessions(code,label),programs(code,name),cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory,sort_order)").order("created_at",{ascending:false}),
-      db.from("cmis_student_invoices").select("id,invoice_number,student_id,academic_session_id,fee_schedule_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,created_at,cbt_candidates(reg_no,full_name,level,course_of_study),cmis_payment_allocations(amount,payment_id)").order("created_at",{ascending:false}).limit(100),
-      db.from("cmis_finance_payments").select("id,payment_reference,student_id,amount,currency,payment_method,status,paid_at,confirmed_at,external_reference,evidence_path,notes,created_at,cbt_candidates(reg_no,full_name),cmis_payment_allocations(amount,invoice_id)").order("created_at",{ascending:false}).limit(100)
+      db.from("cmis_student_invoices").select("id,invoice_number,student_id,academic_session_id,fee_schedule_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,created_at,cbt_candidates(reg_no,full_name,level,course_of_study),cmis_student_invoice_items(item_code,item_name,quantity,unit_amount,line_total),cmis_payment_allocations(amount,reversed_amount,payment_id)").order("created_at",{ascending:false}).limit(100),
+      db.from("cmis_finance_payments").select("id,payment_reference,student_id,amount,currency,payment_method,status,paid_at,confirmed_at,external_reference,evidence_path,notes,created_at,cbt_candidates(reg_no,full_name),cmis_payment_allocations(amount,reversed_amount,invoice_id,cmis_student_invoices(invoice_number))").order("created_at",{ascending:false}).limit(100)
     ]);
     if(schedules.error||invoices.error||payments.error)return out({error:"Could not load finance registers."},500);
     return out({schedules:schedules.data||[],invoices:invoices.data||[],payments:payments.data||[]});
@@ -2674,7 +2674,7 @@ Deno.serve(async (req: Request) => {
     if(status==="REVERSED"&&old.status!=="CONFIRMED")return out({error:"Only a confirmed payment can be reversed."},409);
     if(status==="REVERSED"){
       const {data:reversal,error:reversalError}=await db.rpc("cmis_reverse_payment",{p_payment_id:old.id,p_actor_id:actor.id,p_notes:b.notes===undefined?null:String(b.notes).slice(0,1000)});
-      if(reversalError){const message=String(reversalError.message||"");return out({error:message.includes("allocations")?"This payment has invoice allocations. Reconcile those allocations through an approved finance reversal workflow before reversing the payment.":message.includes("Only confirmed")?"Only confirmed payments can be reversed.":"Payment reversal failed. Refresh and retry."},message.includes("not found")?404:409);}
+      if(reversalError){const message=String(reversalError.message||"");return out({error:message.includes("reason")?"Enter a reversal reason of at least 5 characters.":message.includes("Only confirmed")?"Only confirmed payments can be reversed.":"Payment reversal failed. Refresh and retry."},message.includes("not found")?404:409);}
       return out({payment:reversal});
     }
     const patch:any={status,notes:b.notes===undefined?undefined:String(b.notes).slice(0,1000)};if(status==="CONFIRMED"){patch.confirmed_at=new Date().toISOString();patch.confirmed_by=actor.id;}
