@@ -866,10 +866,45 @@ Deno.serve(async (req: Request) => {
     const candidateCounts=new Map<string,number>();
     const candidateByReg=new Map<string,any[]>();
     for(const c of candidates||[]){const key=cleanReg(c.reg_no);if(key){candidateCounts.set(key,(candidateCounts.get(key)||0)+1);candidateByReg.set(key,[...(candidateByReg.get(key)||[]),c]);}}
-    const records=visible.map((r:any)=>{const key=cleanReg(r.reg_no),matches=key?(candidateByReg.get(key)||[]):[];const match=matches.length===1?matches[0]:null;return {...r,draftDuplicateCount:key?(draftCounts.get(key)||0):0,candidateMatchCount:key?(candidateCounts.get(key)||0):0,candidateMatch:match?{regNo:match.reg_no,fullName:match.full_name,courseOfStudy:match.course_of_study,level:match.level,session:match.session,academicYear:match.academic_year,isActive:Boolean(match.is_active)}:null};});
+    const {data:reviewLogs,error:reviewLogError}=visible.length?await db.from("cbt_audit_logs").select("entity_id,actor_id,action,metadata,created_at").eq("entity_type","student_roster_draft").in("entity_id",visible.map((r:any)=>r.id)).in("action",["student_roster_match_confirmed","student_roster_match_rejected"]).order("created_at",{ascending:false}).limit(5000):{data:[],error:null};
+    if(reviewLogError)return out({error:"Could not load manual roster review history."},500);
+    const historyById=new Map<string,any[]>();
+    for(const log of reviewLogs||[])historyById.set(log.entity_id,[...(historyById.get(log.entity_id)||[]),{action:log.action,actorId:log.actor_id,metadata:log.metadata,createdAt:log.created_at}]);
+    const records=visible.map((r:any)=>{const key=cleanReg(r.reg_no),matches=key?(candidateByReg.get(key)||[]):[];const match=matches.length===1?matches[0]:null;return {...r,draftDuplicateCount:key?(draftCounts.get(key)||0):0,candidateMatchCount:key?(candidateCounts.get(key)||0):0,candidateMatch:match?{regNo:match.reg_no,fullName:match.full_name,courseOfStudy:match.course_of_study,level:match.level,session:match.session,academicYear:match.academic_year,isActive:Boolean(match.is_active)}:null,reviewHistory:historyById.get(r.id)||[]};});
     const duplicateGroups=[...draftCounts.values()].filter(n=>n>1).length;
     const duplicateRows=records.filter((r:any)=>r.draftDuplicateCount>1).length;
     return out({records,summary:{total:records.length,duplicateGroups,duplicateRows,candidateMatched:records.filter((r:any)=>r.candidateMatchCount>0).length,unmatched:records.filter((r:any)=>r.candidateMatchCount===0).length,needsReview:records.filter((r:any)=>r.status==="needs_review").length,draft:records.filter((r:any)=>r.status==="draft").length,imported:records.filter((r:any)=>r.status==="imported").length}});
+  }
+  const draftReviewRoute=route.match(/^admin\/academic\/student-roster-drafts\/([0-9a-f-]+)\/review$/i);
+  if(req.method==="POST"&&draftReviewRoute&&uuid(draftReviewRoute[1])){
+    if(forbidden(user,"students"))return out({error:"You do not have permission to review student identity matches."},403);
+    const b=await body(req),id=draftReviewRoute[1],decision=String(b.decision||""),reason=String(b.reason||"").trim();
+    if(!["confirmed","rejected"].includes(decision))return out({error:"Choose Confirm Match or Reject Match."},400);
+    if(reason.length<8||reason.length>1000)return out({error:"Enter a review reason between 8 and 1000 characters."},400);
+    const {data:current,error:readError}=await db.from("cbt_student_roster_drafts").select("id,full_name,reg_no,course_id,level,status,review_decision").eq("id",id).maybeSingle();
+    if(readError||!current)return out({error:"Draft roster record was not found."},404);
+    if(current.status==="imported")return out({error:"Imported roster records cannot be reviewed again."},409);
+    if(!await inCourseLevelScope(user,current.course_id,current.level))return out({error:"This draft record is outside your assigned course or level scope."},403);
+    let candidateId:string|null=null,candidateSnapshot:any=null;
+    if(decision==="confirmed"){
+      const [{data:candidates,error:candidateError},{data:duplicates,error:duplicateError},{data:course,error:courseError}]=await Promise.all([
+        db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,level,session,academic_year,is_active").limit(5000),
+        db.from("cbt_student_roster_drafts").select("id,reg_no").neq("id",id).limit(1000),
+        db.from("cbt_courses").select("id,name").eq("id",current.course_id).maybeSingle()
+      ]);
+      if(candidateError||duplicateError||courseError)return out({error:"Could not verify candidate identity. No review decision was saved."},500);
+      const matches=(candidates||[]).filter((candidate:any)=>cleanReg(candidate.reg_no)===cleanReg(current.reg_no));
+      if(matches.length!==1)return out({error:matches.length>1?"Multiple CBT candidates share this registration number. Resolve the ambiguity before confirming.":"No existing CBT candidate matches this registration number. You may reject the match, but cannot confirm it."},409);
+      const candidate=matches[0];
+      if((duplicates||[]).some((r:any)=>cleanReg(r.reg_no)===cleanReg(current.reg_no)))return out({error:"This registration number is duplicated in the imported roster. Correct the duplicate records before confirming a match."},409);
+      if(!course||String(candidate.course_of_study||"").trim().toLowerCase()!==String(course.name||"").trim().toLowerCase()||candidate.level!==current.level)
+        return out({error:"Candidate course or level does not match this roster record. Resolve the discrepancy before confirming."},409);
+      candidateId=candidate.id;
+      candidateSnapshot={regNo:candidate.reg_no,fullName:candidate.full_name,courseOfStudy:candidate.course_of_study,level:candidate.level,session:candidate.session,academicYear:candidate.academic_year,isActive:Boolean(candidate.is_active)};
+    }
+    const {data:record,error}=await db.rpc("review_student_roster_draft",{p_draft_id:id,p_decision:decision,p_reason:reason,p_actor_id:user.id,p_candidate_id:candidateId,p_candidate_snapshot:candidateSnapshot});
+    if(error)return out({error:error.message?.includes("already imported")?"This roster record is no longer eligible for review.":"Could not save the audited review decision."},409);
+    return out({record,review:{decision,reviewedAt:record.reviewed_at,reviewedBy:record.reviewed_by}});
   }
   const draftRosterRoute=route.match(/^admin\/academic\/student-roster-drafts\/([0-9a-f-]+)$/i);
   if(req.method==="PUT"&&draftRosterRoute&&uuid(draftRosterRoute[1])){
@@ -892,9 +927,12 @@ Deno.serve(async (req: Request) => {
     if(duplicateError)return out({error:"Could not validate the registration number."},500);
     const duplicateCount=(otherDrafts||[]).filter((r:any)=>cleanReg(r.reg_no)===regNo).length;
     if(status==="ready"&&duplicateCount>0)return out({error:"This registration number is duplicated in the draft roster (case and surrounding spaces ignored). Correct all matching records before marking it Ready."},409);
-    const {data,error}=await db.from("cbt_student_roster_drafts").update({full_name:fullName,reg_no:regNo,address,course_id:courseId,level,status,updated_at:new Date().toISOString()}).eq("id",id).select("*,cbt_courses(name,code)").single();
+    const identityChanged=fullName!==current.full_name||regNo!==cleanReg(current.reg_no)||courseId!==current.course_id||level!==current.level;
+    const patch:any={full_name:fullName,reg_no:regNo,address,course_id:courseId,level,status,updated_at:new Date().toISOString()};
+    if(identityChanged){patch.review_decision=null;patch.review_reason=null;patch.reviewed_by=null;patch.reviewed_at=null;}
+    const {data,error}=await db.from("cbt_student_roster_drafts").update(patch).eq("id",id).select("*,cbt_courses(name,code)").single();
     if(error)return out({error:"Could not save the draft student record."},400);
-    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_roster_draft_updated",entity_type:"student_roster_draft",entity_id:id,metadata:{regNo,level,courseId,status}});
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"student_roster_draft_updated",entity_type:"student_roster_draft",entity_id:id,metadata:{regNo,level,courseId,status,reviewDecisionReset:identityChanged}});
     return out({record:data});
   }
 
