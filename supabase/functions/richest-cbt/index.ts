@@ -941,8 +941,8 @@ Deno.serve(async (req: Request) => {
     if (escaped.length < 2) return out({ students: [] });
     const pattern = `%${escaped}%`;
     const [{ data: byName, error: nameError }, { data: byReg, error: regError }] = await Promise.all([
-      db.from("cbt_candidates").select("*").eq("is_active",true).ilike("full_name",pattern).limit(30),
-      db.from("cbt_candidates").select("*").eq("is_active",true).ilike("reg_no",pattern).limit(30),
+      db.from("cbt_candidates").select("*").ilike("full_name",pattern).limit(30),
+      db.from("cbt_candidates").select("*").ilike("reg_no",pattern).limit(30),
     ]);
     if (nameError || regError) return out({ error: "Could not search student records." }, 500);
     const unique = [...new Map([...(byName||[]),...(byReg||[])].map((s:any)=>[s.id,s])).values()];
