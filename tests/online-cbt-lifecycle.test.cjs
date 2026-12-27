@@ -63,6 +63,7 @@ test('Online exam submission and server-side timeout both persist a scored resul
   const start = edge.indexOf('const studentAttempt = route.match');
   const route = edge.slice(start, start + 11000);
   assert.ok(route.includes('action === "submit"'));
+  assert.ok(route.includes('a.status !== "expired"'));
   assert.ok(route.includes('action === "activity"'));
   assert.ok(route.includes('auto_submission'));
   assert.ok(route.includes('student_attempt_auto_submitted'));
