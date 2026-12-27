@@ -1499,3 +1499,11 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 
 .student-finance-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:560px){.student-finance-heading-actions{justify-content:flex-start}}
+
+.student-portal-pin-panel{margin:18px 0;padding:18px;border:1px solid #d8e5dd;border-radius:12px;background:#fbfdfb}
+.student-portal-pin-panel h2{margin:0 0 6px;color:#154f43}
+.student-portal-pin-panel>p{margin:6px 0 14px;color:#63756c;font-size:13px}
+.student-portal-pin-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0}
+.student-portal-pin-fields label{display:block;font-size:13px;font-weight:600;color:#25483b}
+.student-portal-pin-fields input{display:block;width:100%;margin-top:6px;padding:11px;border:1px solid #b8c9bf;border-radius:8px;font:inherit}
+@media(max-width:560px){.student-portal-pin-fields{grid-template-columns:1fr}}
