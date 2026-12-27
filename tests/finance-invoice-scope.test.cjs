@@ -14,7 +14,9 @@ test('Fee invoice generation rejects academic-session and programme mismatches b
   assert.ok(route.includes('student.session'));
   assert.ok(route.includes('scheduleSession!==studentSession'));
   assert.ok(route.includes('scheduleProgramme!==studentProgramme'));
-  assert.ok(route.indexOf('scheduleSession!==studentSession') < route.indexOf('cmis_student_invoices').indexOf('insert'));
-  assert.ok(route.indexOf('scheduleProgramme!==studentProgramme') < route.indexOf('cmis_student_invoices').indexOf('insert'));
+  const invoiceInsert = route.indexOf('.from("cmis_student_invoices").insert');
+  assert.notEqual(invoiceInsert, -1);
+  assert.ok(route.indexOf('scheduleSession!==studentSession') < invoiceInsert);
+  assert.ok(route.indexOf('scheduleProgramme!==studentProgramme') < invoiceInsert);
   assert.ok(route.includes('schedule.level!==student.level'));
 });
