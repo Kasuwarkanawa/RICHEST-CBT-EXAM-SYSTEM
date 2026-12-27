@@ -722,11 +722,16 @@ Deno.serve(async (req: Request) => {
       if(!matchedScratchCard)return out({error:"Scratch card PIN is invalid, expired, already used or not assigned to this student's course/session."},401);
     }
 
+    const subjectResultsQuery=db.from("cbt_subject_results").select("id,subject_id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,grade_point,credit_units,subject_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_subjects(subject_code,subject_name)").eq("student_id",student.id).eq("status","Published");
+    const overallResultsQuery=db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published");
+    if(accessType==="scratch_card"){
+      subjectResultsQuery.eq("academic_session",matchedScratchCard.academic_session).eq("level",matchedScratchCard.level);
+      overallResultsQuery.eq("academic_session",matchedScratchCard.academic_session).eq("level",matchedScratchCard.level);
+    }
     const [{data:enrolledRows,error:enrolledError},{data:subjectResults,error:subjectResultError},{data:overallResults,error:overallResultError}]=await Promise.all([
       db.from("cbt_candidate_subjects").select("subject_id,academic_session,semester,cbt_subjects(id,subject_code,subject_name,credit_units,level,subject_type)").eq("candidate_id",student.id).eq("academic_session",student.session),
-
-      db.from("cbt_subject_results").select("id,subject_id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,grade_point,credit_units,subject_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_subjects(subject_code,subject_name)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(300),
-      db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(100),
+      subjectResultsQuery.order("academic_session",{ascending:false}).limit(300),
+      overallResultsQuery.order("academic_session",{ascending:false}).limit(100),
     ]);
     if(enrolledError)return out({error:"Registered subject enrolments could not be loaded. Contact the Registry."},500);
     if(subjectResultError||overallResultError)return out({error:"Published result records could not be loaded. Contact the Registry."},500);
@@ -749,7 +754,7 @@ Deno.serve(async (req: Request) => {
       ? {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year}
       : {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo};
     const enrolledSubjects=(enrolledRows||[]).filter((row:any)=>row.cbt_subjects).map((row:any)=>({...row.cbt_subjects,academic_session:row.academic_session,semester:row.semester}));
-    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
+    return out({accessType,student:studentSummary,enrolledSubjects:accessType==="student_pin"?enrolledSubjects:[],letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
@@ -2727,13 +2732,25 @@ Deno.serve(async (req: Request) => {
     const b=await body(req),regNo=String(b.registrationNumber||"").trim().toUpperCase(),scheduleId=String(b.feeScheduleId||""),invoiceNumber=String(b.invoiceNumber||"").trim().toUpperCase();
     if(regNo.length<3||!uuid(scheduleId)||!/^[A-Z0-9_-]{4,40}$/.test(invoiceNumber))return out({error:"Enter a valid registration number, fee schedule and invoice number."},400);
     const [{data:student,error:studentError},{data:schedule,error:scheduleError}]=await Promise.all([
-      db.from("cbt_candidates").select("id,reg_no,full_name,level,course_of_study").eq("reg_no",regNo).maybeSingle(),
-      db.from("cmis_fee_schedules").select("id,academic_session_id,programme_id,level,status,cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory)").eq("id",scheduleId).maybeSingle()
+      db.from("cbt_candidates").select("id,reg_no,full_name,level,course_of_study,session").eq("reg_no",regNo).maybeSingle(),
+      db.from("cmis_fee_schedules").select("id,academic_session_id,programme_id,level,status,effective_from,effective_to,academic_sessions(code),cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory)").eq("id",scheduleId).maybeSingle()
     ]);
     if(studentError||!student)return out({error:"Student registration number was not found."},404);
     if(scheduleError||!schedule)return out({error:"Fee schedule was not found."},404);
     if(schedule.status!=="ACTIVE")return out({error:"Only ACTIVE fee schedules can generate invoices."},409);
     if(schedule.level&&schedule.level!==student.level)return out({error:"This fee schedule is not assigned to the student's level."},400);
+    if(schedule.academic_sessions?.code!==student.session)return out({error:"This fee schedule belongs to a different academic session from the student."},400);
+    const today=new Date().toISOString().slice(0,10);
+    if(schedule.effective_from&&today<schedule.effective_from)return out({error:"This fee schedule is not effective yet."},409);
+    if(schedule.effective_to&&today>schedule.effective_to)return out({error:"This fee schedule has expired."},409);
+    if(schedule.programme_id){
+      const [{data:course,error:courseError},{data:programme,error:programmeError}]=await Promise.all([
+        db.from("cbt_courses").select("id,code,name").eq("name",student.course_of_study).maybeSingle(),
+        db.from("programs").select("id,code,name").eq("id",schedule.programme_id).maybeSingle()
+      ]);
+      if(courseError||programmeError)return out({error:"Could not verify the student's programme against this fee schedule."},500);
+      if(!course||!programme||(course.code!==programme.code&&course.name!==programme.name))return out({error:"This fee schedule is assigned to a different programme. Verify the programme mapping before issuing the invoice."},400);
+    }
     if(!schedule.cmis_fee_schedule_items?.length)return out({error:"Add at least one fee item before issuing invoices."},400);
     const subtotal=schedule.cmis_fee_schedule_items.reduce((sum:any,item:any)=>sum+Number(item.amount),0),discount=Number(b.discountTotal||0);
     if(!Number.isFinite(discount)||discount<0||discount>subtotal)return out({error:"Discount must be between zero and the invoice subtotal."},400);
