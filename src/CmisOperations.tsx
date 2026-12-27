@@ -57,8 +57,9 @@ export default function CmisOperations({token}:Props){
   <header className="cmis-operations-head"><div><span>SUPER ADMIN CONTROL PANEL / COLLEGE OPERATIONS</span><h2>Attendance & Timetable</h2><p>Manage class attendance, venues and teaching timetable readiness.</p></div><button type="button" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
   {error&&<div className="cmis-operations-alert error"><AlertCircle size={17}/>{error}</div>}{notice&&<div className="cmis-operations-alert success"><CheckCircle size={17}/>{notice}</div>}
   <div className="cmis-operations-stats"><article><Users/><span>ACTIVE CLASS ROSTER</span><b>Live</b><small>Verified active CBT candidates</small></article><article><DoorOpen/><span>VENUES</span><b>{venues.length}</b><small>{venues.filter(v=>v.status==='ACTIVE').length} active</small></article><article><ClipboardCheck/><span>ATTENDANCE SESSIONS</span><b>{attendance.length}</b><small>{attendance.filter(x=>x.status==='SUBMITTED').length} awaiting approval</small></article><article><CalendarDays/><span>TIMETABLE ENTRIES</span><b>{timetable.length}</b><small>{timetable.filter(x=>x.status==='PUBLISHED').length} published</small></article></div>
-  <CmisTeacherAllocations token={token}/>
-  <div className="cmis-operations-grid">
+  <nav className="cmis-operations-shortcuts" aria-label="College Operations sections"><a href="#staff-allocation">Lecturer Allocation</a><a href="#venue-attendance-setup">Venues & Attendance Setup</a><a href="#attendance-register">Attendance Register</a><a href="#weekly-timetable">Weekly Timetable</a></nav>
+  <div id="staff-allocation"><CmisTeacherAllocations token={token}/></div>
+  <div id="venue-attendance-setup" className="cmis-operations-grid">
    <form className="cmis-operations-panel" onSubmit={createVenue}>
     <div className="cmis-operations-panel-title"><DoorOpen/><div><h3>Venue Register</h3><p>Create classrooms, lecture halls, labs and clinical venues.</p></div></div>
     <label>Venue Code<input required maxLength={20} value={venueForm.code} onChange={e=>setVenueForm(v=>({...v,code:e.target.value.toUpperCase()}))} placeholder="e.g. LH-01"/></label>
@@ -79,7 +80,7 @@ export default function CmisOperations({token}:Props){
     <div className="cmis-operations-note"><AlertCircle size={16}/><span>Subject attendance is paused until student-subject enrolment is verified. Current subject enrolment links: <b>{subjectEnrolments}</b>. Active teacher allocations: <b>{activeAllocations}</b>.</span></div>
    </form>
   </div>
-  <section className="cmis-operations-panel"><div className="cmis-operations-panel-title"><CalendarDays/><div><h3>Attendance Register</h3><p>Open a class register, mark every student, then submit for approval.</p></div></div>
+  <section id="attendance-register" className="cmis-operations-panel"><div className="cmis-operations-panel-title"><CalendarDays/><div><h3>Attendance Register</h3><p>Open a class register, mark every student, then submit for approval.</p></div></div>
    <div className="cmis-operations-table-wrap"><table><thead><tr><th>Date</th><th>Class</th><th>Level</th><th>Session</th><th>Status</th><th>Action</th></tr></thead><tbody>{attendance.map(a=><tr key={a.id}><td>{a.attendance_date}</td><td>{courseName(a.course_id)}</td><td>{a.level}</td><td>{sessionCode(a.academic_session_id)}</td><td><span className={'cmis-operations-status '+a.status.toLowerCase()}>{a.status}</span></td><td><button type="button" onClick={()=>void loadRoster(a.id)}>Open Register</button></td></tr>)}{!attendance.length&&<tr><td colSpan={6} className="cmis-operations-empty">No attendance sessions created.</td></tr>}</tbody></table></div>
   </section>
   {selectedSession&&<section className="cmis-operations-panel"><div className="cmis-operations-panel-title"><Users/><div><h3>Class Register — {courseName(selectedSession.course_id)} / {selectedSession.level}</h3><p>{selectedSession.attendance_date} · {sessionCode(selectedSession.academic_session_id)} · {selectedSession.status}</p></div></div>
@@ -92,7 +93,7 @@ export default function CmisOperations({token}:Props){
    {selectedSession.status==='SUBMITTED'&&<button type="button" className="cmis-operations-primary" onClick={()=>void post('/admin/cmis/attendance/sessions/'+selectedId+'/approve',{},'Attendance approved.')} disabled={saving}><CheckCircle size={16}/> Approve Attendance</button>}
    {selectedSession.status==='APPROVED'&&<button type="button" className="cmis-operations-primary" onClick={()=>void post('/admin/cmis/attendance/sessions/'+selectedId+'/lock',{},'Attendance register locked.')} disabled={saving}><Lock size={16}/> Lock Register</button>}
   </section>}
-  <section className="cmis-operations-panel cmis-weekly-timetable">
+  <section id="weekly-timetable" className="cmis-operations-panel cmis-weekly-timetable">
    <div className="cmis-operations-panel-title"><Clock/><div><h3>Weekly Teaching Timetable</h3><p>Create draft lessons, validate lecturer/venue/class clashes, then publish the weekly timetable.</p></div><button type="button" onClick={()=>window.print()}>Print Timetable</button></div>
    {activeAllocations===0&&<div className="cmis-operations-note"><AlertCircle size={16}/><span>Timetable publishing is blocked: no active lecturer-subject allocations exist. Register and approve lecturers, then create verified allocations first.</span></div>}
    <form className="cmis-timetable-form" onSubmit={createTimetable}>

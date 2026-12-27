@@ -29,3 +29,5 @@
  .cmis-weekly-timetable table{font-size:9px!important;min-width:0!important}
  .cmis-weekly-timetable th,.cmis-weekly-timetable td{white-space:normal!important;padding:5px!important}
 }
+
+.cmis-operations-shortcuts{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border:1px solid #dce7df;border-radius:11px;background:#f7faf7}.cmis-operations-shortcuts a{display:inline-flex;align-items:center;border:1px solid #cbd8cf;border-radius:8px;background:#fff;color:#214b35;padding:9px 12px;font-size:12px;font-weight:750;text-decoration:none}.cmis-operations-shortcuts a:hover,.cmis-operations-shortcuts a:focus-visible{border-color:#17643b;background:#edf8f0;outline-offset:2px}.cmis-operations [id]{scroll-margin-top:18px}
