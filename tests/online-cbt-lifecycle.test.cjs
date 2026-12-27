@@ -87,6 +87,22 @@ test('Live CBT monitor reports scoped active attempts and malpractice events wit
   assert.ok(!route.includes('exam_snapshot'));
 });
 
+test('CBT defaults to automatic submission and logout, then shows the scored result before logout', () => {
+  const academic = read('src/AcademicWorkspace.tsx');
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const app = read('src/App.tsx');
+  assert.ok(academic.includes('autoSubmit:true,autoLogout:true'));
+  assert.ok(edge.includes('autoSubmission:exam.auto_submission!==false'));
+  assert.ok(edge.includes('autoLogout:exam.auto_logout!==false'));
+  assert.ok(edge.includes('student_attempt_auto_submitted'));
+  assert.ok(app.includes('if(data.result){'));
+  assert.ok(app.includes('setCandidateResult(result)'));
+  assert.ok(app.includes("localStorage.removeItem('richest-cbt-access-'+remoteAttemptId)"));
+  assert.ok(app.includes('You will be logged out automatically in 15 seconds.'));
+  assert.ok(app.includes('RICHEST CBT RESULT'));
+  assert.ok(app.includes('candidateResult.score'));
+});
+
 test('Student CBT client persists active attempts, queues offline answers and recovers saved sessions', () => {
   const app = read('src/App.tsx');
   assert.ok(app.includes("localStorage.setItem('richest-active-attempt'"));
