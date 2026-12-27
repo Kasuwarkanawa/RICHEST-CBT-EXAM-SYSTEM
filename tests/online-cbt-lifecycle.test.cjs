@@ -17,6 +17,8 @@ test('Online CBT package publishing creates a cloud exam only for approved asses
   assert.ok(route.includes('b.mode === "online" || b.mode === "both"'));
   assert.ok(route.includes('db.from("cbt_exams").upsert'));
   assert.ok(route.includes('assigned_reg_nos: exam.assigned'));
+  assert.ok(route.includes("autoSubmission:true"));
+  assert.ok(route.includes("autoLogout:true"));
 });
 
 test('Online candidate lookup exposes only published exams assigned to that candidate', () => {
