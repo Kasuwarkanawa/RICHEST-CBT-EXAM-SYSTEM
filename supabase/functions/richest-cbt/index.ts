@@ -478,7 +478,7 @@ Deno.serve(async (req: Request) => {
     if(error)return out({error:"Could not verify the existing student account."},500);
     if(!student||!student.is_active)return out({accountUpdated:false});
     if(!/^[0-9]{4}$/.test(currentPin))return out({error:"This Registration Number already has an account. Enter the current 4-digit PIN to update its login PIN."},400);
-    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
+    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Current PIN is incorrect. Existing account was not changed."},401);
     if(!await verifyStudentPassword(student,currentPin)){
       const failure=await recordStudentPinFailure(student.id);
       if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);
