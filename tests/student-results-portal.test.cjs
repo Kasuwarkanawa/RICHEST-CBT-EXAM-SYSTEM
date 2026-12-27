@@ -63,3 +63,15 @@ test('PIN update lockout and incorrect-current-PIN responses do not reveal locko
   assert.ok(edge.includes('return out({error:"' + publicFailure + '"},401);'));
   assert.ok(edge.includes('await recordStudentPinFailure(student.id)'));
 });
+
+
+test('Student Portal exposes only the signed-in candidate CBT attempt results separately from academic results', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const portal = read('src/StudentPortal.tsx');
+  assert.ok(edge.includes('db.from("cbt_results").select("id,score,total,percentage,source,submitted_at,cbt_exams(title,course,kind)")'));
+  assert.ok(edge.includes('.eq("candidate_id",student.id).order("submitted_at",{ascending:false}).limit(100)'));
+  assert.ok(edge.includes('scores:cbtResults'));
+  assert.ok(portal.includes('My CBT Examination Results'));
+  assert.ok(portal.includes('separate from your official published academic results'));
+  assert.ok(portal.includes('data.scores.map'));
+});
