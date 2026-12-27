@@ -33,3 +33,20 @@ test('Parent scratch-card access is student-specific and atomically limited', ()
   assert.ok(portal.includes('8-digit parent/guardian scratch-card PIN'));
   assert.ok(portal.includes('maxLength={requiresPinSetup?4:8}'));
 });
+
+
+test('Parent scratch-card results are restricted to the card session and level', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  assert.ok(edge.includes('subjectResultsQuery.eq("academic_session",matchedScratchCard.academic_session).eq("level",matchedScratchCard.level)'));
+  assert.ok(edge.includes('overallResultsQuery.eq("academic_session",matchedScratchCard.academic_session).eq("level",matchedScratchCard.level)'));
+  assert.ok(edge.includes('enrolledSubjects:accessType==="student_pin"?enrolledSubjects:[]'));
+});
+
+test('Finance invoice issuance validates student session, programme and schedule effective dates', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  assert.ok(edge.includes('select("id,reg_no,full_name,level,course_of_study,session")'));
+  assert.ok(edge.includes('schedule.academic_sessions?.code!==student.session'));
+  assert.ok(edge.includes('if(schedule.effective_from&&today<schedule.effective_from)'));
+  assert.ok(edge.includes('if(schedule.effective_to&&today>schedule.effective_to)'));
+  assert.ok(edge.includes('course.code!==programme.code&&course.name!==programme.name'));
+});
