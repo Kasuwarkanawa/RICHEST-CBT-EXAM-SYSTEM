@@ -707,9 +707,9 @@ Deno.serve(async (req: Request) => {
     const {data:student,error}=await db.from("cbt_candidates").select("id,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(error)return out({error:"Could not verify the student record."},500);
     if(!student||!student.is_active)return out({error:"Registration Number or PIN is incorrect."},401);
-    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
-    if(!student.pin_reset_required)return out({error:"Your PIN is already active. Please use normal login."},409);
-    if(!await verifyStudentPassword(student,temporaryPin)){const failure=await recordStudentPinFailure(student.id);if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);return out({error:failure.locked?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or temporary PIN is incorrect."},failure.locked?429:401);}
+    if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Registration Number or PIN is incorrect."},401);
+    if(!student.pin_reset_required)return out({error:"Registration Number or PIN is incorrect."},401);
+    if(!await verifyStudentPassword(student,temporaryPin)){const failure=await recordStudentPinFailure(student.id);if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);return out({error:"Registration Number or PIN is incorrect."},401);}
     const secured=await makeStudentPassword(newPin);
     const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:false,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id).eq("pin_reset_required",true);
     if(updateError)return out({error:"Could not save your new student PIN."},500);
@@ -729,11 +729,11 @@ Deno.serve(async (req: Request) => {
     let accessType="student_pin";
     let matchedScratchCard:any=null;
     if(pin.length===4){
-      if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
+      if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Registration Number or PIN is incorrect."},401);
       if(!await verifyStudentPassword(student,pin)){
         const failure=await recordStudentPinFailure(student.id);
         if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);
-        return out({error:failure.locked?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or PIN is incorrect."},failure.locked?429:401);
+        return out({error:"Registration Number or PIN is incorrect."},401);
       }
       if(!await resetStudentPinFailures(student.id))return out({error:"Student sign-in is temporarily unavailable. Try again shortly."},503);
       if(student.pin_reset_required)return out({requiresPinSetup:true,message:"Create your private 4-digit PIN to activate your student dashboard."});
