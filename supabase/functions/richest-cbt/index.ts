@@ -59,7 +59,7 @@ async function signedStudentPhoto(value:unknown):Promise<string> {
 
 
 async function enforceStudentPortalIpLimit(req: Request) {
-  const forwarded = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0];
+  const forwarded = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || (req.headers.get("x-forwarded-for") || "").split(",").pop();
   const ip = String(forwarded || "unknown").trim().slice(0, 128);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
   const ipHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
@@ -469,6 +469,9 @@ Deno.serve(async (req: Request) => {
     return out({subjects:[...preferred.values()].map(({academic_session,...subject})=>subject)});
   }
   if(req.method==="POST"&&route==="public/student-account/pin-update"){
+    const ipLimit=await enforceStudentPortalIpLimit(req);
+    if(ipLimit.unavailable)return out({error:"Student portal sign-in is temporarily unavailable. Try again shortly."},503);
+    if(ipLimit.blocked)return out({error:"Too many requests from this network. Try again later."},429);
     const b=await body(req),reg=cleanReg(b.registrationNumber),currentPin=String(b.currentPin||""),newPin=String(b.newPin||"");
     if(!reg||!/^[0-9]{4}$/.test(newPin))return out({error:"Enter your Registration Number and a new 4-digit PIN."},400);
     const {data:student,error}=await db.from("cbt_candidates").select("id,reg_no,password_hash,password_salt,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
@@ -477,9 +480,9 @@ Deno.serve(async (req: Request) => {
     if(!/^[0-9]{4}$/.test(currentPin))return out({error:"This Registration Number already has an account. Enter the current 4-digit PIN to update its login PIN."},400);
     if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
     if(!await verifyStudentPassword(student,currentPin)){
-      const attempts=Number(student.pin_failed_attempts||0)+1;
-      await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);
-      return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Current PIN is incorrect. Existing account was not changed."},attempts>=5?429:401);
+      const failure=await recordStudentPinFailure(student.id);
+      if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);
+      return out({error:"Current PIN is incorrect. Existing account was not changed."},401);
     }
     if(currentPin===newPin)return out({error:"Choose a new PIN different from your current PIN."},400);
     const secured=await makeStudentPassword(newPin);
