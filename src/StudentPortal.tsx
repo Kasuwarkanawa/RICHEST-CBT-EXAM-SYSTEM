@@ -1,5 +1,6 @@
 import { useEffect,useState } from 'react';
 import {Printer} from 'lucide-react';
+import './student-admission.css';
 import { studentRequest } from './cloud';
 type FinanceInvoice={id:string;invoice_number:string;academic_session_id:string;currency:string;subtotal:number;discount_total:number;total_due:number;status:string;issued_at:string;due_date:string|null;cmis_student_invoice_items:Array<{item_code:string;item_name:string;quantity:number;unit_amount:number;line_total:number}>;cmis_payment_allocations:Array<{amount:number;reversed_amount:number;payment_id:string}>};
 type FinancePayment={id:string;payment_reference:string;amount:number;currency:string;payment_method:string;status:string;paid_at:string|null;confirmed_at:string|null;cmis_payment_allocations:Array<{amount:number;reversed_amount:number;invoice_id:string;cmis_student_invoices?:{invoice_number:string}}>};
