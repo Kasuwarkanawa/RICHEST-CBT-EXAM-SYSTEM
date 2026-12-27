@@ -688,7 +688,7 @@ Deno.serve(async (req: Request) => {
         const academicSynced = await syncOnlineCbtResult(savedResult);
         return out({ ok: true, academicSynced, result: { id: savedResult.id, regNo: a.reg_no, examId: a.exam_id, score: savedResult.score, total: savedResult.total, percentage: savedResult.percentage, date: savedResult.submitted_at } });
       }
-      if (a.status !== "active" && a.status !== "paused") return out({ error: "This examination cannot be submitted." }, 409);
+      if (a.status !== "active" && a.status !== "paused" && a.status !== "expired") return out({ error: "This examination cannot be submitted." }, 409);
       const snapshot = a.exam_snapshot, qs = snapshot.questions || [], answers = Array.isArray(a.answers) ? a.answers : [];
       const score = qs.reduce((n: number, q: any, i: number) => n + (Number.isInteger(answers[i]) && answers[i] === q.answer ? 1 : 0), 0);
       const total = qs.length, percentage = total ? Math.round(score / total * 10000) / 100 : 0;
