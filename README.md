@@ -7,9 +7,10 @@
 
 ## Application structure
 
-- The GitHub Pages website is the public homepage and the single-admin web dashboard.
-- Students sit examinations through the RICHEST Windows CBT application, not through the public website.
-- Approved staff roles have permission-scoped web workspaces. Students use self-registration on the public website and sit examinations through the Windows CBT application; there is no separate student academic web dashboard.
+- The GitHub Pages website provides the public homepage, the Super Admin control panel, and permission-scoped workspaces for approved staff roles.
+- The public website includes student self-registration, a registration-number and 4-digit-PIN student portal, and an admission-letter portal.
+- The current student portal provides a personal/academic profile, registered-subject information, financial account information (invoices, payments and balances), and issued admission letters. These features are distinct from the Windows CBT examination client.
+- Students sit CBT examinations through the RICHEST Windows CBT application. The student web portal is not currently a complete self-service academic system: attendance, timetable, notices, and a full academic transcript are not evidenced as student portal features.
 - The Windows application uses an internal, loopback-only service for local persistence. Its database file is encrypted with AES-256-GCM; the encryption key is protected by the operating system's secure storage. The service is not a school network server and does not require LAN, Wi-Fi addresses, or a school server address.
 - Online records use the secure RICHEST CBT cloud API. The CBT database tables are separate from the existing Result Portal tables.
 
@@ -55,7 +56,7 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 
 ## Online administration and security
 
-- The web dashboard supports the Super Admin and approved staff roles. Students do not have a separate academic web dashboard; student CBT entry is provided by the Windows CBT application.
+- The web dashboard supports the Super Admin and approved staff roles. Student portal login uses the registration number and 4-digit PIN; the student portal exposes only the student-facing profile, subject, finance, and admission-letter features described above. CBT examination entry remains in the Windows application.
 - Candidate records are returned through the authenticated Edge Function. Direct candidate table access is restricted to non-credential columns, and direct exam-table access is revoked so answer keys are not exposed through PostgREST.
 - Student passport photos are stored in a private Storage bucket. The Edge Function uploads them after verifying the official student record and returns short-lived signed URLs only to authorised staff.
 - The first administrator account is restricted to the authorised college administrator email.
@@ -66,7 +67,7 @@ The selected mode is embedded in the Windows installer at build time. A push to 
 
 ## Build and verification
 
-The GitHub Actions workflow runs the automated tests, builds the website, and packages the Windows installer. A successful CI build confirms packaging and test completion; it does not replace a real installation and supervised examination test on the College's Windows computers. Each Windows installer embeds its selected mode (Offline, Online, or Both) during packaging.
+The GitHub Actions workflow runs automated validation and builds the website on the normal push/PR path. Windows installer packaging is a separate manual workflow dispatch and must be explicitly enabled with `build_installers`. A successful CI build does not prove installer compatibility or replace a real installation and supervised examination test on the College's Windows computers. Each Windows installer embeds its selected mode (Offline, Online, or Both) during packaging.
 
 Installer artifacts are retained by GitHub Actions for 30 days. Open the repository's Actions tab and download **RICHEST-CBT-Windows-10-11** or **RICHEST-CBT-Windows-7-8-8.1-Legacy** from the successful **Build RICHEST CBT** run.
 
