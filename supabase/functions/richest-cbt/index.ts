@@ -57,6 +57,28 @@ async function signedStudentPhoto(value:unknown):Promise<string> {
  return error?'':data?.signedUrl||'';
 }
 
+
+async function enforceStudentPortalIpLimit(req: Request) {
+  const forwarded = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0];
+  const ip = String(forwarded || "unknown").trim().slice(0, 128);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const ipHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+  const { data, error } = await db.rpc("record_student_portal_ip_attempt", { p_ip_hash: ipHash });
+  if (error || !data || typeof data.allowed !== "boolean") return { unavailable: true, blocked: false };
+  return { unavailable: false, blocked: !data.allowed, retryAfterSeconds: Number(data.retry_after_seconds) || 900 };
+}
+
+async function recordStudentPinFailure(studentId: string) {
+  const { data, error } = await db.rpc("record_student_portal_pin_failure", { p_student_id: studentId });
+  if (error || !data) return null;
+  return { attempts: Number(data.attempts) || 0, lockedUntil: data.locked_until || null, locked: Boolean(data.locked) };
+}
+
+async function resetStudentPinFailures(studentId: string) {
+  const { error } = await db.rpc("reset_student_portal_pin_failures", { p_student_id: studentId });
+  return !error;
+}
+
 async function recalculateAcademicAggregate(assessment: any, student: any, actorId: string) {
   const [{ data: assessments }, { data: scores }, { data: current }, { data: gradeSetting }] = await Promise.all([
     db.from("cbt_assessments").select("id,subject_id,title,assessment_type,result_component,max_marks").eq("course_id", assessment.course_id).eq("level", assessment.level).eq("academic_session", assessment.academic_session).eq("semester", assessment.semester).not("subject_id","is",null),
@@ -676,15 +698,18 @@ Deno.serve(async (req: Request) => {
   }
 
   if(req.method==="POST"&&route==="student/portal-set-pin"){
+    const ipLimit=await enforceStudentPortalIpLimit(req);
+    if(ipLimit.unavailable)return out({error:"Student portal sign-in is temporarily unavailable. Try again shortly."},503);
+    if(ipLimit.blocked)return out({error:"Too many requests from this network. Try again later."},429);
     const b=await body(req),reg=cleanReg(b.registrationNumber),temporaryPin=String(b.temporaryPin||""),newPin=String(b.newPin||"");
     if(!reg||!/^\d{4}$/.test(temporaryPin)||!/^\d{4}$/.test(newPin))return out({error:"Enter your Registration Number and both 4-digit PINs."},400);
     if(temporaryPin===newPin)return out({error:"Choose a new PIN different from the temporary PIN."},400);
     const {data:student,error}=await db.from("cbt_candidates").select("id,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(error)return out({error:"Could not verify the student record."},500);
-    if(!student||!student.is_active)return out({error:"Student record was not found or is inactive."},404);
+    if(!student||!student.is_active)return out({error:"Registration Number or PIN is incorrect."},401);
     if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
     if(!student.pin_reset_required)return out({error:"Your PIN is already active. Please use normal login."},409);
-    if(!await verifyStudentPassword(student,temporaryPin)){const attempts=Number(student.pin_failed_attempts||0)+1;await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or temporary PIN is incorrect."},attempts>=5?429:401);}
+    if(!await verifyStudentPassword(student,temporaryPin)){const failure=await recordStudentPinFailure(student.id);if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);return out({error:failure.locked?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or temporary PIN is incorrect."},failure.locked?429:401);}
     const secured=await makeStudentPassword(newPin);
     const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:false,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id).eq("pin_reset_required",true);
     if(updateError)return out({error:"Could not save your new student PIN."},500);
@@ -692,22 +717,25 @@ Deno.serve(async (req: Request) => {
     return out({ok:true,message:"Your private PIN has been created."});
   }
   if(req.method==="POST"&&route==="student/portal-login"){
+    const ipLimit=await enforceStudentPortalIpLimit(req);
+    if(ipLimit.unavailable)return out({error:"Student portal sign-in is temporarily unavailable. Try again shortly."},503);
+    if(ipLimit.blocked)return out({error:"Too many requests from this network. Try again later."},429);
     const b=await body(req),reg=cleanReg(b.registrationNumber),pin=String(b.pin||"");
     if(!reg||!pin||!/^\d{4}$|^\d{8}$/.test(pin))return out({error:"Enter your Registration Number and a valid 4-digit student PIN or 8-digit result scratch-card PIN."},400);
     const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,academic_year,photo_url,phone_number,email,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(studentError)return out({error:"Could not verify the student record."},500);
-    if(!student||!student.is_active)return out({error:"Student record was not found or is inactive. Contact the Registry."},404);
+    if(!student||!student.is_active)return out({error:"Registration Number or PIN is incorrect."},401);
 
     let accessType="student_pin";
     let matchedScratchCard:any=null;
     if(pin.length===4){
       if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Too many incorrect PIN attempts. Try again after 15 minutes."},429);
       if(!await verifyStudentPassword(student,pin)){
-        const attempts=Number(student.pin_failed_attempts||0)+1;
-        await db.from("cbt_candidates").update({pin_failed_attempts:attempts,pin_locked_until:attempts>=5?new Date(Date.now()+15*60*1000).toISOString():null}).eq("id",student.id);
-        return out({error:attempts>=5?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or PIN is incorrect."},attempts>=5?429:401);
+        const failure=await recordStudentPinFailure(student.id);
+        if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);
+        return out({error:failure.locked?"Too many incorrect PIN attempts. Try again after 15 minutes.":"Registration Number or PIN is incorrect."},failure.locked?429:401);
       }
-      await db.from("cbt_candidates").update({pin_failed_attempts:0,pin_locked_until:null}).eq("id",student.id);
+      if(!await resetStudentPinFailures(student.id))return out({error:"Student sign-in is temporarily unavailable. Try again shortly."},503);
       if(student.pin_reset_required)return out({requiresPinSetup:true,message:"Create your private 4-digit PIN to activate your student dashboard."});
     } else {
       accessType="scratch_card";
