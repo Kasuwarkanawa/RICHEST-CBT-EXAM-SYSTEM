@@ -62,3 +62,25 @@ test('PIN update lockout and incorrect-current-PIN responses do not reveal locko
   assert.ok(edge.includes('return out({error:"' + publicFailure + '"},401);'));
   assert.ok(edge.includes('await recordStudentPinFailure(student.id)'));
 });
+
+
+test('Online CBT candidate login uses the Student PIN and enforces rate limits and account lockout', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const app = read('src/App.tsx');
+  const lookupStart = edge.indexOf('route === "student/lookup"');
+  const attemptStart = edge.indexOf('route === "student/attempt/start"');
+  assert.notEqual(lookupStart, -1);
+  assert.notEqual(attemptStart, -1);
+  for (const start of [lookupStart, attemptStart]) {
+    const route = edge.slice(start, start + 2400);
+    assert.ok(route.includes('enforceStudentPortalIpLimit(req)'));
+    assert.ok(route.includes('recordStudentPinFailure(candidate.id)'));
+    assert.ok(route.includes('resetStudentPinFailures(candidate.id)'));
+    assert.ok(route.includes('pin_locked_until'));
+    assert.ok(route.includes('verifyStudentPassword(candidate,password)'));
+  }
+  assert.ok(app.includes('Student PIN (4 digits)'));
+  assert.ok(app.includes('password:candidatePassword'));
+  assert.ok(app.includes('maxLength={4}'));
+  assert.ok(!app.includes('password:candidatePassword||candidateReg.trim().toUpperCase()'));
+});
