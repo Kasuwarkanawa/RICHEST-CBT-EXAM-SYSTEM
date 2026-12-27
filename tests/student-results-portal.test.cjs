@@ -30,8 +30,9 @@ test('Parent scratch-card access is student-specific and atomically limited', ()
   assert.ok(consumeSql.includes('grant execute on function public.consume_result_checker_pin(uuid) to service_role'));
   assert.ok(studentScopeSql.includes('student_id uuid references public.cbt_candidates'));
   assert.ok(studentScopeSql.includes('alter column student_id set not null'));
-  assert.ok(portal.includes('8-digit parent/guardian scratch-card PIN'));
-  assert.ok(portal.includes('maxLength={requiresPinSetup?4:8}'));
+  assert.ok(portal.includes('8-digit parent/guardian result scratch-card PIN'));
+  assert.ok(portal.includes('maxLength={useScratchCard?8:4}'));
+  assert.ok(portal.includes('Use parent/guardian scratch card instead'));
 });
 
 
