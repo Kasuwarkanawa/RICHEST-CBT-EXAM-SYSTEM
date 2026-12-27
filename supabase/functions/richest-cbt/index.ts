@@ -2208,7 +2208,7 @@ Deno.serve(async (req: Request) => {
 
   if(route==="admin/cmis/notices"&&req.method==="POST"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can create student notices."},403);
-    const b=await body(req),title=String(b.title||"").trim().replace(/\\s+/g," "),content=String(b.body||"").trim(),courseId=b.audienceCourseId?String(b.audienceCourseId):null,level=b.audienceLevel?String(b.audienceLevel):null;
+    const b=await body(req),title=String(b.title||"").trim().replace(/\s+/g," "),content=String(b.body||"").trim(),courseId=b.audienceCourseId?String(b.audienceCourseId):null,level=b.audienceLevel?String(b.audienceLevel):null;
     if(title.length<3||title.length>180||content.length<3||content.length>10000)return out({error:"Enter a notice title (3–180 characters) and message (3–10,000 characters)."},400);
     if(courseId&&!uuid(courseId))return out({error:"Select a valid programme."},400);
     if(level&&!["100L","200L","300L"].includes(level))return out({error:"Select a valid student level."},400);
@@ -2815,12 +2815,12 @@ Deno.serve(async (req: Request) => {
     if(studentError||!student)return out({error:"Student registration number was not found."},404);
     if(scheduleError||!schedule)return out({error:"Fee schedule was not found."},404);
     if(schedule.status!=="ACTIVE")return out({error:"Only ACTIVE fee schedules can generate invoices."},409);
-    const scheduleSession=String(schedule.academic_sessions?.code||"").trim().toLowerCase().replace(/\\s+/g," ");
-    const studentSession=String(student.session||"").trim().toLowerCase().replace(/\\s+/g," ");
+    const scheduleSession=String(schedule.academic_sessions?.code||"").trim().toLowerCase().replace(/\s+/g," ");
+    const studentSession=String(student.session||"").trim().toLowerCase().replace(/\s+/g," ");
     if(!scheduleSession||!studentSession||scheduleSession!==studentSession)return out({error:"This fee schedule is not assigned to the student's academic session."},400);
     if(schedule.programme_id){
-      const scheduleProgramme=String(schedule.programs?.name||"").trim().toLowerCase().replace(/\\s+/g," ");
-      const studentProgramme=String(student.course_of_study||"").trim().toLowerCase().replace(/\\s+/g," ");
+      const scheduleProgramme=String(schedule.programs?.name||"").trim().toLowerCase().replace(/\s+/g," ");
+      const studentProgramme=String(student.course_of_study||"").trim().toLowerCase().replace(/\s+/g," ");
       if(!scheduleProgramme||!studentProgramme||scheduleProgramme!==studentProgramme)return out({error:"This fee schedule is not assigned to the student's programme."},400);
     }
     if(schedule.level&&schedule.level!==student.level)return out({error:"This fee schedule is not assigned to the student's level."},400);
