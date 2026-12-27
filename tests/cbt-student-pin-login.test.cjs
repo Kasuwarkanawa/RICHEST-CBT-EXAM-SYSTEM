@@ -26,6 +26,12 @@ test('CBT candidate login uses the same four-digit PIN credential as the Student
   assert.ok(edge.includes('Registration Number and 4-digit Student Portal PIN do not match an active student account.'));
   assert.ok(!edge.includes('Enter your registration number in the password field.'));
   assert.ok(portal.includes('public/student-account/pin-update'));
+  assert.ok(portal.includes('Student Portal PIN (4 digits)'));
+  assert.ok(portal.includes('Enter your created 4-digit PIN'));
+  assert.ok(portal.includes('same 4-digit PIN you created for your Student Portal'));
+  assert.ok(portal.includes('useScratchCard?8:4'));
+  assert.ok(app.includes('password:candidatePassword'));
+  assert.ok(edge.includes('verifyStudentPassword(candidate,password)'));
 });
 
 test('CBT PIN entry requires a non-empty PIN before candidate lookup and exam start', () => {
