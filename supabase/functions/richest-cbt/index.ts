@@ -791,7 +791,7 @@ Deno.serve(async (req: Request) => {
       const [attendanceResult,timetableResult]=await Promise.all([
         db.from("cmis_attendance_records").select("id,attendance_status,marked_at,cmis_attendance_sessions!inner(attendance_date,starts_at,ends_at,semester,status,academic_sessions(code))").eq("candidate_id",student.id).in("cmis_attendance_sessions.status",["APPROVED","LOCKED"]).order("marked_at",{ascending:false}).limit(500),
         course&&academicSession
-          ? db.from("cmis_timetable_entries").select("id,day_of_week,starts_at,ends_at,semester,effective_from,effective_to,cbt_subjects(subject_code,subject_name),cmis_venues(code,name)").eq("course_id",course.id).eq("level",student.level).eq("academic_session_id",academicSession.id).eq("status","PUBLISHED").order("day_of_week").order("starts_at").limit(100)
+          ? db.from("cmis_timetable_entries").select("id,day_of_week,starts_at,ends_at,semester,effective_from,effective_to,cbt_subjects(subject_code,subject_name),cmis_venues(code,name)").eq("course_id",course.id).eq("level",student.level).eq("academic_session_id",academicSession.id).eq("status","PUBLISHED").lte("effective_from",new Date().toISOString().slice(0,10)).or("effective_to.is.null,effective_to.gte."+new Date().toISOString().slice(0,10)).order("day_of_week").order("starts_at").limit(100)
           : Promise.resolve({data:[],error:null})
       ]);
       if(attendanceResult.error||timetableResult.error)return out({error:"Your attendance or teaching timetable could not be loaded. Contact the Registry."},500);
