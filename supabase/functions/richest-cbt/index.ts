@@ -2727,12 +2727,20 @@ Deno.serve(async (req: Request) => {
     const b=await body(req),regNo=String(b.registrationNumber||"").trim().toUpperCase(),scheduleId=String(b.feeScheduleId||""),invoiceNumber=String(b.invoiceNumber||"").trim().toUpperCase();
     if(regNo.length<3||!uuid(scheduleId)||!/^[A-Z0-9_-]{4,40}$/.test(invoiceNumber))return out({error:"Enter a valid registration number, fee schedule and invoice number."},400);
     const [{data:student,error:studentError},{data:schedule,error:scheduleError}]=await Promise.all([
-      db.from("cbt_candidates").select("id,reg_no,full_name,level,course_of_study").eq("reg_no",regNo).maybeSingle(),
-      db.from("cmis_fee_schedules").select("id,academic_session_id,programme_id,level,status,cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory)").eq("id",scheduleId).maybeSingle()
+      db.from("cbt_candidates").select("id,reg_no,full_name,level,course_of_study,session").eq("reg_no",regNo).maybeSingle(),
+      db.from("cmis_fee_schedules").select("id,academic_session_id,programme_id,level,status,academic_sessions(code),programs(name),cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory)").eq("id",scheduleId).maybeSingle()
     ]);
     if(studentError||!student)return out({error:"Student registration number was not found."},404);
     if(scheduleError||!schedule)return out({error:"Fee schedule was not found."},404);
     if(schedule.status!=="ACTIVE")return out({error:"Only ACTIVE fee schedules can generate invoices."},409);
+    const scheduleSession=String(schedule.academic_sessions?.code||"").trim().toLowerCase().replace(/\s+/g," ");
+    const studentSession=String(student.session||"").trim().toLowerCase().replace(/\s+/g," ");
+    if(!scheduleSession||!studentSession||scheduleSession!==studentSession)return out({error:"This fee schedule is not assigned to the student's academic session."},400);
+    if(schedule.programme_id){
+      const scheduleProgramme=String(schedule.programs?.name||"").trim().toLowerCase().replace(/\s+/g," ");
+      const studentProgramme=String(student.course_of_study||"").trim().toLowerCase().replace(/\s+/g," ");
+      if(!scheduleProgramme||!studentProgramme||scheduleProgramme!==studentProgramme)return out({error:"This fee schedule is not assigned to the student's programme."},400);
+    }
     if(schedule.level&&schedule.level!==student.level)return out({error:"This fee schedule is not assigned to the student's level."},400);
     if(!schedule.cmis_fee_schedule_items?.length)return out({error:"Add at least one fee item before issuing invoices."},400);
     const subtotal=schedule.cmis_fee_schedule_items.reduce((sum:any,item:any)=>sum+Number(item.amount),0),discount=Number(b.discountTotal||0);
