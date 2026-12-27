@@ -570,8 +570,8 @@ Deno.serve(async (req: Request) => {
     if(error)return out({error:"Candidate verification failed."},500);
     if(!candidate)return out({error:"Registration number or PIN is incorrect, or the account is inactive."},401);
     if(candidate.pin_locked_until&&new Date(candidate.pin_locked_until).getTime()>Date.now())return out({error:"Registration number or PIN is incorrect, or the account is temporarily unavailable."},401);
-    if(!await verifyStudentPassword(candidate,password)){await recordStudentPinFailure(candidate.id);return out({error:"Registration number or PIN is incorrect, or the account is temporarily unavailable."},401);}
-    await resetStudentPinFailures(candidate.id);
+    if(!await verifyStudentPassword(candidate,password)){const failure=await recordStudentPinFailure(candidate.id);if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);return out({error:"Registration number or PIN is incorrect, or the account is temporarily unavailable."},401);}
+    if(!await resetStudentPinFailures(candidate.id))return out({error:"Student CBT access is temporarily unavailable. Try again shortly."},503);
     const { data: exams, error: examError } = await db.from("cbt_exams").select("*").eq("status", "Published").contains("assigned_reg_nos", [reg]).order("created_at", { ascending: false });
     if (examError) return out({ error: "Could not load assigned examinations." }, 500);
     const candidateView=publicCandidate(candidate);candidateView.photo=await signedStudentPhoto(String(candidate.photo_url||''));
@@ -586,8 +586,8 @@ Deno.serve(async (req: Request) => {
     const { data: candidate } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("session", String(b.session).trim()).eq("academic_year", String(b.academicYear).trim()).eq("level", String(b.level).trim()).eq("course_of_study", String(b.courseOfStudy).trim()).eq("is_active", true).maybeSingle();
     if (!candidate) return out({ error: "Registration number or PIN is incorrect, or the account is inactive." }, 401);
     if(candidate.pin_locked_until&&new Date(candidate.pin_locked_until).getTime()>Date.now())return out({error:"Registration number or PIN is incorrect, or the account is temporarily unavailable."},401);
-    if(!await verifyStudentPassword(candidate,password)){await recordStudentPinFailure(candidate.id);return out({error:"Registration number or PIN is incorrect, or the account is temporarily unavailable."},401);}
-    await resetStudentPinFailures(candidate.id);
+    if(!await verifyStudentPassword(candidate,password)){const failure=await recordStudentPinFailure(candidate.id);if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);return out({error:"Registration number or PIN is incorrect, or the account is temporarily unavailable."},401);}
+    if(!await resetStudentPinFailures(candidate.id))return out({error:"Student CBT access is temporarily unavailable. Try again shortly."},503);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
     if (!exam || !Array.isArray(exam.questions) || exam.questions.length < 1) return out({ error: "This examination is unavailable or has no questions." }, 404);
     const scheduleNow=Date.now();
