@@ -779,11 +779,29 @@ Deno.serve(async (req: Request) => {
       db.from("cmis_finance_payments").select("id,payment_reference,amount,currency,payment_method,status,paid_at,confirmed_at,cmis_payment_allocations(amount,reversed_amount,invoice_id,cmis_student_invoices(invoice_number))").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100)
     ]):[{data:[],error:null},{data:[],error:null}];
     if(financeInvoicesResult.error||financePaymentsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
+    let attendanceRecords:any[]=[];
+    let publishedTimetable:any[]=[];
+    if(accessType==="student_pin"){
+      const [{data:course,error:courseError},{data:academicSession,error:sessionError}]=await Promise.all([
+        db.from("cbt_courses").select("id").eq("name",student.course_of_study).maybeSingle(),
+        db.from("academic_sessions").select("id").eq("code",student.session).maybeSingle()
+      ]);
+      if(courseError||sessionError)return out({error:"Your academic programme or session could not be verified. Contact the Registry."},500);
+      const [attendanceResult,timetableResult]=await Promise.all([
+        db.from("cmis_attendance_records").select("id,attendance_status,marked_at,cmis_attendance_sessions!inner(attendance_date,starts_at,ends_at,semester,status,academic_sessions(code))").eq("candidate_id",student.id).in("cmis_attendance_sessions.status",["APPROVED","LOCKED"]).order("marked_at",{ascending:false}).limit(500),
+        course&&academicSession
+          ? db.from("cmis_timetable_entries").select("id,day_of_week,starts_at,ends_at,semester,effective_from,effective_to,cbt_subjects(subject_code,subject_name),cmis_venues(code,name)").eq("course_id",course.id).eq("level",student.level).eq("academic_session_id",academicSession.id).eq("status","PUBLISHED").order("day_of_week").order("starts_at").limit(100)
+          : Promise.resolve({data:[],error:null})
+      ]);
+      if(attendanceResult.error||timetableResult.error)return out({error:"Your attendance or teaching timetable could not be loaded. Contact the Registry."},500);
+      attendanceRecords=attendanceResult.data||[];
+      publishedTimetable=timetableResult.data||[];
+    }
     const studentSummary=accessType==="scratch_card"
       ? {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year}
       : {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo};
     const enrolledSubjects=(enrolledRows||[]).filter((row:any)=>row.cbt_subjects).map((row:any)=>({...row.cbt_subjects,academic_session:row.academic_session,semester:row.semester}));
-    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
+    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
