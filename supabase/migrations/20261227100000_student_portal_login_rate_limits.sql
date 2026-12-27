@@ -17,7 +17,6 @@ set search_path = pg_catalog, public
 as $$
 declare
   v_row public.student_portal_ip_rate_limits%rowtype;
-  v_expired boolean;
 begin
   if p_ip_hash is null or p_ip_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'Invalid IP hash';
@@ -27,19 +26,18 @@ begin
   values (p_ip_hash, now(), 1, null)
   on conflict (ip_hash) do update set
     window_started_at = case
-      when public.student_portal_ip_rate_limits.window_started_at <= now() - interval '15 minutes' then now()
+      when (public.student_portal_ip_rate_limits.window_started_at <= now() - interval '15 minutes' and (public.student_portal_ip_rate_limits.blocked_until is null or public.student_portal_ip_rate_limits.blocked_until <= now())) then now()
       else public.student_portal_ip_rate_limits.window_started_at end,
     attempt_count = case
-      when public.student_portal_ip_rate_limits.window_started_at <= now() - interval '15 minutes' then 1
+      when (public.student_portal_ip_rate_limits.window_started_at <= now() - interval '15 minutes' and (public.student_portal_ip_rate_limits.blocked_until is null or public.student_portal_ip_rate_limits.blocked_until <= now())) then 1
       else public.student_portal_ip_rate_limits.attempt_count + 1 end,
     blocked_until = case
-      when public.student_portal_ip_rate_limits.window_started_at <= now() - interval '15 minutes' then null
+      when (public.student_portal_ip_rate_limits.window_started_at <= now() - interval '15 minutes' and (public.student_portal_ip_rate_limits.blocked_until is null or public.student_portal_ip_rate_limits.blocked_until <= now())) then null
       when public.student_portal_ip_rate_limits.blocked_until is not null then public.student_portal_ip_rate_limits.blocked_until
       when public.student_portal_ip_rate_limits.attempt_count + 1 > 120 then now() + interval '15 minutes'
       else null end
   returning * into v_row;
 
-  v_expired := v_row.window_started_at <= now() - interval '15 minutes';
   return jsonb_build_object(
     'allowed', v_row.blocked_until is null and v_row.attempt_count <= 120,
     'retry_after_seconds', case when v_row.blocked_until is null then 0
