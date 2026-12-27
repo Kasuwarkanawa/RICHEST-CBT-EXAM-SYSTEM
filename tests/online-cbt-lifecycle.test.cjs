@@ -66,6 +66,9 @@ test('Online exam submission and server-side timeout both persist a scored resul
   assert.ok(route.includes('action === "activity"'));
   assert.ok(route.includes('auto_submission'));
   assert.ok(route.includes('student_attempt_auto_submitted'));
+  assert.ok(route.includes('status:"expired"'));
+  assert.ok(route.includes('action:"student_attempt_expired"'));
+  assert.ok(route.includes('auto_submission===false'));
   assert.ok(route.includes('student_attempt_submitted'));
   assert.ok(route.includes('db.from("cbt_results").upsert'));
   assert.ok(route.includes('syncOnlineCbtResult(result)'));
