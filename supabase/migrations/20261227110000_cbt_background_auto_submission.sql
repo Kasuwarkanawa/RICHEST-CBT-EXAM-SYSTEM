@@ -34,8 +34,8 @@ begin
     where a.status = 'active'
       and a.ends_at <= now()
     order by a.ends_at
-    for update skip locked
     limit 200
+    for update skip locked
   ),
   scored as (
     select
@@ -90,7 +90,7 @@ begin
     select
       case when f.status = 'submitted' then 'student_attempt_auto_submitted' else 'student_attempt_expired' end,
       'attempt',
-      f.id,
+      f.id::text,
       jsonb_build_object(
         'regNo',f.reg_no,
         'score',case when f.status = 'submitted' then f.score else null end,
