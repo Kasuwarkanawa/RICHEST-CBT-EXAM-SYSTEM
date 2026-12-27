@@ -5,6 +5,9 @@ begin;
 
 create extension if not exists pg_cron with schema pg_catalog;
 
+grant usage on schema cron to postgres;
+grant all privileges on all tables in schema cron to postgres;
+
 create or replace function public.finalize_expired_cbt_attempts()
 returns integer
 language plpgsql
