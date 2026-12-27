@@ -6,16 +6,18 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-test('Student Portal overall results show published score components and class position', () => {
+test('Student Portal uses one combined C/A column and the approved 30/70 result layout', () => {
   const edge = read('supabase/functions/richest-cbt/index.ts');
   const portal = read('src/StudentPortal.tsx');
-  assert.ok(edge.includes('classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position'));
-  for (const label of ['Classwork', 'CA1', 'CA2', 'Exam', 'Total %', 'Grade', 'Class Position']) {
-    assert.ok(portal.includes('<th>' + label + '</th>'), 'missing overall result column: ' + label);
+  for (const label of ['C/A (30%)', 'EXAMS (70%)', 'TOTAL (100%)', 'GRADE']) {
+    assert.ok(portal.includes('<th>' + label + '</th>'), 'missing result column: ' + label);
   }
-  for (const field of ['classwork_score', 'ca1_score', 'ca2_score', 'exam_score', 'total_score', 'class_position']) {
-    assert.ok(portal.includes('r.' + field), 'missing overall result value: ' + field);
+  for (const forbidden of ['<th>CA1</th>', '<th>CA2</th>', '<th>Classwork</th>']) {
+    assert.ok(!portal.includes(forbidden), 'unexpected separate assessment column: ' + forbidden);
   }
-  assert.ok(portal.includes('data.overallResults.map'));
+  for (const field of ['ca_score', 'ca_max', 'exam_score', 'exam_max', 'total_score', 'grade']) {
+    assert.ok(portal.includes('r.' + field), 'missing published result value: ' + field);
+  }
+  assert.ok(edge.includes('ca_score,ca_max,exam_score,exam_max,total_score,grade'));
   assert.ok(edge.includes('.eq("status","Published")'));
 });
