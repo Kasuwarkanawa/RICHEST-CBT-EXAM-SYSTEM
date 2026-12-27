@@ -33,3 +33,32 @@ test('Parent scratch-card access is student-specific and atomically limited', ()
   assert.ok(portal.includes('8-digit parent/guardian scratch-card PIN'));
   assert.ok(portal.includes('maxLength={requiresPinSetup?4:8}'));
 });
+
+
+test('Student Portal PIN routes enforce hashed-IP rate limiting and atomic account lockout', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const migration = read('supabase/migrations/20261227100000_student_portal_login_rate_limits.sql');
+  assert.ok(edge.includes('async function enforceStudentPortalIpLimit(req: Request)'));
+  assert.ok(edge.includes('crypto.subtle.digest("SHA-256"'));
+  assert.ok(edge.includes('db.rpc("record_student_portal_ip_attempt"'));
+  assert.ok(edge.includes('db.rpc("record_student_portal_pin_failure"'));
+  assert.ok(edge.includes('db.rpc("reset_student_portal_pin_failures"'));
+  for (const route of ['student/portal-login', 'student/portal-set-pin']) {
+    const start = edge.indexOf('route==="' + route + '"');
+    assert.notEqual(start, -1, route + ' route must exist');
+    assert.ok(edge.slice(start, start + 500).includes('enforceStudentPortalIpLimit(req)'), route + ' must enforce IP rate limit');
+  }
+  assert.ok(migration.includes('attempt_count + 1 > 120'));
+  assert.ok(migration.includes("interval '15 minutes'"));
+  assert.ok(migration.includes('pin_failed_attempts + 1 >= 5'));
+  assert.ok(migration.toLowerCase().includes('revoke all on table public.student_portal_ip_rate_limits from public, anon, authenticated'));
+  assert.ok(migration.toLowerCase().includes('grant execute on function public.record_student_portal_ip_attempt(text) to service_role'));
+});
+
+test('PIN update lockout and incorrect-current-PIN responses do not reveal lockout state', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const publicFailure = 'Current PIN is incorrect. Existing account was not changed.';
+  assert.ok(edge.includes('student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"' + publicFailure + '"},401)'));
+  assert.ok(edge.includes('return out({error:"' + publicFailure + '"},401);'));
+  assert.ok(edge.includes('await recordStudentPinFailure(student.id)'));
+});
