@@ -2239,6 +2239,15 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_created",entity_type:"timetable_entry",entity_id:data.id,metadata:{status:data.status,courseId:data.course_id,level:data.level,day:data.day_of_week}});
     return out({entry:data},201);
   }
+  const timetableRescheduleRoute=route.match(/^admin\/cmis\/timetable\/([0-9a-f-]+)\/reschedule$/i);
+  if(timetableRescheduleRoute&&uuid(timetableRescheduleRoute[1])&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can reschedule published timetable entries."},403);
+    const b=await body(req);
+    const {data,error}=await db.rpc("cmis_reschedule_timetable_entry",{p_old_entry_id:timetableRescheduleRoute[1],p_actor_id:actor.id,p_data:b});
+    if(error)return out({error:error.message||"Could not create timetable reschedule draft."},409);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_timetable_reschedule_draft_created",entity_type:"timetable_entry",entity_id:data.id,metadata:{supersedesEntryId:data.supersedes_entry_id,effectiveFrom:data.effective_from}});
+    return out({entry:data},201);
+  }
   const timetableRoute=route.match(/^admin\/cmis\/timetable\/([0-9a-f-]+)$/i);
   if(timetableRoute&&uuid(timetableRoute[1])&&req.method==="PUT"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can edit timetable entries."},403);
