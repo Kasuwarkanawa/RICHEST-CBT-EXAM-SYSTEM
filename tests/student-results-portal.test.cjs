@@ -51,8 +51,8 @@ test('Student Portal PIN routes enforce hashed-IP rate limiting and atomic accou
   assert.ok(migration.includes('attempt_count + 1 > 120'));
   assert.ok(migration.includes("interval '15 minutes'"));
   assert.ok(migration.includes('pin_failed_attempts + 1 >= 5'));
-  assert.ok(/revoke all on table public\\.student_portal_ip_rate_limits from public, anon, authenticated/i.test(migration));
-  assert.ok(/grant execute on function public\\.record_student_portal_ip_attempt\\(text\\) to service_role/i.test(migration));
+  assert.ok(migration.toLowerCase().includes('revoke all on table public.student_portal_ip_rate_limits from public, anon, authenticated'));
+  assert.ok(migration.toLowerCase().includes('grant execute on function public.record_student_portal_ip_attempt(text) to service_role'));
 });
 
 test('PIN update lockout and incorrect-current-PIN responses do not reveal lockout state', () => {
