@@ -781,6 +781,7 @@ Deno.serve(async (req: Request) => {
     if(financeInvoicesResult.error||financePaymentsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
     let attendanceRecords:any[]=[];
     let publishedTimetable:any[]=[];
+    let publishedNotices:any[]=[];
     if(accessType==="student_pin"){
       const [{data:course,error:courseError},{data:academicSession,error:sessionError}]=await Promise.all([
         db.from("cbt_courses").select("id").eq("name",student.course_of_study).maybeSingle(),
@@ -796,12 +797,16 @@ Deno.serve(async (req: Request) => {
       if(attendanceResult.error||timetableResult.error)return out({error:"Your attendance or teaching timetable could not be loaded. Contact the Registry."},500);
       attendanceRecords=attendanceResult.data||[];
       publishedTimetable=timetableResult.data||[];
+      const nowIso=new Date().toISOString();
+      const {data:notices,error:noticeError}=await db.from("cmis_student_notices").select("id,title,body,audience_course_id,audience_level,starts_at,ends_at,created_at").eq("status","PUBLISHED").lte("starts_at",nowIso).or("ends_at.is.null,ends_at.gt."+nowIso).order("starts_at",{ascending:false}).limit(100);
+      if(noticeError)return out({error:"Student notices could not be loaded. Contact the Registry."},500);
+      publishedNotices=(notices||[]).filter((n:any)=>(!n.audience_course_id||n.audience_course_id===course?.id)&&(!n.audience_level||n.audience_level===student.level));
     }
     const studentSummary=accessType==="scratch_card"
       ? {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year}
       : {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo};
     const enrolledSubjects=(enrolledRows||[]).filter((row:any)=>row.cbt_subjects).map((row:any)=>({...row.cbt_subjects,academic_session:row.academic_session,semester:row.semester}));
-    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
+    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),notices:publishedNotices,scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
@@ -2183,7 +2188,7 @@ Deno.serve(async (req: Request) => {
   // CMIS Phase 3 — Attendance, Venues and Teaching Operations.
   if(route==="admin/cmis/operations"&&req.method==="GET"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can access College Operations."},403);
-    const [venues,sessions,courses,attendance,timetable,allocationCount,enrolmentCount,teachers,subjects,teacherAllocations]=await Promise.all([
+    const [venues,sessions,courses,attendance,timetable,allocationCount,enrolmentCount,teachers,subjects,teacherAllocations,notices]=await Promise.all([
       db.from("cmis_venues").select("*").order("name"),
       db.from("academic_sessions").select("id,code,label,status,is_current").order("code",{ascending:false}),
       db.from("cbt_courses").select("id,code,name,levels,is_active").eq("is_active",true).order("name"),
@@ -2193,11 +2198,36 @@ Deno.serve(async (req: Request) => {
       db.from("cbt_candidate_subjects").select("id",{count:"exact",head:true}),
       db.from("cbt_admin_profiles").select("user_id,display_name,staff_id,assigned_department,role,status").in("role",["lecturer","teacher"]).eq("status","active").order("display_name"),
       db.from("cbt_subjects").select("id,course_id,subject_code,subject_name,level,academic_session,semester,is_active").eq("is_active",true).order("subject_code"),
-      db.from("cbt_subject_teacher_allocations").select("id,teacher_user_id,subject_id,course_id,level,academic_session,semester,is_active,created_at").order("created_at",{ascending:false}).limit(1000)
+      db.from("cbt_subject_teacher_allocations").select("id,teacher_user_id,subject_id,course_id,level,academic_session,semester,is_active,created_at").order("created_at",{ascending:false}).limit(1000),
+      db.from("cmis_student_notices").select("id,title,body,audience_course_id,audience_level,starts_at,ends_at,status,created_at").order("created_at",{ascending:false}).limit(100)
     ]);
-    const failed=[venues,sessions,courses,attendance,timetable,teachers,subjects,teacherAllocations].find(x=>x.error);
+    const failed=[venues,sessions,courses,attendance,timetable,teachers,subjects,teacherAllocations,notices].find(x=>x.error);
     if(failed)return out({error:"Could not load College Operations registers."},500);
-    return out({venues:venues.data||[],sessions:sessions.data||[],courses:courses.data||[],attendanceSessions:attendance.data||[],timetableEntries:timetable.data||[],activeTeacherAllocations:allocationCount.count||0,studentSubjectEnrolments:enrolmentCount.count||0,teachers:teachers.data||[],subjects:subjects.data||[],teacherAllocations:teacherAllocations.data||[]});
+    return out({venues:venues.data||[],sessions:sessions.data||[],courses:courses.data||[],attendanceSessions:attendance.data||[],timetableEntries:timetable.data||[],activeTeacherAllocations:allocationCount.count||0,studentSubjectEnrolments:enrolmentCount.count||0,teachers:teachers.data||[],subjects:subjects.data||[],teacherAllocations:teacherAllocations.data||[],notices:notices.data||[]});
+  }
+
+  if(route==="admin/cmis/notices"&&req.method==="POST"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can create student notices."},403);
+    const b=await body(req),title=String(b.title||"").trim().replace(/\\s+/g," "),content=String(b.body||"").trim(),courseId=b.audienceCourseId?String(b.audienceCourseId):null,level=b.audienceLevel?String(b.audienceLevel):null;
+    if(title.length<3||title.length>180||content.length<3||content.length>10000)return out({error:"Enter a notice title (3–180 characters) and message (3–10,000 characters)."},400);
+    if(courseId&&!uuid(courseId))return out({error:"Select a valid programme."},400);
+    if(level&&!["100L","200L","300L"].includes(level))return out({error:"Select a valid student level."},400);
+    const startsAt=b.startsAt?new Date(b.startsAt):new Date(),endsAt=b.endsAt?new Date(b.endsAt):null;
+    if(!Number.isFinite(startsAt.getTime())||(endsAt&&(!Number.isFinite(endsAt.getTime())||endsAt<=startsAt)))return out({error:"Enter a valid notice publication and expiry date."},400);
+    const {data,error}=await db.from("cmis_student_notices").insert({title,body:content,audience_course_id:courseId,audience_level:level,starts_at:startsAt.toISOString(),ends_at:endsAt?.toISOString()||null,status:"DRAFT",created_by:actor.id}).select("*").single();
+    if(error)return out({error:"Could not create student notice."},500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_student_notice_created",entity_type:"student_notice",entity_id:data.id,metadata:{title,audienceCourseId:courseId,audienceLevel:level}});
+    return out({notice:data},201);
+  }
+  const noticeRoute=route.match(/^admin\\/cmis\\/notices\\/([0-9a-f-]+)$/i);
+  if(noticeRoute&&uuid(noticeRoute[1])&&req.method==="PUT"){
+    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can publish or archive student notices."},403);
+    const b=await body(req),status=String(b.status||"");
+    if(!["PUBLISHED","ARCHIVED"].includes(status))return out({error:"Choose PUBLISHED or ARCHIVED."},400);
+    const {data,error}=await db.from("cmis_student_notices").update({status}).eq("id",noticeRoute[1]).select("*").maybeSingle();
+    if(error)return out({error:"Could not update student notice."},500);if(!data)return out({error:"Student notice not found."},404);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:status==="PUBLISHED"?"cmis_student_notice_published":"cmis_student_notice_archived",entity_type:"student_notice",entity_id:data.id,metadata:{status}});
+    return out({notice:data});
   }
 
   // Weekly timetable authoring and publication; database RPC serializes writes and enforces clash checks.
