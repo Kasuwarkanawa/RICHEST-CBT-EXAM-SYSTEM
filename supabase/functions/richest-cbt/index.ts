@@ -655,6 +655,9 @@ Deno.serve(async (req: Request) => {
       if (!a || !["active", "paused", "suspended"].includes(a.status)) return out({ error: "This examination is not active." }, 409);
       const nowMs=Date.now(),now = new Date(nowMs).toISOString();
       if(a.status==="active"&&nowMs>=new Date(a.ends_at).getTime()&&a.exam_snapshot?.auto_submission===false){
+        const {error:expireError}=await db.from("cbt_attempts").update({status:"expired",updated_at:now}).eq("id",attemptId).eq("status","active");
+        if(expireError)return out({error:"Examination time expired, but the attempt status could not be saved. Please contact the Exam Officer."},500);
+        await db.from("cbt_audit_logs").insert({action:"student_attempt_expired",entity_type:"attempt",entity_id:attemptId,metadata:{regNo:reg,autoSubmission:false}});
         return out({ok:true,status:"expired",endsAt:a.ends_at,activeAlerts:[]});
       }
       if(a.status==="active"&&nowMs>=new Date(a.ends_at).getTime()&&a.exam_snapshot?.auto_submission!==false){
