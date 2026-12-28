@@ -546,3 +546,13 @@
  .ric-admission-conditions li{margin:2px 0}
 }
 @page{size:A4 portrait;margin:7mm}
+
+.academic-comment-cell{min-width:260px;max-width:460px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}.academic-comment-actions{display:flex;gap:10px;flex-wrap:wrap}.academic-comment-actions .danger{color:#a52b20}
+
+
+/* Compact, responsive approval controls for pending admission registrations. */
+.academic-registration-decision{display:grid;gap:8px;min-width:230px;}
+.academic-registration-decision textarea{width:100%;min-height:54px;resize:vertical;border:1px solid var(--academic-border,#d8e1dc);border-radius:8px;padding:8px;font:inherit;background:var(--academic-surface,#fff);color:inherit;}
+.academic-registration-decision .academic-row-actions{display:flex;flex-wrap:wrap;gap:6px;}
+.academic-registration-decision button{white-space:nowrap;}
+@media(max-width:760px){.academic-registration-decision{min-width:190px}.academic-registration-decision .academic-row-actions{display:grid;grid-template-columns:1fr 1fr}.academic-registration-decision button{font-size:12px;padding:8px 9px}}

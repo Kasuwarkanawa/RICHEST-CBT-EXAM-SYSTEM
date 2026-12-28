@@ -114,15 +114,15 @@ test('Score Entry reveals both C/A and Exam inputs and only enables Save when bo
   assert.match(workspace, /Exam Score \(Maximum/);
   assert.match(workspace, /disabled=\{busy\|\|!marksReady\}/);
   assert.match(workspace, /\/admin\/academic\/scores\/pair/);
-  assert.match(workspace, /Number\(caMark\)<=20/);
-  assert.match(workspace, /Number\(examMark\)<=80/);
-  assert.match(workspace, /const caMaximum=20;/);
-  assert.match(workspace, /const examMaximum=80;/);
+  assert.match(workspace, /Number\(caMark\)<=30/);
+  assert.match(workspace, /Number\(examMark\)<=70/);
+  assert.match(workspace, /const caMaximum=30;/);
+  assert.match(workspace, /const examMaximum=70;/);
   assert.match(workspace, /max=\{caMaximum\}/);
   assert.match(workspace, /max=\{examMaximum\}/);
-  assert.doesNotMatch(workspace, /C\.A out of 30%|EXAMS out of 70%|C\.A \/30|Exam \/70/);
-  assert.match(workspace, /C\.A out of 20%/);
-  assert.match(workspace, /EXAMS out of 80%/);
+  assert.doesNotMatch(workspace, /C\.A out of 20%|EXAMS out of 80%|C\.A \/20|Exam \/80/);
+  assert.match(workspace, /C\.A out of 30%/);
+  assert.match(workspace, /EXAMS out of 70%/);
   assert.match(css, /srm-save-score-button:not\(:disabled\)\{background:#0f7a45/);
 });
 
@@ -146,35 +146,79 @@ test('Individual Statement of Results prints as one compact A4 document without 
   assert.doesNotMatch(printBlock, /position: absolute !important/);
 });
 
-test('Score Entry follows official 20-mark C/A and 80-mark examination policy using atomic pair save', () => {
+test('Score Entry follows official 30-mark C/A and 70-mark examination policy using atomic pair save', () => {
   const workspace = read('src/StudentsResultsManagement.tsx');
   const edge = read('supabase/functions/richest-cbt/index.ts');
-  assert.match(workspace, /C\/A\) out of 20/);
-  assert.match(workspace, /Examination \(80\)/);
+  assert.match(workspace, /C\/A\) out of 30/);
+  assert.match(workspace, /Examination \(70\)/);
   assert.match(workspace, /\/admin\/academic\/scores\/pair/);
-  assert.match(edge, /caScore > 20/);
-  assert.match(edge, /examScore > 80/);
+  assert.match(edge, /caScore > 30/);
+  assert.match(edge, /examScore > 70/);
   assert.match(edge, /richest_save_academic_score_pair/);
 });
 
-test('Subject-linked academic score aggregation and single/bulk entry enforce the official 20/80 policy', () => {
+test('Subject-linked academic score aggregation and single/bulk entry enforce the official 30/70 policy', () => {
   const edge = read('supabase/functions/richest-cbt/index.ts');
-  assert.match(edge, /const caMax=20;/);
-  assert.match(edge, /groupRows\(rows,"EXAM",80,"Semester Exam"\)/);
-  assert.match(edge, /Combined C\/A allocation cannot exceed 20 marks/);
-  assert.match(edge, /subject-linked Semester Exam maximum must be exactly 80/);
-  assert.match(edge, /const cap=assessment\.subject_id\?\(isCa\?20:80\):\(isCa\?30:70\)/);
+  assert.match(edge, /const caMax=30;/);
+  assert.match(edge, /groupRows\(rows,"EXAM",70,"Semester Exam"\)/);
+  assert.match(edge, /Combined C\/A allocation cannot exceed 30 marks/);
+  assert.match(edge, /subject-linked Semester Exam maximum must be exactly 70/);
+  assert.match(edge, /const cap=isCa\?30:70/);
   assert.match(edge, /\.not\("subject_id","is",null\)/);
-  assert.doesNotMatch(edge, /Official RICHEST format: C\/A is one 30-mark budget/);
+  assert.match(edge, /Official RICHEST format: C\/A is one 30-mark budget/);
 });
 
 
-test('Database result constraints and defaults match the official C/A 20 plus Exam 80 policy', () => {
-  const sql = read('supabase/migrations/20261226120000_restore_official_20_80_result_policy.sql');
-  assert.match(sql, /ca_max set default 20/i);
-  assert.match(sql, /exam_max set default 80/i);
+test('Database result constraints and defaults match the official C/A 30 plus Exam 70 policy', () => {
+  const sql = read('supabase/migrations/20261228180000_restore_official_30_70_result_policy.sql');
+  assert.match(sql, /ca_max set default 30/i);
+  assert.match(sql, /exam_max set default 70/i);
   assert.match(sql, /drop constraint if exists cbt_academic_results_official_component_max_check/i);
   assert.match(sql, /drop constraint if exists cbt_subject_results_official_component_max_check/i);
-  assert.match(sql, /check \(ca_max = 20 and exam_max = 80\)/i);
-  assert.match(sql, /raise exception .*outside the official limits/i);
+  assert.match(sql, /check \(ca_max = 30 and exam_max = 70\)/i);
+  assert.match(sql, /raise exception .*outside the approved limits/i);
+});
+
+
+test('Official RICHEST scoring is consistently C/A 30 plus Exam 70 across API, SQL and result sheets', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const workspace = read('src/StudentsResultsManagement.tsx');
+  const academic = read('src/AcademicWorkspace.tsx');
+  const migration = read('supabase/migrations/20261228180000_restore_official_30_70_result_policy.sql');
+  assert.match(edge, /caScore > 30/);
+  assert.match(edge, /examScore > 70/);
+  assert.match(edge, /const caMax=30/);
+  assert.match(edge, /groupRows\(rows,"EXAM",70,"Semester Exam"\)/);
+  assert.match(edge, /const cap=isCa\?30:70/);
+  assert.match(workspace, /C\.A out of 30%/);
+  assert.match(workspace, /EXAMS out of 70%/);
+  assert.match(academic, /C\.A \/30/);
+  assert.match(academic, /Exam \/70/);
+  assert.match(migration, /ca_max set default 30/i);
+  assert.match(migration, /exam_max set default 70/i);
+  assert.match(migration, /check \(ca_max = 30 and exam_max = 70\)/i);
+  assert.match(migration, /ca_row\.max_marks <> 30/);
+  assert.match(migration, /exam_row\.max_marks <> 70/);
+  assert.match(migration, /score > 70/);
+});
+
+
+test('Official examination result sheet keeps the approved header and student-column order with 30/70 marks', () => {
+  const workspace = read('src/StudentsResultsManagement.tsx');
+  const start = workspace.indexOf('<article className="srm-notice-board-printable"');
+  const end = workspace.indexOf('</article>', start);
+  assert.ok(start >= 0 && end > start, 'Official result sheet markup must exist');
+  const sheet = workspace.slice(start, end);
+  assert.match(sheet, /DEPARTMENT:[\s\S]*SEMESTER:[\s\S]*SESSION:[\s\S]*COURSE TITLE:[\s\S]*CODE:/);
+  assert.doesNotMatch(sheet, /LEVEL:/);
+  assert.match(sheet, /S\/N[\s\S]*FULL_NAMES[\s\S]*REG_NO[\s\S]*C\.A out of 30%[\s\S]*EXAMS out of 70%[\s\S]*TOTAL out of 100%[\s\S]*GRADE/);
+  assert.doesNotMatch(sheet, /CA1|CA2|Classwork/);
+});
+
+test('Official 30/70 aggregate persists the overall total before grade calculation', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const migration = read('supabase/migrations/20261228180000_restore_official_30_70_result_policy.sql');
+  assert.match(edge, /total_score: overall\.totalScore/);
+  assert.match(migration, /new\.total_score := coalesce\(new\.ca_score, 0\) \+ coalesce\(new\.exam_score, 0\)/);
+  assert.match(migration, /pct := new\.total_score/);
 });

@@ -16,11 +16,53 @@ test('public homepage includes college information and health technology section
  for(const phrase of ['ABOUT THE COLLEGE','OUR VISION','OUR MISSION','HEALTH TECHNOLOGY HUB','PUBLIC HEALTH','DIGITAL HEALTH','News, notices and college updates']) assert.ok(homepage.includes(phrase),phrase);
 });
 test('homepage navigation and responsive layout are present',()=>{
- for(const id of ['#about','#admissions','#programmes','#health-technology','#news','#contact']) assert.ok(homepage.includes(id),id);
+ for(const id of ['#about','#admissions','#programmes','#health-technology','#news','#community','#contact']) assert.ok(homepage.includes(id),id);
  assert.match(css,/@media\(max-width:850px\)/);
  assert.match(css,/@media\(max-width:560px\)/);
 });
 test('public communication UI does not claim unconnected comments or broadcasts are live',()=>{
  assert.match(homepage,/will be published here/);
- assert.match(homepage,/will be enabled through the website communication service/);
+ assert.match(homepage,/Every submission is reviewed by the College/);
+});
+
+test('public homepage loads published broadcast, news and notifications from the secure API',()=>{
+ assert.match(homepage,/studentRequest\('\/public\/site-content'\)/);
+ assert.match(homepage,/content\.broadcast/);
+ assert.match(homepage,/content\.notifications/);
+ assert.match(homepage,/news\.map/);
+});
+test('public website content editing is restricted to the Super Admin API and workspace',()=>{
+ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
+ const workspace=fs.readFileSync(path.join(root,'src','AcademicWorkspace.tsx'),'utf8');
+ assert.match(api,/route === "admin\/public-site-content" && req\.method === "PUT"/);
+ assert.match(api,/user\.cbtProfile\.role !== "super_admin"/);
+ assert.match(api,/route === "public\/site-content"/);
+ assert.match(workspace,/Public Website Updates/);
+ assert.match(workspace,/Publish Website Updates/);
+});
+
+test('public community comments are submitted for moderation and only approved comments are public',()=>{
+ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
+ const migration=fs.readFileSync(path.join(root,'supabase','migrations','20261228090000_public_comments_moderation.sql'),'utf8');
+ assert.match(homepage,/studentRequest\('\/public\/comments'\)/);
+ assert.match(homepage,/Every submission is reviewed by the College/);
+ assert.match(api,/route === "public\/comments"/);
+ assert.match(api,/status: "pending"/);
+ assert.match(api,/\.eq\("status", "approved"\)/);
+ assert.match(api,/\.gte\("created_at", since\)/);
+ assert.match(api,/count \|\| 0\) >= 3/);
+ assert.match(migration,/enable row level security/i);
+ assert.match(migration,/revoke all on public\.cbt_public_comments from anon, authenticated/i);
+});
+test('only Super Admin can approve, reject or hide public comments',()=>{
+ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
+ const workspace=fs.readFileSync(path.join(root,'src','AcademicWorkspace.tsx'),'utf8');
+ assert.match(api,/route === "admin\/public-comments"/);
+ assert.match(api,/user\.cbtProfile\.role !== "super_admin"/);
+ assert.match(api,/\["approved","rejected","hidden"\]/);
+ assert.match(workspace,/Community Comment Moderation/);
+ assert.match(workspace,/moderatePublicComment/);
+ assert.match(workspace,/Approve/);
+ assert.match(workspace,/Reject/);
+ assert.match(workspace,/Hide/);
 });

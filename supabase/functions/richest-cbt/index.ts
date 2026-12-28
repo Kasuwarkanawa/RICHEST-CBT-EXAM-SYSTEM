@@ -104,13 +104,13 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     return {score:matches.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0),max:matches.reduce((n:number,x:any)=>n+Number(x.max_marks),0)||fallback,count:matches.length};
   };
   const calculate=(rows:any[])=>{
-    // Official RICHEST format: C/A is one 20-mark budget shared by Test, Assignment and Classwork; semester examination is 80 marks.
+    // Official RICHEST format: C/A is one 30-mark budget shared by Test, Assignment and Classwork; semester examination is 70 marks.
     const cw=groupRows(rows,"CLASSWORK",0,"Classwork");
     const ca1=groupRows(rows,"CA1",0),ca2=groupRows(rows,"CA2",0);
     const caRows=rows.filter((x:any)=>["Test (CA)","Assignment","Classwork"].includes(x.assessment_type)||["CA1","CA2"].includes(componentOf(x)));
     const caScore=caRows.reduce((n:number,x:any)=>n+(scoreMap.get(x.id)||0),0);
-    const caMax=20;
-    const ex=groupRows(rows,"EXAM",80,"Semester Exam");
+    const caMax=30;
+    const ex=groupRows(rows,"EXAM",70,"Semester Exam");
     const totalScore=Number((caScore+ex.score).toFixed(2));
     const band=gradeBands.find((x:any)=>totalScore>=Number(x.minimum));
     return {cw,ca1,ca2,caScore,caMax,ex,totalScore,grade:band?.grade||null,gradePoint:Number(band?.gradePoint??band?.grade_point??0),remarks:String(band?.remark||band?.remarks||"")};
@@ -131,6 +131,7 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     student_id: student.id, course_id: assessment.course_id, level: assessment.level,
     academic_session: assessment.academic_session, semester: assessment.semester,
     classwork_score: 0, classwork_max: 10,
+    total_score: overall.totalScore,
     ca1_score: overall.ca1.score, ca1_max: overall.ca1.max, ca2_score: overall.ca2.score, ca2_max: overall.ca2.max,
     ca_score: overall.caScore, ca_max: overall.caMax, exam_score: overall.ex.score, exam_max: overall.ex.max,
     grade: overall.grade, status: "Draft", updated_by: actorId, updated_at: new Date().toISOString(),
@@ -252,8 +253,8 @@ async function syncOnlineCbtResult(result: any): Promise<boolean> {
     const relevant = (related || []).filter((x: any) => x.subject_id && ["Classwork", "Assignment", "Test (CA)", "Semester Exam"].includes(x.assessment_type));
     const scoreMap = new Map((scores || []).map((x: any) => [x.assessment_id, Number(x.score)]));
     const caRows = relevant.filter((x: any) => ["Classwork", "Assignment", "Test (CA)"].includes(x.assessment_type) || ["CA1","CA2"].includes(String(x.result_component||"").toUpperCase()));
-    const ca = { score: caRows.reduce((n: number, x: any) => n + (scoreMap.get(x.id) || 0), 0), max: 20 };
-    const ex = { score: relevant.filter((x:any) => x.assessment_type === "Semester Exam").reduce((n:number,x:any) => n + (scoreMap.get(x.id)||0),0), max: 80 };
+    const ca = { score: caRows.reduce((n: number, x: any) => n + (scoreMap.get(x.id) || 0), 0), max: 30 };
+    const ex = { score: relevant.filter((x:any) => x.assessment_type === "Semester Exam").reduce((n:number,x:any) => n + (scoreMap.get(x.id)||0),0), max: 70 };
     const cw = { score: 0, max: 10 };
     const { error: aggregateError } = await db.from("cbt_academic_results").upsert({
       student_id: student.id, course_id: assessment.course_id, level: assessment.level,
@@ -523,6 +524,35 @@ Deno.serve(async (req: Request) => {
     return out({ok:true,status:"pending",message:"Registration submitted. Wait for administrator approval."},201);
   }
 
+  if (req.method === "GET" && route === "public/comments") {
+    const { data, error } = await db.from("cbt_public_comments").select("id,display_name,comment_text,created_at").eq("status", "approved").order("created_at", { ascending: false }).limit(50);
+    if (error) return out({ error: "Could not load College community comments." }, 500);
+    return out({ comments: data || [] });
+  }
+  if (req.method === "POST" && route === "public/comments") {
+    const b = await body(req);
+    if (String(b.website || "").trim()) return out({ ok: true, message: "Your comment has been received for review." }, 201);
+    const displayName = String(b.name || "").trim().replace(/\s+/g, " ");
+    const commentText = String(b.comment || "").trim();
+    if (displayName.length < 2 || displayName.length > 60) return out({ error: "Enter a display name between 2 and 60 characters." }, 400);
+    if (commentText.length < 10 || commentText.length > 1200) return out({ error: "Comment must be between 10 and 1,200 characters." }, 400);
+    const address = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const fingerprintBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address + "|" + (req.headers.get("user-agent") || "browser")));
+    const fingerprint = Array.from(new Uint8Array(fingerprintBytes)).map(x => x.toString(16).padStart(2, "0")).join("");
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count, error: rateError } = await db.from("cbt_public_comments").select("id", { count: "exact", head: true }).eq("client_fingerprint", fingerprint).gte("created_at", since);
+    if (rateError) return out({ error: "Comment service is temporarily unavailable." }, 503);
+    if ((count || 0) >= 3) return out({ error: "You have reached the comment limit. Please try again later." }, 429);
+    const { error } = await db.from("cbt_public_comments").insert({ display_name: displayName, comment_text: commentText, client_fingerprint: fingerprint, status: "pending" });
+    if (error) return out({ error: "Your comment could not be submitted. Please try again later." }, 500);
+    return out({ ok: true, status: "pending", message: "Thank you. Your comment has been sent for administrator review before publication." }, 201);
+  }
+  if (req.method === "GET" && route === "public/site-content") {
+    const { data, error } = await db.from("cbt_settings").select("value").eq("key", "public_site_content").maybeSingle();
+    if (error) return out({ error: "Could not load College website updates." }, 500);
+    const value = data?.value && typeof data.value === "object" ? data.value : {};
+    return out({ content: value });
+  }
   if (req.method === "GET" && route === "health") return out({ ok: true, service: "RICHEST CBT Cloud API" });
   if (req.method === "GET" && route === "status") {
     const { count, error } = await db.from("cbt_admin_profiles").select("user_id", { count: "exact", head: true });
@@ -756,12 +786,27 @@ Deno.serve(async (req: Request) => {
       if(!matchedScratchCard)return out({error:"Scratch card PIN is invalid, expired, already used or not assigned to this student's course/session."},401);
     }
 
-    const [{data:enrolledRows,error:enrolledError},{data:subjectResults,error:subjectResultError},{data:overallResults,error:overallResultError}]=await Promise.all([
-      db.from("cbt_candidate_subjects").select("subject_id,academic_session,semester,cbt_subjects(id,subject_code,subject_name,credit_units,level,subject_type)").eq("candidate_id",student.id).eq("academic_session",student.session),
+    const {data:enrolledRows,error:enrolledError}=await db.from("cbt_candidate_subjects").select("subject_id,academic_session,semester,cbt_subjects(id,subject_code,subject_name,credit_units,level,subject_type)").eq("candidate_id",student.id).eq("academic_session",student.session);
 
-      db.from("cbt_subject_results").select("id,subject_id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,grade_point,credit_units,subject_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_subjects(subject_code,subject_name)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(300),
-      db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(100),
-    ]);
+    // Load the complete published transcript in bounded pages. A fixed .limit()
+    // silently truncated long-running student histories after 300/100 rows.
+    const transcriptPageSize=500;
+    const subjectResults:any[]=[];
+    const overallResults:any[]=[];
+    let subjectResultError:any=null;
+    let overallResultError:any=null;
+    for(let offset=0;;offset+=transcriptPageSize){
+      const page=await db.from("cbt_subject_results").select("id,subject_id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,grade_point,credit_units,subject_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_subjects(subject_code,subject_name)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).order("id",{ascending:true}).range(offset,offset+transcriptPageSize-1);
+      if(page.error){subjectResultError=page.error;break;}
+      subjectResults.push(...(page.data||[]));
+      if((page.data||[]).length<transcriptPageSize)break;
+    }
+    for(let offset=0;;offset+=transcriptPageSize){
+      const page=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).order("id",{ascending:true}).range(offset,offset+transcriptPageSize-1);
+      if(page.error){overallResultError=page.error;break;}
+      overallResults.push(...(page.data||[]));
+      if((page.data||[]).length<transcriptPageSize)break;
+    }
     if(enrolledError)return out({error:"Registered subject enrolments could not be loaded. Contact the Registry."},500);
     if(subjectResultError||overallResultError)return out({error:"Published result records could not be loaded. Contact the Registry."},500);
     if(accessType==="scratch_card"){
@@ -825,6 +870,26 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if (route === "admin/public-comments") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can moderate public comments." }, 403);
+    if (req.method === "GET") {
+      const { data, error } = await db.from("cbt_public_comments").select("id,display_name,comment_text,status,created_at,reviewed_at").order("created_at", { ascending: false }).limit(100);
+      if (error) return out({ error: "Could not load public comments for moderation." }, 500);
+      return out({ comments: data || [] });
+    }
+    if (req.method === "POST") {
+      const b = await body(req);
+      const id = String(b.id || "");
+      const status = String(b.status || "");
+      if (!/^[0-9a-f-]{36}$/i.test(id) || !["approved","rejected","hidden"].includes(status)) return out({ error: "Choose a valid comment and moderation action." }, 400);
+      const { data, error } = await db.from("cbt_public_comments").update({ status, reviewed_at: new Date().toISOString(), reviewed_by: user.id }).eq("id", id).select("id,status").maybeSingle();
+      if (error) return out({ error: "Could not update the comment status." }, 500);
+      if (!data) return out({ error: "Comment was not found." }, 404);
+      await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"public_comment_moderated", entity_type:"public_comment", entity_id:id, metadata:{ status } });
+      return out({ ok:true, comment:data });
+    }
+    return out({ error: "Method not allowed." }, 405);
+  }
   if(req.method==="GET"&&route==="admin/student-pins"){
     if(forbidden(user,"students"))return out({error:"You do not have permission to manage student PINs."},403);
     const {data:students,error}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,pin_reset_required,is_active").order("full_name").limit(1000);
@@ -1113,6 +1178,33 @@ Deno.serve(async (req: Request) => {
     return out({ students: profileRows });
   }
 
+  if (route === "admin/public-site-content" && req.method === "GET") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can manage public website content." }, 403);
+    const { data, error } = await db.from("cbt_settings").select("value").eq("key", "public_site_content").maybeSingle();
+    if (error) return out({ error: "Could not load public website content." }, 500);
+    return out({ content: data?.value || {} });
+  }
+  if (route === "admin/public-site-content" && req.method === "PUT") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can publish public website content." }, 403);
+    const b = await body(req);
+    const broadcast = String(b.broadcast || "").trim().slice(0, 500);
+    const news = Array.isArray(b.news) ? b.news.slice(0, 8).map((x:any) => ({
+      tag: String(x.tag || "COLLEGE NEWS").trim().slice(0, 60),
+      title: String(x.title || "").trim().slice(0, 180),
+      body: String(x.body || "").trim().slice(0, 700),
+    })).filter((x:any) => x.title && x.body) : [];
+    const notifications = Array.isArray(b.notifications) ? b.notifications.slice(0, 10).map((x:any) => ({
+      title: String(x.title || "").trim().slice(0, 140),
+      body: String(x.body || "").trim().slice(0, 500),
+      date: String(x.date || new Date().toISOString().slice(0,10)).slice(0, 20),
+    })).filter((x:any) => x.title && x.body) : [];
+    const content = { broadcast, news, notifications, updatedAt: new Date().toISOString() };
+    const { error } = await db.from("cbt_settings").upsert({ key:"public_site_content", value:content, updated_by:user.id, updated_at:content.updatedAt }, { onConflict:"key" });
+    if (error) return out({ error: "Could not save public website content." }, 500);
+    await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"public_site_content_updated", entity_type:"public_site_content", metadata:{ newsCount:news.length, notificationCount:notifications.length } });
+    return out({ content });
+  }
+
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
     const profile = user.cbtProfile;
     const [courseRes, studentRes, assessmentRes, scoreRes, resultRes, subjectResultRes, letterRes, settingsRes, packageRes, activeSessionRes] = await Promise.all([
@@ -1341,12 +1433,12 @@ Deno.serve(async (req: Request) => {
     if (questions.length > 200 || questions.some((q: any) => !q || typeof q.text !== "string" || !q.text.trim() || !Array.isArray(q.options) || q.options.length !== 5 || !q.options.every((v: any) => typeof v === "string" && v.trim()) || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 4)) return out({ error: "Each objective question must contain exactly five complete options A–E and one valid correct answer." }, 400);
     if (b.assessmentType === "Semester Exam" && !questions.length) return out({ error: "A Semester Exam requires at least one objective A–E question." }, 400);
     if (b.subjectId && ["Classwork","Assignment","Test (CA)"].includes(b.assessmentType)) {
-      if (Number(b.maxMarks) > 20) return out({error:"A subject-linked C/A assessment cannot exceed 20 marks."},400);
+      if (Number(b.maxMarks) > 30) return out({error:"A subject-linked C/A assessment cannot exceed 30 marks."},400);
       const {data:caAssessments,error:caReadError}=await db.from("cbt_assessments").select("max_marks").eq("subject_id",b.subjectId).eq("course_id",b.courseId).eq("level",b.level).eq("academic_session",String(b.academicSession).trim()).eq("semester",String(b.semester || "First Semester")).in("assessment_type",["Classwork","Assignment","Test (CA)"]);
       if(caReadError)return out({error:"Could not verify the subject's C/A mark allocation."},500);
       const allocated=(caAssessments||[]).reduce((sum:number,row:any)=>sum+Number(row.max_marks||0),0);
-      if(allocated+Number(b.maxMarks)>20)return out({error:"Combined C/A allocation cannot exceed 20 marks across Test, Assignment and Classwork."},400);
-    } else if (b.subjectId && b.assessmentType==="Semester Exam" && Number(b.maxMarks)!==80) return out({error:"A subject-linked Semester Exam maximum must be exactly 80."},400);
+      if(allocated+Number(b.maxMarks)>30)return out({error:"Combined C/A allocation cannot exceed 30 marks across Test, Assignment and Classwork."},400);
+    } else if (b.subjectId && b.assessmentType==="Semester Exam" && Number(b.maxMarks)!==70) return out({error:"A subject-linked Semester Exam maximum must be exactly 70."},400);
     const assessmentTitle = String(b.title).trim().slice(0,200);
     const inferredComponent = String(b.resultComponent || (/\\bca[ _-]*1\\b|first ca/i.test(assessmentTitle) ? "CA1" : /\\bca[ _-]*2\\b|second ca/i.test(assessmentTitle) ? "CA2" : /exam/i.test(assessmentTitle) ? "EXAM" : /classwork/i.test(assessmentTitle) ? "CLASSWORK" : ""));
     const row: any = { title: assessmentTitle, result_component: ["CLASSWORK","CA1","CA2","EXAM"].includes(inferredComponent) ? inferredComponent : null, subject_id: uuid(b.subjectId) ? b.subjectId : null, course_id: b.courseId, assessment_type: b.assessmentType, level: b.level, academic_session: String(b.academicSession).slice(0,80), semester: String(b.semester || "First Semester").slice(0,40), duration_minutes: b.durationMinutes ? Math.max(1,Math.min(600,Number(b.durationMinutes))) : null, max_marks: Number(b.maxMarks), shuffle_questions: Boolean(b.shuffleQuestions), shuffle_options: Boolean(b.shuffleOptions), max_attempts: Math.max(1,Math.min(10,Number(b.maxAttempts)||1)), status: ["Active","Scheduled","Closed"].includes(b.status) ? b.status : "Scheduled", starts_at: b.startsAt || null, ends_at: b.endsAt || null, instructions: String(b.instructions || "").slice(0,2000), cbt_questions: questions, cbt_package_status: questions.length ? "pending_approval" : "not_required", created_by: user.id, updated_at: new Date().toISOString() };
@@ -1375,12 +1467,12 @@ Deno.serve(async (req: Request) => {
       const proposed=Number(b.maxMarks);
       if(!Number.isFinite(proposed)||proposed<=0)return out({error:"Enter a valid maximum mark."},400);
       if(currentAssessment.subject_id && ["Classwork","Assignment","Test (CA)"].includes(currentAssessment.assessment_type)){
-        if(proposed>20)return out({error:"A subject-linked C/A assessment cannot exceed 20 marks."},400);
+        if(proposed>30)return out({error:"A subject-linked C/A assessment cannot exceed 30 marks."},400);
         const {data:otherCa,error:otherCaError}=await db.from("cbt_assessments").select("max_marks").eq("subject_id",currentAssessment.subject_id).eq("course_id",currentAssessment.course_id).eq("level",currentAssessment.level).eq("academic_session",currentAssessment.academic_session).eq("semester",currentAssessment.semester).in("assessment_type",["Classwork","Assignment","Test (CA)"]).neq("id",assessmentRoute[1]);
         if(otherCaError)return out({error:"Could not verify the subject's C/A allocation."},500);
         const allocated=(otherCa||[]).reduce((sum:number,row:any)=>sum+Number(row.max_marks||0),0);
-        if(allocated+proposed>20)return out({error:"Combined C/A allocation cannot exceed 20 marks across Test, Assignment and Classwork."},400);
-      } else if(currentAssessment.subject_id && currentAssessment.assessment_type==="Semester Exam"&&proposed!==80)return out({error:"A subject-linked Semester Exam maximum must remain 80."},400);
+        if(allocated+proposed>30)return out({error:"Combined C/A allocation cannot exceed 30 marks across Test, Assignment and Classwork."},400);
+      } else if(currentAssessment.subject_id && currentAssessment.assessment_type==="Semester Exam"&&proposed!==70)return out({error:"A subject-linked Semester Exam maximum must remain 70."},400);
       patch.max_marks=proposed;
     }
     const { data, error } = await db.from("cbt_assessments").update(patch).eq("id", assessmentRoute[1]).select("*").single();
@@ -1549,7 +1641,7 @@ Deno.serve(async (req: Request) => {
           else{
             const ids=new Set((scopeAssessments||[]).filter((a:any)=>{const c=String(a.result_component||"").toUpperCase();return isCa?(c==="CA1"||c==="CA2"||["Test (CA)","Classwork","Assignment"].includes(a.assessment_type)):(c==="EXAM"||a.assessment_type==="Semester Exam");}).map((a:any)=>a.id));
             const previous=(scopeScores||[]).filter((x:any)=>ids.has(x.assessment_id)&&x.assessment_id!==assessment.id).reduce((n:number,x:any)=>n+Number(x.score||0),0);
-            const cap=assessment.subject_id?(isCa?20:80):(isCa?30:70);
+            const cap=isCa?30:70;
             if(previous+score>cap)issue=(isCa?"Combined C/A":"Combined Semester Examination")+" score cannot exceed "+cap+" marks.";
           }
         }
@@ -1695,8 +1787,8 @@ Deno.serve(async (req: Request) => {
     if (forbidden(user, "results")) return out({ error: "You do not have permission to enter scores." }, 403);
     const b = await body(req), caScore = Number(b.caScore), examScore = Number(b.examScore);
     if (!uuid(b.caAssessmentId) || !uuid(b.examAssessmentId) || !uuid(b.studentId) ||
-        !Number.isFinite(caScore) || !Number.isFinite(examScore) || caScore < 0 || caScore > 20 || examScore < 0 || examScore > 80) {
-      return out({ error: "Enter a valid C/A mark from 0–20 and Exam mark from 0–80." }, 400);
+        !Number.isFinite(caScore) || !Number.isFinite(examScore) || caScore < 0 || caScore > 30 || examScore < 0 || examScore > 70) {
+      return out({ error: "Enter a valid C/A mark from 0–30 and Exam mark from 0–70." }, 400);
     }
     const [{ data: ca }, { data: exam }, { data: student }] = await Promise.all([
       db.from("cbt_assessments").select("*").eq("id",b.caAssessmentId).maybeSingle(),
@@ -1707,9 +1799,9 @@ Deno.serve(async (req: Request) => {
     const sameScope = ca.subject_id && ca.subject_id === exam.subject_id && ca.course_id === exam.course_id &&
       ca.level === exam.level && ca.academic_session === exam.academic_session && ca.semester === exam.semester;
     if (!sameScope || ca.assessment_type !== "Test (CA)" || exam.assessment_type !== "Semester Exam" ||
-        Number(ca.max_marks) !== 20 || Number(exam.max_marks) !== 80 ||
+        Number(ca.max_marks) !== 30 || Number(exam.max_marks) !== 70 ||
         !String(ca.title||"").startsWith("Academic Score Entry") || !String(exam.title||"").startsWith("Academic Score Entry")) {
-      return out({ error: "The selected score records are not the official C/A 20 + Exam 80 pair for this subject." }, 400);
+      return out({ error: "The selected score records are not the official C/A 30 + Exam 70 pair for this subject." }, 400);
     }
     const { data: scoreCourse } = await db.from("cbt_courses").select("name,department").eq("id",exam.course_id).maybeSingle();
     if (!scoreCourse || exam.level !== student.level || exam.academic_session !== student.session || student.course_of_study !== scoreCourse.name) {
@@ -1774,7 +1866,7 @@ Deno.serve(async (req: Request) => {
         return isCa?(c==="CA1"||c==="CA2"||["Test (CA)","Classwork","Assignment"].includes(a.assessment_type)):(c==="EXAM"||a.assessment_type==="Semester Exam");
       }).map((a:any)=>a.id));
       const previous=(scopeScores||[]).filter((x:any)=>scopedIds.has(x.assessment_id)&&x.assessment_id!==assessment.id).reduce((n:number,x:any)=>n+Number(x.score||0),0);
-      const cap=assessment.subject_id?(isCa?20:80):(isCa?30:70);
+      const cap=isCa?30:70;
       if(previous+score>cap)return out({error:(isCa?"Combined C/A":"Combined Semester Examination")+" score cannot exceed "+cap+" marks. Reduce the entered score or correct an earlier assessment."},400);
       if(Number(assessment.max_marks)>cap)return out({error:(isCa?"C/A":"Semester Examination")+" assessment maximum cannot exceed "+cap+" marks. Update the assessment maximum first."},400);
     }
@@ -2873,5 +2965,112 @@ Deno.serve(async (req: Request) => {
     return out({payment:data});
   }
 
+  // Admissions Officer review queue: private records and documents stay server-side.
+  if (route === "admin/admission-applications" || route.startsWith("admin/admission-applications/")) {
+    const actor=await admin(req);
+    if(!actor||forbidden(actor,"admissions"))return out({error:"Only an authorised Admissions Officer or administrator can access applicant records."},403);
+    if(route==="admin/admission-applications"&&req.method==="GET"){
+      const params=new URL(req.url).searchParams,status=params.get("status")||"all",search=String(params.get("search")||"").trim().slice(0,100);
+      let query=db.from("cbt_admission_applications").select("id,application_no,applicant_first_name,applicant_middle_name,applicant_last_name,email,phone_number,status,created_at,course_id,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(100);
+      if(["pending","under_review","correction_requested","approved","rejected"].includes(status))query=query.eq("status",status);
+      const {data,error}=await query;if(error)return out({error:"Could not load admission applications."},500);
+      const rows=(data||[]).filter((x:any)=>!search||[x.application_no,x.applicant_first_name,x.applicant_middle_name,x.applicant_last_name,x.email,x.phone_number,x.cbt_courses?.name].join(" ").toLowerCase().includes(search.toLowerCase()));
+      return out({applications:rows});
+    }
+    const detail=route.match(/^admin\/admission-applications\/([^/]+)$/i),decision=route.match(/^admin\/admission-applications\/([^/]+)\/decision$/i);
+    if(detail&&req.method==="GET"){
+      const no=decodeURIComponent(detail[1]).toUpperCase();
+      const {data,error}=await db.from("cbt_admission_applications").select("*,cbt_courses(name,code)").eq("application_no",no).maybeSingle();
+      if(error||!data)return out({error:"Admission application not found."},404);
+      const paths=Array.isArray(data.document_paths)?data.document_paths:[];
+      const documents=await Promise.all(paths.map(async(path:string,index:number)=>{const {data:signed,error:signError}=await db.storage.from("admission-applications").createSignedUrl(path,300);return {name:String(path).split("/").pop()||("Document "+(index+1)),url:signError?"":signed?.signedUrl||""};}));
+      return out({application:{...data,documents,document_paths:undefined}});
+    }
+    if(decision&&req.method==="POST"){
+      const no=decodeURIComponent(decision[1]).toUpperCase(),b=await body(req),status=String(b.status||""),note=String(b.reviewNote||"").trim().slice(0,1500);
+      if(!["under_review","correction_requested","approved","rejected"].includes(status))return out({error:"Choose a valid review decision."},400);
+      if(["correction_requested","rejected"].includes(status)&&note.length<5)return out({error:"Add a review note of at least five characters for this decision."},400);
+      const {data:current,error:readError}=await db.from("cbt_admission_applications").select("id,status,application_no").eq("application_no",no).maybeSingle();
+      if(readError||!current)return out({error:"Admission application not found."},404);
+      const allowed:Record<string,string[]>={pending:["under_review","correction_requested","approved","rejected"],under_review:["correction_requested","approved","rejected"],correction_requested:["under_review","approved","rejected"],approved:[],rejected:[]};
+      if(!(allowed[current.status]||[]).includes(status))return out({error:"This application has already reached a final decision or the requested status change is not allowed."},409);
+      const now=new Date().toISOString();
+      const {data,error}=await db.from("cbt_admission_applications").update({status,review_note:note||null,reviewed_by:actor.id,reviewed_at:now,updated_at:now}).eq("id",current.id).eq("status",current.status).select("application_no,status,review_note,reviewed_at").maybeSingle();
+      if(error)return out({error:"Could not save the review decision."},500);if(!data)return out({error:"The application changed while you were reviewing it. Refresh and try again."},409);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"admission_application_"+status,entity_type:"admission_application",entity_id:current.id,metadata:{applicationNo:no,status,previousStatus:current.status,reviewNote:note}});
+      return out({application:data});
+    }
+    const registrationRoute=route.match(/^admin\/admission-applications\/([^/]+)\/registration$/i);
+    if(registrationRoute&&req.method==="POST"){
+      const no=decodeURIComponent(registrationRoute[1]).toUpperCase(),b=await body(req);
+      const regNo=cleanReg(b.registrationNumber),level=String(b.level||""),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),semester=String(b.semester||"");
+      if(!/^[A-Z0-9][A-Z0-9/-]{3,39}$/.test(regNo)||!["100L","200L","300L"].includes(level)||session.length<4||session.length>30||academicYear.length<4||academicYear.length>30||!["First Semester","Second Semester"].includes(semester))return out({error:"Enter a valid College registration number, level, academic session, academic year and semester."},400);
+      const {data:application,error:applicationError}=await db.from("cbt_admission_applications").select("id,application_no,status,student_registration_id,applicant_first_name,applicant_middle_name,applicant_last_name,phone_number,email,course_id").eq("application_no",no).maybeSingle();
+      if(applicationError||!application)return out({error:"Admission application not found."},404);
+      if(application.status!=="approved")return out({error:"Only an approved admission application can be prepared for student registration."},409);
+      if(application.student_registration_id)return out({error:"A student registration record has already been created for this application."},409);
+      const [{data:course,error:courseError},{data:existingRegistration,error:registrationError},{data:existingCandidate,error:candidateError}]=await Promise.all([
+        db.from("cbt_courses").select("id,is_active").eq("id",application.course_id).maybeSingle(),
+        db.from("cbt_student_registrations").select("id").eq("reg_no",regNo).maybeSingle(),
+        db.from("cbt_candidates").select("id").eq("reg_no",regNo).maybeSingle()
+      ]);
+      if(courseError||registrationError||candidateError)return out({error:"Could not validate the selected programme and registration number."},500);
+      if(!course||course.is_active!==true)return out({error:"The applicant programme is no longer active. Review the programme before proceeding."},409);
+      if(existingRegistration||existingCandidate)return out({error:"This registration number is already assigned to another student record."},409);
+      const fullName=[application.applicant_first_name,application.applicant_middle_name,application.applicant_last_name].filter(Boolean).join(" ").trim();
+      const {data:registration,error:insertError}=await db.from("cbt_student_registrations").insert({reg_no:regNo,full_name:fullName,course_id:application.course_id,level,session,academic_year:academicYear,semester,phone_number:application.phone_number,email:application.email,photo_url:"",selected_subject_ids:[],status:"pending",review_note:"Created from approved online admission application "+no}).select("id,reg_no,full_name,course_id,level,session,academic_year,semester,status").single();
+      if(insertError)return out({error:insertError.code==="23505"?"This registration number was assigned while the request was being processed. Refresh and retry.":"Could not create the student registration record."},insertError.code==="23505"?409:500);
+      const {data:linked,error:linkError}=await db.from("cbt_admission_applications").update({student_registration_id:registration.id,updated_at:new Date().toISOString()}).eq("id",application.id).is("student_registration_id",null).select("id").maybeSingle();
+      if(linkError||!linked){await db.from("cbt_student_registrations").delete().eq("id",registration.id).eq("status","pending");return out({error:"The application was linked to another registration at the same time. No duplicate registration was kept."},409);}
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"admission_application_student_registration_created",entity_type:"admission_application",entity_id:application.id,metadata:{applicationNo:no,registrationId:registration.id,registrationNumber:regNo,level,session,academicYear,semester}});
+      return out({registration,message:"Pending student registration created. Complete the normal registration approval workflow before portal activation."},201);
+    }
+    return out({error:"Unsupported admission review operation."},405);
+  }
+  if (req.method === "POST" && route === "public/admission-applications") {
+    const b=await body(req),first=String(b.firstName||"").trim(),middle=String(b.middleName||"").trim(),last=String(b.lastName||"").trim(),phone=String(b.phone||"").trim(),email=String(b.email||"").trim().toLowerCase(),courseId=String(b.courseId||"");
+    if(first.length<2||first.length>80||last.length<2||last.length>80||phone.length<7||phone.length>40||email.length>254||!/^\\S+@\\S+\\.\\S+$/.test(email)||!uuid(courseId))return out({error:"Enter valid names, phone, email and programme."},400);
+    if(middle.length>80||String(b.address||"").length>500||String(b.note||"").length>1000||String(b.qualification||"").length>120||String(b.examDetails||"").length>1000)return out({error:"One or more application fields exceed the permitted length."},400);
+    const {data:course,error:courseError}=await db.from("cbt_courses").select("id,name,code").eq("id",courseId).eq("is_active",true).maybeSingle();
+    if(courseError||!course)return out({error:"The selected programme is not currently available."},400);
+    const address=req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||"unknown";
+    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(address+"|"+(req.headers.get("user-agent")||"browser")));
+    const fingerprint=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+    const since=new Date(Date.now()-24*60*60*1000).toISOString();
+    const {count, error:rateError}=await db.from("cbt_admission_applications").select("id",{count:"exact",head:true}).eq("client_fingerprint",fingerprint).gte("created_at",since);
+    if(rateError)return out({error:"Admissions service is temporarily unavailable."},503);
+    if((count||0)>=3)return out({error:"Application limit reached. Please contact the Admissions Office."},429);
+    const documents=Array.isArray(b.documents)?b.documents:[];
+    if(documents.length>5)return out({error:"Upload no more than five supporting documents."},400);
+    const applicationNo="HRGCHST-APP-"+new Date().getUTCFullYear()+"-"+Array.from(crypto.getRandomValues(new Uint8Array(5))).map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
+    const paths:string[]=[];
+    for(let i=0;i<documents.length;i++){
+      const doc=documents[i]||{},mime=String(doc.mime||""),name=String(doc.name||"document").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100),encoded=String(doc.base64||"");
+      if(!["image/jpeg","image/png","image/webp","application/pdf"].includes(mime)||!encoded||encoded.length>4194304){await db.storage.from("admission-applications").remove(paths);return out({error:"Each document must be a PDF, JPG, PNG or WEBP file no larger than 3 MB."},400);}
+      let bytes:Uint8Array;try{bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));}catch{await db.storage.from("admission-applications").remove(paths);return out({error:"A supporting document could not be read."},400);}
+      if(bytes.length>3145728){await db.storage.from("admission-applications").remove(paths);return out({error:"Each supporting document must be 3 MB or smaller."},400);}
+      const path=applicationNo+"/"+(i+1)+"-"+name;
+      const {error:uploadError}=await db.storage.from("admission-applications").upload(path,bytes,{contentType:mime,upsert:false});
+      if(uploadError){await db.storage.from("admission-applications").remove(paths);return out({error:"Could not securely store an uploaded document. Please retry."},500);}
+      paths.push(path);
+    }
+    const {data,error}=await db.from("cbt_admission_applications").insert({
+      application_no:applicationNo,applicant_first_name:first,applicant_middle_name:middle||null,applicant_last_name:last,
+      date_of_birth:b.dob||null,gender:["Female","Male","Prefer not to say"].includes(String(b.gender))?b.gender:null,
+      phone_number:phone,email,state_of_origin:String(b.state||"").slice(0,80)||null,lga:String(b.lga||"").slice(0,100)||null,
+      address:String(b.address||"").slice(0,500)||null,course_id:courseId,qualification:String(b.qualification||"").slice(0,120)||null,
+      examination_details:[String(b.examDetails||"").slice(0,1000)].filter(Boolean),document_paths:paths,applicant_note:String(b.note||"").slice(0,1000)||null,client_fingerprint:fingerprint
+    }).select("application_no").single();
+    if(error){await db.storage.from("admission-applications").remove(paths);return out({error:"Application could not be saved. Please try again."},500);}
+    await db.from("cbt_audit_logs").insert({action:"new_admission_application_submitted",entity_type:"admission_application",entity_id:applicationNo,metadata:{courseId,documentCount:paths.length}});
+    return out({ok:true,applicationNo:data.application_no,message:"Application submitted successfully. Keep your application number to check its status."},201);
+  }
+  if (req.method === "POST" && route === "public/admission-applications/status") {
+    const b=await body(req),applicationNo=String(b.applicationNo||"").trim().toUpperCase(),email=String(b.email||"").trim().toLowerCase();
+    if(!/^HRGCHST-APP-\\d{4}-[A-F0-9]{10}$/.test(applicationNo)||!/^\\S+@\\S+\\.\\S+$/.test(email))return out({error:"Enter a valid application number and email address."},400);
+    const {data,error}=await db.from("cbt_admission_applications").select("application_no,status,review_note,created_at,cbt_courses(name,code)").eq("application_no",applicationNo).eq("email",email).maybeSingle();
+    if(error||!data)return out({error:"No application matched those details."},404);
+    return out({application:{applicationNo:data.application_no,status:data.status,reviewNote:data.review_note||"",submittedAt:data.created_at,programme:data.cbt_courses?.name||""}});
+  }
   return out({ error: "Unknown RICHEST CBT API route." }, 404);
 });
