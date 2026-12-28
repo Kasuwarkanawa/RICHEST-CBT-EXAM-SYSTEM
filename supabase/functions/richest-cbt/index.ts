@@ -2984,6 +2984,31 @@ Deno.serve(async (req: Request) => {
       await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"admission_application_"+status,entity_type:"admission_application",entity_id:current.id,metadata:{applicationNo:no,status,previousStatus:current.status,reviewNote:note}});
       return out({application:data});
     }
+    const registrationRoute=route.match(/^admin\/admission-applications\/([^/]+)\/registration$/i);
+    if(registrationRoute&&req.method==="POST"){
+      const no=decodeURIComponent(registrationRoute[1]).toUpperCase(),b=await body(req);
+      const regNo=cleanReg(b.registrationNumber),level=String(b.level||""),session=String(b.session||"").trim(),academicYear=String(b.academicYear||"").trim(),semester=String(b.semester||"");
+      if(!/^[A-Z0-9][A-Z0-9/-]{3,39}$/.test(regNo)||!["100L","200L","300L"].includes(level)||session.length<4||session.length>30||academicYear.length<4||academicYear.length>30||!["First Semester","Second Semester"].includes(semester))return out({error:"Enter a valid College registration number, level, academic session, academic year and semester."},400);
+      const {data:application,error:applicationError}=await db.from("cbt_admission_applications").select("id,application_no,status,student_registration_id,applicant_first_name,applicant_middle_name,applicant_last_name,phone_number,email,course_id").eq("application_no",no).maybeSingle();
+      if(applicationError||!application)return out({error:"Admission application not found."},404);
+      if(application.status!=="approved")return out({error:"Only an approved admission application can be prepared for student registration."},409);
+      if(application.student_registration_id)return out({error:"A student registration record has already been created for this application."},409);
+      const [{data:course,error:courseError},{data:existingRegistration,error:registrationError},{data:existingCandidate,error:candidateError}]=await Promise.all([
+        db.from("cbt_courses").select("id,is_active").eq("id",application.course_id).maybeSingle(),
+        db.from("cbt_student_registrations").select("id").eq("reg_no",regNo).maybeSingle(),
+        db.from("cbt_candidates").select("id").eq("reg_no",regNo).maybeSingle()
+      ]);
+      if(courseError||registrationError||candidateError)return out({error:"Could not validate the selected programme and registration number."},500);
+      if(!course||course.is_active!==true)return out({error:"The applicant programme is no longer active. Review the programme before proceeding."},409);
+      if(existingRegistration||existingCandidate)return out({error:"This registration number is already assigned to another student record."},409);
+      const fullName=[application.applicant_first_name,application.applicant_middle_name,application.applicant_last_name].filter(Boolean).join(" ").trim();
+      const {data:registration,error:insertError}=await db.from("cbt_student_registrations").insert({reg_no:regNo,full_name:fullName,course_id:application.course_id,level,session,academic_year:academicYear,semester,phone_number:application.phone_number,email:application.email,photo_url:"",selected_subject_ids:[],status:"pending",review_note:"Created from approved online admission application "+no}).select("id,reg_no,full_name,course_id,level,session,academic_year,semester,status").single();
+      if(insertError)return out({error:insertError.code==="23505"?"This registration number was assigned while the request was being processed. Refresh and retry.":"Could not create the student registration record."},insertError.code==="23505"?409:500);
+      const {data:linked,error:linkError}=await db.from("cbt_admission_applications").update({student_registration_id:registration.id,updated_at:new Date().toISOString()}).eq("id",application.id).is("student_registration_id",null).select("id").maybeSingle();
+      if(linkError||!linked){await db.from("cbt_student_registrations").delete().eq("id",registration.id).eq("status","pending");return out({error:"The application was linked to another registration at the same time. No duplicate registration was kept."},409);}
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"admission_application_student_registration_created",entity_type:"admission_application",entity_id:application.id,metadata:{applicationNo:no,registrationId:registration.id,registrationNumber:regNo,level,session,academicYear,semester}});
+      return out({registration,message:"Pending student registration created. Complete the normal registration approval workflow before portal activation."},201);
+    }
     return out({error:"Unsupported admission review operation."},405);
   }
   if (req.method === "POST" && route === "public/admission-applications") {

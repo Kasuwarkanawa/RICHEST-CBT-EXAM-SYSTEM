@@ -63,3 +63,20 @@ test('approved applicants remain separate from student registration and PIN crea
  assert.match(academic,/Student registration number and PIN are created separately after approval/);
  assert.match(api,/Only an authorised Admissions Officer or administrator/);
 });
+
+const registrationMigration=fs.readFileSync(path.join(root,'supabase','migrations','20261228150000_link_admission_to_student_registration.sql'),'utf8');
+test('approved applications can be converted only into a pending student registration record',()=>{
+ assert.match(api,/Only an approved admission application can be prepared/);
+ assert.match(api,/cbt_student_registrations/);
+ assert.match(api,/status:"pending"/);
+ assert.match(api,/student_registration_id/);
+ assert.match(registrationMigration,/references public\.cbt_student_registrations\(id\)/);
+ assert.match(academic,/Create pending student registration/);
+});
+test('admission conversion does not create a PIN or activate a candidate account',()=>{
+ assert.match(api,/Pending student registration created/);
+ assert.match(academic,/normal registration approval process still controls student account activation and PIN setup/);
+ const admissionStart=api.indexOf('// Admissions Officer review queue');
+ const admissionRoutes=api.slice(admissionStart,api.indexOf('Unsupported admission review operation',admissionStart));
+ assert.doesNotMatch(admissionRoutes,/makeStudentPassword|auth\.admin\.createUser|cbt_candidates"\)\.insert/);
+});
