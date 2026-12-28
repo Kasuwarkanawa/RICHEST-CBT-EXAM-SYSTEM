@@ -87,6 +87,8 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  const [staffInviteRole,setStaffInviteRole]=useState('cbt_coordinator');
  const [staffInviteUrl,setStaffInviteUrl]=useState('');
  const [staffInviteBusy,setStaffInviteBusy]=useState(false);
+ const [publicSiteContent,setPublicSiteContent]=useState<{broadcast:string;news:{tag:string;title:string;body:string}[];notifications:{title:string;body:string;date:string}[]}>({broadcast:'',news:[],notifications:[]});
+ const [publicSiteLoading,setPublicSiteLoading]=useState(false);
 
 
  const loadData=useCallback(async(showLoading=false)=>{
@@ -108,6 +110,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
   finally{if(showLoading)setLoading(false);}
  },[token,localAdminMode]);
 
+ useEffect(()=>{if(data.profile?.role!=='super_admin'||!token)return;let active=true;setPublicSiteLoading(true);void cloudRequest('/admin/public-site-content',token).then(r=>{if(active){const x=r.content||{};setPublicSiteContent({broadcast:String(x.broadcast||''),news:Array.isArray(x.news)?x.news:[],notifications:Array.isArray(x.notifications)?x.notifications:[]});}}).catch(e=>{if(active)announce(e instanceof Error?e.message:'Could not load public website content.');}).finally(()=>{if(active)setPublicSiteLoading(false)});return()=>{active=false}},[data.profile?.role,token]);
  useEffect(()=>{sessionStorage.setItem('richest-academic-section',section);},[section]);
  useEffect(()=>{if(openMenu)sessionStorage.setItem('richest-academic-menu',openMenu);},[openMenu]);
  useEffect(()=>{
@@ -299,6 +302,12 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
   if(gradeBands.some(x=>!Number.isFinite(x.minimum)||x.minimum<0||x.minimum>100)||new Set(gradeBands.map(x=>x.minimum)).size!==gradeBands.length){announce('Grade thresholds must be unique percentages between 0 and 100.');return;}
   const admissionTemplate={title:String(f.get('letterTitle')||'PROVISIONAL OFFER OF ADMISSION'),openingLine:String(f.get('openingLine')||DEFAULT_ADMISSION_OPENING),body:String(f.get('letterBody')||DEFAULT_ADMISSION_BODY),conditions:String(f.get('admissionConditions')||DEFAULT_ADMISSION_CONDITIONS.join('\n')),signatoryName:String(f.get('defaultSignatory')||'The Registrar'),signatoryTitle:String(f.get('defaultSignatoryTitle')||'Registrar')};
   setBusy(true);try{await request('/settings',{gradeBands,admissionTemplate},'PUT');await loadData();announce('Grading policy and admission letter template saved. Draft grades have been recalculated.');}catch(e){announce(e instanceof Error?e.message:'Academic settings could not be saved.');}finally{setBusy(false);}
+ };
+ const savePublicSiteContent=async(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();const f=new FormData(e.currentTarget);
+  const news=[0,1,2].map(i=>({tag:String(f.get('newsTag'+i)||'COLLEGE NEWS'),title:String(f.get('newsTitle'+i)||''),body:String(f.get('newsBody'+i)||'')})).filter(x=>x.title.trim()&&x.body.trim());
+  const notifications=[0,1,2].map(i=>({title:String(f.get('noticeTitle'+i)||''),body:String(f.get('noticeBody'+i)||''),date:new Date().toISOString().slice(0,10)})).filter(x=>x.title.trim()&&x.body.trim());
+  setBusy(true);try{const r=await cloudRequest('/admin/public-site-content',token,{broadcast:String(f.get('broadcast')||''),news,notifications},'PUT');const x=r.content||{};setPublicSiteContent({broadcast:x.broadcast||'',news:x.news||[],notifications:x.notifications||[]});announce('Public website news, broadcast and notifications published.');}catch(e){announce(e instanceof Error?e.message:'Public website content could not be saved.');}finally{setBusy(false);}
  };
  const saveAdminEdit=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();if(!editingAdmin)return;const f=new FormData(e.currentTarget);
@@ -535,6 +544,16 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
       <Field label="Conditions of Admission — one condition per line"><textarea name="admissionConditions" rows={8} defaultValue={data.settings?.admissionTemplate?.conditions||DEFAULT_ADMISSION_CONDITIONS.join('\n')}/></Field>
       <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Official Settings</button>
      </form></div>
+     <div className="academic-form-panel"><h3>Public Website Updates</h3><p>Publish the College broadcast, news cards and notification messages shown on the public homepage. Only the Super Admin can edit these items.</p>
+      {publicSiteLoading?<p className="academic-settings-note">Loading website content…</p>:<form className="academic-form-grid" onSubmit={savePublicSiteContent}>
+       <Field label="College broadcast message"><textarea name="broadcast" rows={3} defaultValue={publicSiteContent.broadcast} placeholder="Enter an official announcement for the homepage broadcast bar"/></Field>
+       <div className="academic-settings-divider"><h3>News & Events (up to 3)</h3><p>Leave a title or body blank to omit that card.</p></div>
+       {[0,1,2].map(i=><div className="academic-form-panel" key={i}><h4>News item {i+1}</h4><Field label="Category"><input name={'newsTag'+i} defaultValue={publicSiteContent.news[i]?.tag||'COLLEGE NEWS'}/></Field><Field label="Headline"><input name={'newsTitle'+i} defaultValue={publicSiteContent.news[i]?.title||''}/></Field><Field label="Details"><textarea name={'newsBody'+i} rows={3} defaultValue={publicSiteContent.news[i]?.body||''}/></Field></div>)}
+       <div className="academic-settings-divider"><h3>Notifications (up to 3)</h3><p>These messages appear when visitors open the notification bell.</p></div>
+       {[0,1,2].map(i=><div className="academic-form-panel" key={i}><h4>Notification {i+1}</h4><Field label="Title"><input name={'noticeTitle'+i} defaultValue={publicSiteContent.notifications[i]?.title||''}/></Field><Field label="Message"><textarea name={'noticeBody'+i} rows={2} defaultValue={publicSiteContent.notifications[i]?.body||''}/></Field></div>)}
+       <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Publish Website Updates</button>
+      </form>}
+     </div>
     </>}
    </div>}
    {section==='officers'&&<div className="academic-content">
