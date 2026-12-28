@@ -9,7 +9,7 @@ const TABS:{id:CpanelSampleCategory;label:string;description:string;accept:strin
  {id:'timetable',label:'Upload Timetable',description:'Replace the default college timetable sample.',accept:'.pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.html,.htm'},
  {id:'admission-letter',label:'Upload Admission Letter',description:'Replace the default admission letter sample/template file.',accept:'.pdf,.doc,.docx,.png,.jpg,.jpeg,.html,.htm'},
  {id:'statement-of-results',label:'Upload Statements of Results',description:'Replace the default statement of results sample.',accept:'.pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.html,.htm'},
- {id:'students-results',label:'Upload Students Results',description:'Replace the default students results sample / result sheet.',accept:'.pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg'}
+ {id:'students-results',label:'Upload Students Results',description:'Replace the default students results sample / result sheet.',accept:'.pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.html,.htm'}
 ];
 const sizeLabel=(n:number)=>n<1024*1024?(n/1024).toFixed(0)+' KB':(n/1024/1024).toFixed(2)+' MB';
 export default function UploadSamples({token,active=true}:{token:string;active?:boolean}){
