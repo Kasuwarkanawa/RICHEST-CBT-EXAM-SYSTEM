@@ -1550,3 +1550,10 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 
 .danger-backup-ack{display:flex;align-items:flex-start;gap:9px;margin-top:13px;color:#7f1d1d;font-size:.88rem;line-height:1.5}
 .danger-backup-ack input{margin-top:3px;flex:0 0 auto;accent-color:#b91c1c}
+
+
+/* Danger Zone password re-authentication */
+.danger-password-confirm{display:grid;gap:7px;margin:14px 0 18px;padding:14px;border:1px solid #d8a9a5;border-radius:10px;background:#fff8f7;color:#7f1d1d;font-size:13px;font-weight:750}
+.danger-password-confirm input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #c98b86;border-radius:8px;background:#fff;color:#1d2b22;font:500 14px inherit}
+.danger-password-confirm input:focus{outline:2px solid #b42318;outline-offset:2px}
+.danger-password-confirm small{color:#795b5b;font-size:11px;font-weight:500;line-height:1.5}
