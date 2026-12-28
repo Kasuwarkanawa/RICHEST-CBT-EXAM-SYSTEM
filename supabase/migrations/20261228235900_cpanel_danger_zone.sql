@@ -20,6 +20,7 @@ begin
     select table_name
     from information_schema.tables
     where table_schema = 'public' and table_type = 'BASE TABLE'
+      and table_name not in ('spatial_ref_sys','geometry_columns','geography_columns','raster_columns','raster_overviews')
     order by table_name
   loop
     execute format(
@@ -87,7 +88,6 @@ declare
   table_list text;
   table_names jsonb;
   preserved_count integer;
-  deleted_auth_users bigint := 0;
 begin
   if to_regclass('public.cbt_admin_profiles') is null then
     raise exception 'Super Admin profile table is missing; refusing to continue.';
@@ -106,7 +106,8 @@ begin
 
   select jsonb_agg(table_name order by table_name) into table_names
   from information_schema.tables
-  where table_schema = 'public' and table_type = 'BASE TABLE';
+  where table_schema = 'public' and table_type = 'BASE TABLE'
+    and table_name not in ('spatial_ref_sys','geometry_columns','geography_columns','raster_columns','raster_overviews');
 
   select string_agg(format('%I.%I', table_schema, table_name), ', ' order by table_name)
     into table_list
@@ -126,18 +127,10 @@ begin
   -- Recreate clean default system configuration so the empty portal remains operational.
   perform public.richest_reset_system_settings();
 
-  delete from auth.users u
-  where not exists (
-    select 1 from public.cbt_admin_profiles p
-    where p.user_id = u.id and p.role = 'super_admin'
-  );
-  get diagnostics deleted_auth_users = row_count;
-
   return jsonb_build_object(
     'success', true,
     'deleted_tables', coalesce(table_names, '[]'::jsonb),
     'preserved_super_admin_accounts', preserved_count,
-    'deleted_auth_accounts', deleted_auth_users,
     'message', 'Portal records were cleared. Super Admin access and database structure were preserved.'
   );
 end;
