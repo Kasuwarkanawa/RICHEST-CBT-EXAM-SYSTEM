@@ -131,6 +131,24 @@ export async function cloudRequest(path: string, token: string, body?: unknown, 
   return data;
 }
 
+let publicSiteContentCache: { value: any; fetchedAt: number } | null = null;
+let publicSiteContentInFlight: Promise<any> | null = null;
+
+/** Share the public CMS request across the homepage, dashboard and notice boards. */
+export async function getPublicSiteContent(forceRefresh = false) {
+  if (!forceRefresh && publicSiteContentCache && Date.now() - publicSiteContentCache.fetchedAt < 45000) {
+    return publicSiteContentCache.value;
+  }
+  if (publicSiteContentInFlight) return publicSiteContentInFlight;
+  publicSiteContentInFlight = studentRequest('/public/site-content')
+    .then(value => {
+      publicSiteContentCache = { value, fetchedAt: Date.now() };
+      return value;
+    })
+    .finally(() => { publicSiteContentInFlight = null; });
+  return publicSiteContentInFlight;
+}
+
 export async function studentRequest(path: string, body?: unknown, accessToken?: string) {
   const response = await fetch(CBT_API + path, {
     method: body === undefined ? 'GET' : 'POST',
