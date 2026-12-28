@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {CalendarDays,ClipboardCheck,DoorOpen,RefreshCw,Plus,CheckCircle,AlertCircle,Users,Clock,Lock,Unlock,Save} from 'lucide-react';
 import {cloudRequest} from './cloud';
 import CmisTeacherAllocations from './CmisTeacherAllocations';
+import CpanelSampleReference from './CpanelSampleReference';
 import './cmis-operations.css';
 type Props={token:string};
 type Venue={id:string;code:string;name:string;venue_type:string;capacity:number|null;location:string|null;status:'ACTIVE'|'INACTIVE'};
@@ -109,6 +110,7 @@ export default function CmisOperations({token}:Props){
    {selectedSession.status==='APPROVED'&&<button type="button" className="cmis-operations-primary" onClick={()=>void post('/admin/cmis/attendance/sessions/'+selectedId+'/lock',{},'Attendance register locked.')} disabled={saving}><Lock size={16}/> Lock Register</button>}
   </section>}
   <section id="weekly-timetable" className="cmis-operations-panel cmis-weekly-timetable">
+   <CpanelSampleReference token={token} category="timetable" title="Timetable reference / template" fields={{'college.name':'HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY','session':sessionCode(timetableForm.academicSessionId),'course':courseName(timetableForm.courseId),'level':timetableForm.level}} tableHtml={'<table><thead><tr><th>Day</th><th>Subject</th><th>Lecturer</th><th>Venue</th><th>Time</th></tr></thead><tbody>'+timetable.map(t=>{const sub=subjects.find(x=>x.id===t.subject_id),al=teacherAllocations.find(x=>x.id===t.teacher_allocation_id),teacher=teachers.find(x=>x.user_id===al?.teacher_user_id),venue=venues.find(x=>x.id===t.venue_id);return '<tr><td>'+['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][t.day_of_week-1]+'</td><td>'+(sub?.subject_name||'')+'</td><td>'+(teacher?.display_name||'')+'</td><td>'+(venue?.name||'')+'</td><td>'+t.starts_at.slice(0,5)+'–'+t.ends_at.slice(0,5)+'</td></tr>';}).join('')+'</tbody></table>'}/>
    <div className="cmis-operations-panel-title"><Clock/><div><h3>Weekly Teaching Timetable</h3><p>Create draft lessons, validate lecturer/venue/class clashes, then publish the weekly timetable.</p></div><button type="button" onClick={()=>window.print()}>Print Timetable</button></div>
    {activeAllocations===0&&<div className="cmis-operations-note"><AlertCircle size={16}/><span>Timetable publishing is blocked: no active lecturer-subject allocations exist. Register and approve lecturers, then create verified allocations first.</span></div>}
    <form className="cmis-timetable-form" onSubmit={createTimetable}>
