@@ -4,7 +4,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_table record; v_rows jsonb; v_tables jsonb := '{}'::jsonb;
 begin
  if (auth.jwt() ->> 'role') is distinct from 'service_role' then raise exception 'service role required'; end if;
- for v_table in select tablename from pg_catalog.pg_tables where schemaname='public' order by tablename loop
+ for v_table in select tablename from pg_catalog.pg_tables where schemaname='public' and tablename not in ('spatial_ref_sys','geometry_columns','geography_columns','raster_columns','raster_overviews') order by tablename loop
   execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I as t',v_table.tablename) into v_rows;
   v_tables := v_tables || jsonb_build_object(v_table.tablename,v_rows);
  end loop;
@@ -29,7 +29,7 @@ begin
  select to_jsonb(p) into v_profile from public.cbt_admin_profiles p where p.user_id=p_keep_user_id and p.role='super_admin' and p.status='active';
  if v_profile is null then raise exception 'active Super Admin profile not found; refusing to clear records'; end if;
  select pg_catalog.string_agg(pg_catalog.format('%I.%I',schemaname,tablename),', ' order by tablename) into v_tables
- from pg_catalog.pg_tables where schemaname='public';
+ from pg_catalog.pg_tables where schemaname='public' and tablename not in ('spatial_ref_sys','geometry_columns','geography_columns','raster_columns','raster_overviews');
  if v_tables is not null then execute 'truncate table '||v_tables||' restart identity cascade'; end if;
  v_profile := v_profile || pg_catalog.jsonb_build_object('assigned_department','','assigned_course_id',null,'assigned_levels','[]'::jsonb,'photo_path',null,'status','active','role','super_admin');
  insert into public.cbt_admin_profiles select (pg_catalog.jsonb_populate_record(null::public.cbt_admin_profiles,v_profile)).*;
