@@ -2,3 +2,14 @@
 .richest-maintenance{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:32px;text-align:center;background:linear-gradient(145deg,#f3f7f4,#e6efe9);color:#173c2a}.richest-maintenance img{width:104px;height:104px;object-fit:contain}.richest-maintenance>span{font-size:12px;font-weight:800;letter-spacing:2px}.richest-maintenance h1{font-size:clamp(30px,5vw,48px);margin:0}.richest-maintenance p{max-width:620px;font-size:17px;line-height:1.7}.richest-maintenance small{color:#63776a}.richest-maintenance button{margin-top:12px;border:0;border-radius:10px;padding:13px 22px;background:#0d5635;color:white;font-weight:750;cursor:pointer}
 
 .pcms-notice-hint{color:var(--pcms-muted,#64748b);font-size:.9rem}
+
+
+/* Match CPanel Notice Board editor cards to their public category colours. */
+.pcms-notice-admission{border-left:6px solid #087f5b;background:linear-gradient(110deg,#effbf5,#fff 58%)}
+.pcms-notice-results{border-left:6px solid #6941c6;background:linear-gradient(110deg,#f5f0ff,#fff 58%)}
+.pcms-notice-news{border-left:6px solid #087ea4;background:linear-gradient(110deg,#effaff,#fff 58%)}
+.pcms-notice-general{border-left:6px solid #b7791f;background:linear-gradient(110deg,#fff8e8,#fff 58%)}
+.pcms-notice-admission .pcms-item-actions b{color:#087f5b}
+.pcms-notice-results .pcms-item-actions b{color:#6941c6}
+.pcms-notice-news .pcms-item-actions b{color:#087ea4}
+.pcms-notice-general .pcms-item-actions b{color:#9a620f}

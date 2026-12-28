@@ -60,3 +60,18 @@
 .richest-notice-courses ul{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;padding:0;margin:.5rem 0}
 .richest-notice-courses li{padding:.3rem .55rem;background:#edf5ef;border-radius:6px;font-size:.8rem}
 .richest-notice-empty{background:#fff;padding:1.2rem;border-radius:10px;color:#53645a}
+
+
+/* Notice Board category colours: each published notice carries its own category identity. */
+.richest-notice-card{border-left-width:6px;transition:transform .18s ease,box-shadow .18s ease}
+.richest-notice-card:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(8,45,27,.12)}
+.richest-notice-card.notice-admission{--notice-accent:#087f5b;--notice-soft:#e5f7ef;--notice-ink:#07543d;border-color:#b7e4d1;border-left-color:#087f5b;background:linear-gradient(145deg,#f0fbf6,#fff 72%)}
+.richest-notice-card.notice-results{--notice-accent:#6941c6;--notice-soft:#f0eaff;--notice-ink:#43218b;border-color:#d9ccfa;border-left-color:#6941c6;background:linear-gradient(145deg,#f6f2ff,#fff 72%)}
+.richest-notice-card.notice-news{--notice-accent:#087ea4;--notice-soft:#e4f5fb;--notice-ink:#07536d;border-color:#b9e3f0;border-left-color:#087ea4;background:linear-gradient(145deg,#effaff,#fff 72%)}
+.richest-notice-card.notice-general{--notice-accent:#b7791f;--notice-soft:#fff4d8;--notice-ink:#7b4b0d;border-color:#f0d9a6;border-left-color:#b7791f;background:linear-gradient(145deg,#fff9e9,#fff 72%)}
+.richest-notice-card .richest-notice-meta>span{color:var(--notice-ink);background:var(--notice-soft);border-radius:999px;padding:.35rem .65rem}
+.richest-notice-card h3{color:var(--notice-ink)}
+.richest-notice-card .richest-notice-courses li{background:var(--notice-soft);color:var(--notice-ink)}
+.richest-notice-card .richest-admission-state{background:#dcfce7;color:#166534}
+.richest-notice-card .richest-admission-state.closed{background:#fee2e2;color:#991b1b}
+.richest-notice-card .richest-admission-state.in_progress{background:#fef3c7;color:#92400e}
