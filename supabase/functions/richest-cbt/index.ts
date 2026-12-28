@@ -131,6 +131,7 @@ async function recalculateAcademicAggregate(assessment: any, student: any, actor
     student_id: student.id, course_id: assessment.course_id, level: assessment.level,
     academic_session: assessment.academic_session, semester: assessment.semester,
     classwork_score: 0, classwork_max: 10,
+    total_score: overall.totalScore,
     ca1_score: overall.ca1.score, ca1_max: overall.ca1.max, ca2_score: overall.ca2.score, ca2_max: overall.ca2.max,
     ca_score: overall.caScore, ca_max: overall.caMax, exam_score: overall.ex.score, exam_max: overall.ex.max,
     grade: overall.grade, status: "Draft", updated_by: actorId, updated_at: new Date().toISOString(),
