@@ -91,3 +91,10 @@
 .richest-warning-board p{margin:9px 0 0;color:#7f1d1d;font-weight:650;line-height:1.7;white-space:pre-wrap}
 @media(prefers-reduced-motion:reduce){.richest-warning-marquee p{animation:none;white-space:normal;width:auto;min-width:0}}
 @media(max-width:560px){.richest-broadcast{padding:10px 14px}.richest-warning-marquee{flex-basis:100%;order:3}.richest-broadcast a{margin-left:auto}.richest-warning-board{padding:14px}}
+
+
+/* Blinking warning indicator on both the scrolling broadcast and Notice Board. */
+.richest-warning-blink{display:inline-block;transform-origin:center;animation:richest-warning-blink 1s steps(2,start) infinite}
+.richest-warning-board-title .richest-warning-blink{color:#b91c1c}
+@keyframes richest-warning-blink{0%,49%{opacity:1;visibility:visible}50%,100%{opacity:.18;visibility:visible}}
+@media(prefers-reduced-motion:reduce){.richest-warning-blink{animation:none;opacity:1}}
