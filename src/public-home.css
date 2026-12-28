@@ -160,3 +160,6 @@
 .richest-public .richest-faq-grid details button,.richest-public .richest-faq-grid details a{display:inline-flex;align-items:center;gap:7px;border:0;background:#e8f6ee;color:#07543d;text-decoration:none;border-radius:8px;padding:10px 12px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .richest-public .richest-faq-grid details button:hover,.richest-public .richest-faq-grid details a:hover{background:#d5f0e1}
 @media(max-width:700px){.richest-public .richest-faq-grid{grid-template-columns:1fr}.richest-public .richest-faq-grid details{padding:16px}}
+
+/* Load the same type system referenced by the supplied institutional design. */
+.richest-public .richest-kicker{font-family:'JetBrains Mono',monospace}
