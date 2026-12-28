@@ -108,27 +108,43 @@ export async function restoreCloudSession(): Promise<string> {
   return '';
 }
 
+const cloudGetInFlight = new Map<string, Promise<any>>();
+
 export async function cloudRequest(path: string, token: string, body?: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST') {
   const requestMethod = body === undefined && method === 'POST' ? 'GET' : method;
   const requestBody = body === undefined ? undefined : JSON.stringify(body);
-  const send = (accessToken: string) => fetch(CBT_API + path, {
-    method: requestMethod,
-    headers: { apikey: SUPABASE_KEY, ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}), 'Content-Type': 'application/json' },
-    ...(requestBody === undefined ? {} : { body: requestBody }),
-    cache: 'no-store'
-  });
-  let accessToken = token || await refreshCloudSession() || '';
-  let response = await send(accessToken);
-  if (response.status === 401) {
-    const refreshed = await refreshCloudSession();
-    if (refreshed && refreshed !== accessToken) {
-      accessToken = refreshed;
-      response = await send(accessToken);
-    }
+  const getKey = requestMethod === 'GET' ? (token || 'session-refresh') + ':' + path : '';
+  if (getKey) {
+    const pending = cloudGetInFlight.get(getKey);
+    if (pending) return pending;
   }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || (response.status === 401 ? 'Your secure session has expired. Sign in again.' : 'RICHEST CBT cloud request failed.'));
-  return data;
+  const requestPromise = (async () => {
+    const send = (accessToken: string) => fetch(CBT_API + path, {
+      method: requestMethod,
+      headers: { apikey: SUPABASE_KEY, ...(accessToken ? { Authorization: 'Bearer ' + accessToken } : {}), 'Content-Type': 'application/json' },
+      ...(requestBody === undefined ? {} : { body: requestBody }),
+      cache: 'no-store'
+    });
+    let accessToken = token || await refreshCloudSession() || '';
+    let response = await send(accessToken);
+    if (response.status === 401) {
+      const refreshed = await refreshCloudSession();
+      if (refreshed && refreshed !== accessToken) {
+        accessToken = refreshed;
+        response = await send(accessToken);
+      }
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || (response.status === 401 ? 'Your secure session has expired. Sign in again.' : 'RICHEST CBT cloud request failed.'));
+    return data;
+  })();
+  if (!getKey) return requestPromise;
+  cloudGetInFlight.set(getKey, requestPromise);
+  try {
+    return await requestPromise;
+  } finally {
+    if (cloudGetInFlight.get(getKey) === requestPromise) cloudGetInFlight.delete(getKey);
+  }
 }
 
 let publicSiteContentCache: { value: any; fetchedAt: number } | null = null;
