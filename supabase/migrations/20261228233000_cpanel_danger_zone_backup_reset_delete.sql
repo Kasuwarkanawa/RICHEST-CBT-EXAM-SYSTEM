@@ -3,7 +3,7 @@ create or replace function public.richest_admin_export_all_data()
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_table record; v_rows jsonb; v_tables jsonb := '{}'::jsonb;
 begin
- if current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then raise exception 'service role required'; end if;
+ if (auth.jwt() ->> 'role') is distinct from 'service_role' then raise exception 'service role required'; end if;
  for v_table in select tablename from pg_catalog.pg_tables where schemaname='public' order by tablename loop
   execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I as t',v_table.tablename) into v_rows;
   v_tables := v_tables || jsonb_build_object(v_table.tablename,v_rows);
@@ -14,7 +14,7 @@ end; $$;
 create or replace function public.richest_admin_reset_system_settings(p_actor_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
- if current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then raise exception 'service role required'; end if;
+ if (auth.jwt() ->> 'role') is distinct from 'service_role' then raise exception 'service role required'; end if;
  if p_actor_id is null or not exists(select 1 from public.cbt_admin_profiles where user_id=p_actor_id and role='super_admin' and status='active') then raise exception 'active Super Admin required'; end if;
  delete from public.cbt_settings;
  insert into public.cbt_settings(key,value,updated_by,updated_at) values('grade_bands','[]'::jsonb,p_actor_id,pg_catalog.now());
@@ -25,7 +25,7 @@ create or replace function public.richest_admin_delete_all_records(p_keep_user_i
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_profile jsonb; v_tables text;
 begin
- if current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then raise exception 'service role required'; end if;
+ if (auth.jwt() ->> 'role') is distinct from 'service_role' then raise exception 'service role required'; end if;
  select to_jsonb(p) into v_profile from public.cbt_admin_profiles p where p.user_id=p_keep_user_id and p.role='super_admin' and p.status='active';
  if v_profile is null then raise exception 'active Super Admin profile not found; refusing to clear records'; end if;
  select pg_catalog.string_agg(pg_catalog.format('%I.%I',schemaname,tablename),', ' order by tablename) into v_tables
