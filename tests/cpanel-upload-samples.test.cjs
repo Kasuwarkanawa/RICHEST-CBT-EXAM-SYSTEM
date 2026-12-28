@@ -43,10 +43,14 @@ test('uploaded samples are wired into the matching operational workspaces',()=>{
  const academic=read('src/StudentsResultsManagement.tsx');
  const app=read('src/App.tsx');
  const reference=read('src/CpanelSampleReference.tsx');
+ const student=read('src/StudentPortal.tsx');
  assert.match(operations,/category="timetable"/);
  assert.match(academic,/category="students-results"/);
  assert.match(academic,/category="statement-of-results"/);
  assert.match(app,/category="admission-letter"/);
  assert.match(reference,/Print populated template/);
  assert.match(reference,/safeTemplate/);
+ assert.match(student,/College Document Samples/);
+ assert.match(student,/sample\.signed_url/);
+ assert.match(read('supabase/functions/richest-cbt/index.ts'),/studentSamples/);
 });
