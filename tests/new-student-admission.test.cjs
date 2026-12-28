@@ -76,5 +76,7 @@ test('approved applications can be converted only into a pending student registr
 test('admission conversion does not create a PIN or activate a candidate account',()=>{
  assert.match(api,/Pending student registration created/);
  assert.match(academic,/normal registration approval process still controls student account activation and PIN setup/);
- assert.doesNotMatch(api.slice(api.indexOf('const registrationRoute=route.match'),api.indexOf('return out\({error:"Unsupported admission review operation."')),/makeStudentPassword|auth\.admin\.createUser|cbt_candidates"\)\.insert/);
+ const admissionStart=api.indexOf('// Admissions Officer review queue');
+ const admissionRoutes=api.slice(admissionStart,api.indexOf('Unsupported admission review operation',admissionStart));
+ assert.doesNotMatch(admissionRoutes,/makeStudentPassword|auth\.admin\.createUser|cbt_candidates"\)\.insert/);
 });
