@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import type {FormEvent} from 'react';
 import {studentRequest} from './cloud';
 import {Bell,BookOpen,ChevronRight,GraduationCap,HeartPulse,Menu,MessageCircle,Microscope,Newspaper,ShieldCheck,X} from 'lucide-react';
 import './public-home.css';
@@ -20,7 +21,7 @@ export default function PublicHomepage({onReturningStudent,onStudentPortal,onSta
 
  useEffect(()=>{let active=true;void studentRequest('/public/site-content').then(result=>{if(active&&result.content)setContent(result.content)}).catch(()=>{});return()=>{active=false}},[]);
  useEffect(()=>{let active=true;void studentRequest('/public/comments').then(result=>{if(active)setComments(Array.isArray(result.comments)?result.comments:[])}).catch(()=>{});return()=>{active=false}},[]);
- const submitComment=async(e:React.FormEvent<HTMLFormElement>)=>{
+ const submitComment=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();setCommentError('');setCommentMessage('');
   if(commentTrap.trim())return;
   setCommentBusy(true);
