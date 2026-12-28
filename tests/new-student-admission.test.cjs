@@ -9,6 +9,7 @@ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','i
 const migration=fs.readFileSync(path.join(root,'supabase','migrations','20261228120000_new_student_admission_applications.sql'),'utf8');
 const returning=fs.readFileSync(path.join(root,'src','StudentRegistration.tsx'),'utf8');
 const academic=fs.readFileSync(path.join(root,'src','AcademicWorkspace.tsx'),'utf8');
+const portal=fs.readFileSync(path.join(root,'src','StudentPortal.tsx'),'utf8');
 test('new applicants use a separate application screen from returning student registration',()=>{
  assert.match(app,/AdmissionApplication=lazy\(\(\)=>import\('\.\/AdmissionApplication'\)\)/);
  assert.match(app,/AdmissionApplication onBack=/);
