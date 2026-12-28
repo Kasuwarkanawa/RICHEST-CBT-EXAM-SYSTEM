@@ -140,7 +140,7 @@ Keep one authenticated Super Admin shell and register modules behind a central r
 | 0 — Stabilisation | Migration reconciliation; current schema inventory; role/API map; end-to-end test plan; update documentation; verify PR #126 deployment | No destructive DB operation; production state and backup verified |
 | 1 — Unified shell and profiles | Central navigation, role/permission matrix, complete student and staff profile views, profile photo/document handling | Existing login, refresh restore, registration and CBT regressions pass |
 | 2 — Academic registry | Faculty/department/programme catalogue, curriculum, sessions/semesters, enrolment, promotion and carryovers | Existing CHEW records and current 2025/2026 records preserved |
-| 3 — Examination and results | Timetable, venues, attendance at exams, result moderation/approval/locking, transcript and GPA/CGPA | C/A 20 + Exam 80; official result output regression passes |
+| 3 — Examination and results | Timetable, venues, attendance at exams, result moderation/approval/locking, transcript and GPA/CGPA | C/A 30 + Exam 70; official result output regression passes |
 | 4 — College operations | Attendance, calendar, notices, lecturer allocation and workload | Role-based access and report exports pass |
 | 5 — Finance | Fee schedules, invoices, payment verification, receipts, balances and reports | Financial audit trail and reconciliation tests pass |
 | 6 — Student services and intelligence | Complete student portal, notifications, analytics, institutional reports, backups and restore drills | Privacy, RLS, permissions and restore tests pass |
@@ -155,7 +155,7 @@ Keep one authenticated Super Admin shell and register modules behind a central r
 - [ ] Assessment creation, question/answer security, approval and CBT package generation.
 - [ ] Windows CBT Online, Offline and Both modes; import/export and retry recovery.
 - [ ] Paper score entry and CBT score import without duplicate result records.
-- [ ] C/A 20 + Exam 80 calculation and grade policy.
+- [ ] C/A 30 + Exam 70 calculation and grade policy.
 - [ ] Result moderation, approval, locking, publication and student-specific access.
 - [ ] Notice Board Results and Individual Statement remain separate.
 - [ ] Statement print/PDF on Android and desktop; physical A4 print.

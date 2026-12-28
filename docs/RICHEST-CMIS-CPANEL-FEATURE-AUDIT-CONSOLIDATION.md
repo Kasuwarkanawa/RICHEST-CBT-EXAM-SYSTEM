@@ -78,7 +78,7 @@ Student Portal should become the single registration-number/PIN entry point. Aft
 ### Target C — explicit result terminology
 
 - CBT Attempt Reports: per-attempt exam/test result.
-- Official Academic Results: subject/course score entry, 20/80 scoring, calculation, moderation, approval, locking, publication, statement and broadsheet.
+- Official Academic Results: subject/course score entry, 30/70 scoring, calculation, moderation, approval, locking, publication, statement and broadsheet.
 - Notice Board Results remains separate from individual Statement of Results.
 
 ### Target D — one authoritative registry per entity, with staged compatibility
@@ -100,7 +100,7 @@ Normalized CMIS Faculty/Department/Programme/Session/Curriculum/Student entities
 - Do not migrate students, curricula, scores or results based only on matching names/codes.
 - Do not merge CBT attempt results into official academic results.
 - Do not merge student subject enrolment with lecturer teaching allocation.
-- Keep the official score policy at C/A 20 + Exam 80.
+- Keep the official score policy at C/A 30 + Exam 70.
 - Preserve 2025/2026 academic session independently from intake/admission batch.
 - Preserve the 45 `All Sessions` curriculum records and the 13 normalized 2025/2026 subject records.
 - Keep RLS restrictive and all privileged CMIS operations behind explicit Super Admin server-side checks.

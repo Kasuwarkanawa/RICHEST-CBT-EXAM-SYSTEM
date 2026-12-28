@@ -59,7 +59,7 @@ The 10 of 12 CBT courses with complete faculty/department/programme/qualificatio
 
 ### Assessment and result compatibility
 
-The normalized legacy `mark_entries` table has non-negative checks for internal, external and total marks, but the inspected constraints do not enforce the current RICHEST official CBT split of C/A 20 + Exam 80. The current CBT result tables have their own enforced `ca_max=20` and `exam_max=80` rules. Do not route official CBT marks through legacy `mark_entries` until a separate assessment policy, validation, grade mapping and tested result pipeline are designed.
+The normalized legacy `mark_entries` table has non-negative checks for internal, external and total marks, but the inspected constraints do not enforce the current RICHEST official CBT split of C/A 30 + Exam 70. The current CBT result tables have their own enforced `ca_max=30` and `exam_max=70` rules. Do not route official CBT marks through legacy `mark_entries` until a separate assessment policy, validation, grade mapping and tested result pipeline are designed.
 
 The legacy normalized result workflow includes grading policy, processed results, GPA/CGPA and semester summaries. Its existence does not establish that the workflow is integrated with the active CBT portal.
 
@@ -89,7 +89,7 @@ The legacy normalized result workflow includes grading policy, processed results
 - Produce a row-level source-to-target mapping and exception report for all 12 courses, 58 subjects, 55 candidates and 72 roster drafts.
 - Test unique registration number, foreign keys, academic-session boundaries, curriculum effective dates, level progression, and inactive/review/draft staging behavior.
 - Add RLS tests for allowed and denied actions by Super Admin, Admin, Exam Officer, Department Admin, Lecturer, CBT Coordinator, Admissions Officer, Student and anonymous visitor as applicable.
-- Verify existing CBT login, search, assessment, package, score entry, 20/80 validation, approval, publication, student profile and print workflows after each deployment.
+- Verify existing CBT login, search, assessment, package, score entry, 30/70 validation, approval, publication, student profile and print workflows after each deployment.
 - Do not import production student rows until the college confirms missing official fields and the migration is approved.
 
 ## 7. Next implementation slice

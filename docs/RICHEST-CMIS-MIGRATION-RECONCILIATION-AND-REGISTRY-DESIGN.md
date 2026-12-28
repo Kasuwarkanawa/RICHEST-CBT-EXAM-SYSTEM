@@ -95,7 +95,7 @@ Keep all legacy UUIDs unchanged. Add nullable FK bridge columns to legacy rows f
 - Super Admin retains global registry administration. Department Admin and scoped academic staff must be constrained to assigned departments/courses/levels.
 - Add audit events for create/update/archive/restore and curriculum approval.
 - Use archive/status fields rather than hard deletion for referenced faculties, departments, programmes, courses and subjects.
-- Preserve the existing C/A 20 + Exam 80 policy. Result and score tables must not be included in registry data backfills.
+- Preserve the existing C/A 30 + Exam 70 policy. Result and score tables must not be included in registry data backfills.
 
 ## 6. Recommended implementation sequence
 

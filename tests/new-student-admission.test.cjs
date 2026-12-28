@@ -58,7 +58,7 @@ test('admission decisions validate transitions, require review notes and create 
  assert.match(api,/correction_requested/);
  assert.match(api,/already reached a final decision/);
  assert.match(api,/at least five characters/);
- assert.match(api,/admission_application_\+status/);
+ assert.match(api,/action:"admission_application_"\+status/);
 });
 test('approved applicants remain separate from student registration and PIN creation',()=>{
  assert.match(academic,/Student registration number and PIN are created separately after approval/);
@@ -76,7 +76,7 @@ test('approved applications can be converted only into a pending student registr
 });
 test('admission conversion does not create a PIN or activate a candidate account',()=>{
  assert.match(api,/Pending student registration created/);
- assert.match(academic,/normal registration approval process still controls student account activation and PIN setup/);
+ assert.match(academic,/existing registration approval process still controls student account activation and PIN setup/);
  const admissionStart=api.indexOf('// Admissions Officer review queue');
  const admissionRoutes=api.slice(admissionStart,api.indexOf('Unsupported admission review operation',admissionStart));
  assert.doesNotMatch(admissionRoutes,/makeStudentPassword|auth\.admin\.createUser|cbt_candidates"\)\.insert/);
@@ -105,7 +105,7 @@ test('Admissions approval controls call the existing AcademicWorkspace-relative 
 
 test('approved and activated students flow into the existing admission letter office and student portal',()=>{
  assert.match(academic,/Only students whose registration has been approved and activated appear in the student list/);
- assert.match(academic,/Issue the official admission letter here/);
+ assert.match(academic,/issue the official admission letter here/i);
  assert.match(portal,/Issued Admission Letters/);
 });
 
@@ -141,4 +141,25 @@ test('Student Portal transcript loads every published result page without fixed 
  assert.match(transcriptApi,/overallResults\.push\(\.\.\.\(page\.data\|\|\[\]\)\)/);
  assert.match(transcriptApi,/if\(\(page\.data\|\|\[\]\)\.length<transcriptPageSize\)break/);
  assert.doesNotMatch(transcriptApi,/\.limit\((300|100)\)/);
+});
+
+
+test('Academic CPanel exposes permission-scoped Student PIN Management and one-time reset credentials',()=>{
+ assert.match(academic,/Student PIN Management/);
+ assert.match(academic,/cloudRequest\('\/admin\/student-pins',token\)/);
+ assert.match(academic,/cloudRequest\('\/admin\/student-pins\/'\+student\.id\+'\/reset',token,\{\}\)/);
+ assert.match(academic,/student must replace it with a private PIN after login/);
+ assert.match(academic,/Existing PINs are never displayed or recoverable/);
+ assert.match(academic,/temporaryPin/);
+ assert.match(api,/admin\/student-pins/);
+ assert.match(api,/forbidden\(user,"students"\)/);
+ assert.match(api,/student_portal_pin_reset/);
+});
+test('Bulk PIN issue is restricted to active students awaiting initial activation and is auditable',()=>{
+ assert.match(academic,/admin\/student-pins\/bulk-issue/);
+ assert.match(academic,/downloadIssuedPins/);
+ assert.match(academic,/RICHEST-temporary-student-PINs\.csv/);
+ assert.match(api,/\.eq\("is_active",true\)\.eq\("pin_reset_required",true\)/);
+ assert.match(api,/student_portal_bulk_pin_issued/);
+ assert.match(api,/inStudentScope\(user,student\)/);
 });
