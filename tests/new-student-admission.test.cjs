@@ -9,6 +9,7 @@ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','i
 const migration=fs.readFileSync(path.join(root,'supabase','migrations','20261228120000_new_student_admission_applications.sql'),'utf8');
 const returning=fs.readFileSync(path.join(root,'src','StudentRegistration.tsx'),'utf8');
 const academic=fs.readFileSync(path.join(root,'src','AcademicWorkspace.tsx'),'utf8');
+const portal=fs.readFileSync(path.join(root,'src','StudentPortal.tsx'),'utf8');
 test('new applicants use a separate application screen from returning student registration',()=>{
  assert.match(app,/AdmissionApplication=lazy\(\(\)=>import\('\.\/AdmissionApplication'\)\)/);
  assert.match(app,/AdmissionApplication onBack=/);
@@ -79,4 +80,53 @@ test('admission conversion does not create a PIN or activate a candidate account
  const admissionStart=api.indexOf('// Admissions Officer review queue');
  const admissionRoutes=api.slice(admissionStart,api.indexOf('Unsupported admission review operation',admissionStart));
  assert.doesNotMatch(admissionRoutes,/makeStudentPassword|auth\.admin\.createUser|cbt_candidates"\)\.insert/);
+});
+
+test('Admissions CPanel exposes pending registration approval and rejection controls',()=>{
+ assert.match(academic,/Student Registration Approval/);
+ assert.match(academic,/studentRegistrations\.filter\(r=>r\.status==="pending"\)/);
+ assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"approved"/);
+ assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"rejected"/);
+ assert.match(academic,/Student can now create a 4-digit PIN/);
+});
+test('registration activation remains scoped and requires an email address',()=>{
+ assert.match(api,/You do not have permission to approve registrations/);
+ assert.match(api,/outside your assigned course or level scope/);
+ assert.match(api,/A valid student email is required before portal access can be activated/);
+ assert.match(api,/pin_reset_required:!\(request\.pin_hash&&request\.pin_salt\)/);
+});
+
+test('Admissions approval controls call the existing AcademicWorkspace-relative registration route',()=>{
+ assert.match(academic,/const request=async\(path:string,body\?:unknown,method:'POST'\|'PUT'\|'DELETE'='POST'\)=>cloudRequest\('\/admin\/academic'\+path/);
+ assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"approved"/);
+ assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"rejected"/);
+ assert.doesNotMatch(academic,/request\("\/admin\/academic\/student-registrations\/"\+r\.id/);
+});
+
+test('approved and activated students flow into the existing admission letter office and student portal',()=>{
+ assert.match(academic,/Only students whose registration has been approved and activated appear in the student list/);
+ assert.match(academic,/Issue the official admission letter here/);
+ assert.match(portal,/Issued Admission Letters/);
+});
+
+test('Student Portal supports viewing and printing issued admission letters',()=>{
+ assert.match(portal,/View \/ Print Letter/);
+ assert.match(portal,/selectedAdmissionLetter\.template_data\?\.conditions/);
+ assert.match(portal,/Print \/ Save as PDF/);
+ assert.match(portal,/selectedAdmissionLetter\.signatory_title/);
+ assert.match(portal,/import '\.\/student-admission\.css'/);
+ assert.match(portal,/data\.accessType!=='scratch_card'/);
+});
+test('Admission letter print view isolates the official letter from the student dashboard',()=>{
+ const styles=fs.readFileSync(path.join(root,'src/student-admission.css'),'utf8');
+ assert.match(styles,/body:has\(\.student-portal-admission-print\) \.student-portal-content>\*:not\(\.student-portal-admission-print\)/);
+ assert.match(styles,/print-color-adjust:exact/);
+});
+
+test('Student Portal uses the combined College C/A and examination result layout',()=>{
+ for(const label of ['C/A (30%)','EXAMS (70%)','TOTAL (100%)','GRADE']) assert.ok(portal.includes('<th>'+label+'</th>'));
+ for(const forbidden of ['<th>CA1</th>','<th>CA2</th>','<th>Classwork</th>']) assert.ok(!portal.includes(forbidden));
+ for(const field of ['r.ca_score','r.ca_max','r.exam_score','r.exam_max','r.total_score','r.grade','r.subject_position']) assert.ok(portal.includes(field));
+ assert.ok(api.includes('ca_score,ca_max,exam_score,exam_max,total_score,grade'));
+ assert.ok(api.includes('.eq("status","Published")'));
 });
