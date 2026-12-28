@@ -6,7 +6,7 @@ const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-cbt-access",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-cbt-access, x-sample-name",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
 };
 const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
@@ -877,6 +877,47 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  const sampleCategories = ["timetable","admission-letter","statement-of-results","students-results"];
+  const sampleRoute = route.match(/^admin\/samples(?:\/([a-z-]+))?$/);
+  if (sampleRoute && (req.method === "GET" || req.method === "POST")) {
+    if (!["super_admin","admin","exam_officer"].includes(user.cbtProfile.role)) return out({error:"Only active Admin and Exam Officer accounts can manage default samples."},403);
+    if (req.method === "GET" && !sampleRoute[1]) {
+      const {data,error}=await db.from("cbt_admin_samples").select("category,storage_path,original_filename,content_type,file_size,uploaded_by,uploaded_at").order("category");
+      if(error)return out({error:"Could not load uploaded samples."},500);
+      const samples=await Promise.all((data||[]).map(async (sample:any)=>{
+        const {data:signed}=await db.storage.from("cpanel-samples").createSignedUrl(sample.storage_path,3600);
+        return {...sample,signed_url:signed?.signedUrl||null};
+      }));
+      return out({samples});
+    }
+    if(req.method === "POST" && sampleRoute[1]) {
+      const category=sampleRoute[1];
+      if(!sampleCategories.includes(category))return out({error:"Choose a valid sample tab."},400);
+      const contentType=(req.headers.get("content-type")||"").toLowerCase().split(";")[0].trim();
+      const allowedByCategory:Record<string,string[]> = {
+        timetable:["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/csv","image/png","image/jpeg"],
+        "admission-letter":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","image/png","image/jpeg"],
+        "statement-of-results":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","image/png","image/jpeg"],
+        "students-results":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/csv","image/png","image/jpeg"],
+      };
+      if(!(allowedByCategory[category]||[]).includes(contentType))return out({error:"This file type is not allowed for the selected sample tab."},415);
+      const bytes=await req.arrayBuffer();
+      if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return out({error:"Choose a file smaller than or equal to 20 MB."},413);
+      let filename="sample";
+      try{filename=decodeURIComponent(req.headers.get("x-sample-name")||"sample");}catch{filename="sample";}
+      filename=filename.replace(/[\\/\\\\\\x00-\\x1f]/g,"_").slice(0,180)||"sample";
+      const path="current/"+category+"/sample";
+      const {error:uploadError}=await db.storage.from("cpanel-samples").upload(path,bytes,{contentType,upsert:true,cacheControl:"0"});
+      if(uploadError)return out({error:"Could not replace the selected default sample in private storage."},400);
+      const {data:sample,error:saveError}=await db.from("cbt_admin_samples").upsert({
+        category,storage_path:path,original_filename:filename,content_type:contentType,file_size:bytes.byteLength,uploaded_by:user.id,uploaded_at:new Date().toISOString()
+      },{onConflict:"category"}).select("category,storage_path,original_filename,content_type,file_size,uploaded_by,uploaded_at").single();
+      if(saveError)return out({error:"File uploaded but the sample register could not be updated. Contact the system administrator."},500);
+      const {data:signed}=await db.storage.from("cpanel-samples").createSignedUrl(path,3600);
+      await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"cpanel_default_sample_replaced",entity_type:"cpanel_sample",metadata:{category,filename,file_size:bytes.byteLength}});
+      return out({sample:{...sample,signed_url:signed?.signedUrl||null}});
+    }
+  }
   if (route === "admin/public-comments") {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can moderate public comments." }, 403);
     if (req.method === "GET") {
