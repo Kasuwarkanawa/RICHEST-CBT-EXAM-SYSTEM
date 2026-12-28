@@ -60,7 +60,7 @@ The normalized `students` table requires DOB and several non-null foreign keys. 
 - `cbt_student_roster_drafts` contains 72 staging rows; staging statuses and human review remain authoritative.
 - Candidate-subject enrolments and student self-registration rows are currently empty.
 - 93 assessments exist; no CBT packages or academic result rows exist in the audited result tables.
-- Official result component limits remain C/A 20 + Exam 80. Legacy `classwork_score`, `ca1_score`, and `ca2_score` columns remain for compatibility and are not permission to change the official scoring rule.
+- Official result component limits remain C/A 30 + Exam 70. Legacy `classwork_score`, `ca1_score`, and `ca2_score` columns remain for compatibility and are not permission to change the official scoring rule.
 
 ## Security findings
 
