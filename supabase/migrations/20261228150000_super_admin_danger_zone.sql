@@ -13,7 +13,7 @@ begin
   for item in
     select table_name
     from information_schema.tables
-    where table_schema = 'public' and table_type = 'BASE TABLE'
+    where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('spatial_ref_sys','geometry_columns','geography_columns','raster_columns','raster_overviews')
     order by table_name
   loop
     execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I t', item.table_name)
@@ -69,7 +69,7 @@ begin
   select string_agg(format('%I.%I','public',table_name), ', ')
     into table_list
   from information_schema.tables
-  where table_schema='public' and table_type='BASE TABLE';
+  where table_schema='public' and table_type='BASE TABLE' and table_name not in ('spatial_ref_sys','geometry_columns','geography_columns','raster_columns','raster_overviews');
 
   if table_list is not null then
     execute 'truncate table ' || table_list || ' restart identity cascade';
@@ -92,5 +92,5 @@ grant execute on function public.richest_reset_system_settings(uuid) to service_
 grant execute on function public.richest_wipe_public_data(uuid) to service_role;
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('richest-system-backups','richest-system-backups',false,52428800,array['application/json','application/octet-stream','image/*','application/pdf'])
+values ('richest-system-backups','richest-system-backups',false,524288000,null)
 on conflict (id) do nothing;
