@@ -40,3 +40,29 @@ test('public website content editing is restricted to the Super Admin API and wo
  assert.match(workspace,/Public Website Updates/);
  assert.match(workspace,/Publish Website Updates/);
 });
+
+test('public community comments are submitted for moderation and only approved comments are public',()=>{
+ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
+ const migration=fs.readFileSync(path.join(root,'supabase','migrations','20261228090000_public_comments_moderation.sql'),'utf8');
+ assert.match(homepage,/studentRequest\('\/public\/comments'\)/);
+ assert.match(homepage,/Every submission is reviewed by the College/);
+ assert.match(api,/route === "public\/comments"/);
+ assert.match(api,/status: "pending"/);
+ assert.match(api,/\.eq\("status", "approved"\)/);
+ assert.match(api,/\.gte\("created_at", since\)/);
+ assert.match(api,/count \|\| 0\) >= 3/);
+ assert.match(migration,/enable row level security/i);
+ assert.match(migration,/revoke all on public\.cbt_public_comments from anon, authenticated/i);
+});
+test('only Super Admin can approve, reject or hide public comments',()=>{
+ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
+ const workspace=fs.readFileSync(path.join(root,'src','AcademicWorkspace.tsx'),'utf8');
+ assert.match(api,/route === "admin\/public-comments"/);
+ assert.match(api,/user\.cbtProfile\.role !== "super_admin"/);
+ assert.match(api,/\["approved","rejected","hidden"\]/);
+ assert.match(workspace,/Community Comment Moderation/);
+ assert.match(workspace,/moderatePublicComment/);
+ assert.match(workspace,/Approve/);
+ assert.match(workspace,/Reject/);
+ assert.match(workspace,/Hide/);
+});
