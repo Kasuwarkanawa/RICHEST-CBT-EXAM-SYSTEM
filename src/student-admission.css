@@ -109,7 +109,7 @@
 .ed-empty-box>span{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:#eff6ff;color:#2563eb}
 .ed-empty-box b{font-size:11px}.ed-empty-box p{margin:0;font-size:9px;line-height:1.6}
 .ed-performance{display:flex;align-items:center;gap:14px;min-height:105px}
-.ed-performance-number{display:grid;place-items:center;align-content:center;width:105px;height:105px;flex:none;border-radius:50%;background:conic-gradient(#2563eb 0 72%,#e2e8f0 72% 100%);position:relative}
+.ed-performance-number{display:grid;place-items:center;align-content:center;width:105px;height:105px;flex:none;border-radius:50%;background:#eff6ff;border:1px solid #dbeafe;position:relative}
 .ed-performance-number:before{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff}
 .ed-performance-number b,.ed-performance-number small{position:relative;z-index:1}
 .ed-performance-number b{font-size:23px;color:#1d4ed8}.ed-performance-number small{font-size:8px;color:#64748b}
@@ -132,3 +132,6 @@
 @media(max-width:1100px){.ed-main-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ed-main-grid>.ed-panel:last-child{grid-column:1/-1}.ed-lower-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ed-lower-grid>.ed-panel:first-child{grid-column:1/-1}}
 @media(max-width:700px){.ed-dashboard-heading h2{font-size:19px}.ed-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ed-stat{padding:12px;gap:8px}.ed-stat-icon{width:32px;height:32px}.ed-stat b{font-size:18px}.ed-main-grid,.ed-lower-grid,.ed-utility-grid{grid-template-columns:1fr;gap:11px}.ed-main-grid>.ed-panel:last-child,.ed-lower-grid>.ed-panel:first-child{grid-column:auto}.ed-panel{padding:14px}.ed-performance{align-items:flex-start;flex-direction:column}.ed-performance-number{width:86px;height:86px}.ed-session-pill{font-size:8px}}
 @media(max-width:380px){.ed-stat-grid{grid-template-columns:1fr}.ed-dashboard-heading{align-items:flex-start;flex-direction:column}}
+
+/* The new EduTrack summary replaces the earlier compact KPI strip. */
+.et-kpi-grid{display:none!important}
