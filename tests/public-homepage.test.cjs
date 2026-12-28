@@ -16,7 +16,7 @@ test('public homepage includes college information and health technology section
  for(const phrase of ['ABOUT THE COLLEGE','OUR VISION','OUR MISSION','HEALTH TECHNOLOGY HUB','PUBLIC HEALTH','DIGITAL HEALTH','News, notices and college updates']) assert.ok(homepage.includes(phrase),phrase);
 });
 test('homepage navigation and responsive layout are present',()=>{
- for(const id of ['#about','#admissions','#programmes','#health-technology','#news','#contact']) assert.ok(homepage.includes(id),id);
+ for(const id of ['#about','#admissions','#programmes','#health-technology','#news','#community','#contact']) assert.ok(homepage.includes(id),id);
  assert.match(css,/@media\(max-width:850px\)/);
  assert.match(css,/@media\(max-width:560px\)/);
 });
