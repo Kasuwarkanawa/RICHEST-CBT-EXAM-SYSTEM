@@ -1528,3 +1528,32 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .dashboard-menu-list-copy b{font-size:13px}
  .dashboard-menu-list-copy small{font-size:11px}
 }
+
+
+/* Super Admin CPanel Danger Zone */
+.danger-zone{margin-top:28px;border:1px solid #fecaca;background:#fffafa;box-shadow:none}
+.danger-zone-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.danger-zone-kicker{display:inline-flex;align-items:center;gap:7px;color:#b91c1c;font-size:.76rem;font-weight:800;letter-spacing:.08em}
+.danger-zone-heading h3{margin:8px 0 5px;color:#991b1b}
+.danger-zone-actions{display:grid;gap:12px;margin-top:18px}
+.danger-action{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:17px;border:1px solid #e5e7eb;border-radius:12px;background:#fff}
+.danger-action h4{display:flex;align-items:center;gap:8px;margin:0 0 7px;font-size:1rem}
+.danger-action p{margin:0;max-width:760px;color:#596579;font-size:.9rem;line-height:1.55}
+.danger-backup h4{color:#166534}
+.danger-reset h4{color:#92400e}
+.danger-delete{border-color:#fecaca;background:#fffafa}
+.danger-delete h4{color:#991b1b}
+.danger-delete-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;padding:10px 15px;border:1px solid #b91c1c;border-radius:9px;background:#b91c1c;color:#fff;font-weight:700;cursor:pointer}
+.danger-delete-button:disabled,.danger-action button:disabled{opacity:.55;cursor:not-allowed}
+.danger-zone-status{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:#f3f4f6;color:#374151;font-size:.88rem;overflow-wrap:anywhere}
+@media(max-width:700px){.danger-action{align-items:stretch;flex-direction:column}.danger-action button{width:100%}.danger-zone{padding:14px}}
+
+.danger-backup-ack{display:flex;align-items:flex-start;gap:9px;margin-top:13px;color:#7f1d1d;font-size:.88rem;line-height:1.5}
+.danger-backup-ack input{margin-top:3px;flex:0 0 auto;accent-color:#b91c1c}
+
+
+/* Danger Zone password re-authentication */
+.danger-password-confirm{display:grid;gap:7px;margin:14px 0 18px;padding:14px;border:1px solid #d8a9a5;border-radius:10px;background:#fff8f7;color:#7f1d1d;font-size:13px;font-weight:750}
+.danger-password-confirm input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #c98b86;border-radius:8px;background:#fff;color:#1d2b22;font:500 14px inherit}
+.danger-password-confirm input:focus{outline:2px solid #b42318;outline-offset:2px}
+.danger-password-confirm small{color:#795b5b;font-size:11px;font-weight:500;line-height:1.5}
