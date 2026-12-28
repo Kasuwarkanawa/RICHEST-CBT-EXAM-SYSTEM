@@ -17,5 +17,5 @@ alter table public.cbt_admission_applications enable row level security;
 revoke all on public.cbt_admission_applications from anon, authenticated;
 grant all on public.cbt_admission_applications to service_role;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('cbt-admission-documents','cbt-admission-documents',false,3145728,array['image/jpeg','image/png','image/webp','application/pdf'])
+values ('cbt-admission-documents','cbt-admission-documents',false,2097152,array['image/jpeg','image/png','image/webp','application/pdf'])
 on conflict (id) do update set public=false,file_size_limit=3145728,allowed_mime_types=excluded.allowed_mime_types;
