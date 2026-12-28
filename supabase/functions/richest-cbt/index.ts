@@ -552,8 +552,9 @@ Deno.serve(async (req: Request) => {
     if (error) return out({ error: "Could not load College website updates." }, 500);
     const value = data?.value && typeof data.value === "object" ? data.value : {};
     const news = Array.isArray(value.news) ? value.news.filter((x:any) => x.status === "published").slice(0, 20) : [];
+    const noticeBoard = Array.isArray(value.noticeBoard) ? value.noticeBoard.filter((x:any) => x.status === "published").slice(0, 100) : [];
     const notifications = Array.isArray(value.notifications) ? value.notifications.filter((x:any) => x.status === "published" && x.audience === "all").slice(0, 20) : [];
-    return out({ content: { broadcast: value.broadcast || "", news, notifications, portal: value.portal || {}, maintenance: value.maintenance || { enabled:false } } });
+    return out({ content: { broadcast: value.broadcast || "", news, noticeBoard, notifications, portal: value.portal || {}, maintenance: value.maintenance || { enabled:false } } });
   }
   if (req.method === "GET" && route === "health") return out({ ok: true, service: "RICHEST CBT Cloud API" });
   if (req.method === "GET" && route === "status") {
@@ -1249,6 +1250,17 @@ Deno.serve(async (req: Request) => {
       status: x.status === "published" ? "published" : "draft",
       publishedAt: x.status === "published" ? String(x.publishedAt || new Date().toISOString()).slice(0, 40) : null
     })).filter((x:any) => x.title && x.body) : [];
+    const noticeBoard = Array.isArray(b.noticeBoard) ? b.noticeBoard.slice(0, 100).map((x:any) => ({
+      id: String(x.id || crypto.randomUUID()).slice(0, 80),
+      category: ["ADMISSION","RESULTS","NEWS","GENERAL"].includes(x.category) ? x.category : "GENERAL",
+      title: String(x.title || "").trim().slice(0, 180),
+      body: String(x.body || "").trim().slice(0, 2500),
+      session: String(x.session || "").trim().slice(0, 30),
+      courses: Array.isArray(x.courses) ? x.courses.slice(0, 30).map((c:any) => String(c).trim().slice(0, 100)).filter(Boolean) : [],
+      admissionStatus: ["OPEN","IN_PROGRESS","CLOSED"].includes(x.admissionStatus) ? x.admissionStatus : "IN_PROGRESS",
+      status: x.status === "published" ? "published" : "draft",
+      publishedAt: x.status === "published" ? String(x.publishedAt || new Date().toISOString()).slice(0, 40) : null
+    })).filter((x:any) => x.title && x.body) : [];
     const notifications = Array.isArray(b.notifications) ? b.notifications.slice(0, 50).map((x:any) => ({
       id: String(x.id || crypto.randomUUID()).slice(0, 80),
       title: String(x.title || "").trim().slice(0, 140),
@@ -1272,10 +1284,10 @@ Deno.serve(async (req: Request) => {
       message: String(maintenanceInput.message || "The RICHEST portal is temporarily unavailable while scheduled maintenance is in progress.").trim().slice(0, 500),
       until: String(maintenanceInput.until || "").slice(0, 40)
     };
-    const content = { broadcast, news, notifications, portal, maintenance, updatedAt: new Date().toISOString() };
+    const content = { broadcast, news, noticeBoard, notifications, portal, maintenance, updatedAt: new Date().toISOString() };
     const { error } = await db.from("cbt_settings").upsert({ key:"public_site_content", value:content, updated_by:user.id, updated_at:content.updatedAt }, { onConflict:"key" });
     if (error) return out({ error: "Could not save public website content." }, 500);
-    await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"public_site_content_updated", entity_type:"public_site_content", metadata:{ newsCount:news.length, notificationCount:notifications.length, maintenanceEnabled:maintenance.enabled } });
+    await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"public_site_content_updated", entity_type:"public_site_content", metadata:{ newsCount:news.length, noticeBoardCount:noticeBoard.length, notificationCount:notifications.length, maintenanceEnabled:maintenance.enabled } });
     return out({ content });
   }
 
