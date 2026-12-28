@@ -11,7 +11,7 @@ type Content={broadcast:string;news:NewsItem[];notifications:Notice[];noticeBoar
 const empty:Content={broadcast:'',news:[],notifications:[],noticeBoard:[],portal:{heroTitle:'',heroDescription:'',aboutIntro:'',vision:'',mission:'',broadcastLabel:'COLLEGE BROADCAST'},maintenance:{enabled:false,message:'The RICHEST portal is temporarily unavailable while scheduled maintenance is in progress.',until:''}};
 const uid=()=>crypto.randomUUID();
 export default function PortalCMS({token}:{token:string}){
- const [data,setData]=useState<Content>(empty),[tab,setTab]=useState<'cms'|'portal'|'maintenance'|'news'|'feeds'|'notifications'>('cms');
+ const [data,setData]=useState<Content>(empty),[tab,setTab]=useState<'cms'|'portal'|'maintenance'|'news'|'feeds'|'notifications'|'notice-board'>('cms');
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
  const load=useCallback(async()=>{setBusy(true);setError('');try{const r=await cloudRequest('/admin/public-site-content',token);const v=r.content||{};setData({...empty,...v,portal:{...empty.portal,...v.portal},maintenance:{...empty.maintenance,...v.maintenance},news:Array.isArray(v.news)?v.news:[],notifications:Array.isArray(v.notifications)?v.notifications:[],noticeBoard:Array.isArray(v.noticeBoard)?v.noticeBoard:[]});}catch(e){setError(e instanceof Error?e.message:'Could not load portal content.');}finally{setBusy(false);}},[token]);
  useEffect(()=>{void load();},[load]);
