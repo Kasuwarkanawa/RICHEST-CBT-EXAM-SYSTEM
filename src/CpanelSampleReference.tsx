@@ -1,5 +1,5 @@
-import {useEffect,useMemo,useState} from 'react';
-import {Download,ExternalLink,FileText,RefreshCw} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {Download,FileText,Printer} from 'lucide-react';
 import {getCpanelSamples} from './cloud';
 import type {CpanelSampleCategory} from './cloud';
 import './cpanel-sample-reference.css';
@@ -26,6 +26,7 @@ function safeTemplate(source:string,fields:Record<string,string|number|null|unde
 }
 export default function CpanelSampleReference({token,category,title,fields={},tableHtml=''}:Props){
  const [sample,setSample]=useState<Sample|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[source,setSource]=useState('');
+ const iframeRef=useRef<HTMLIFrameElement>(null);
  useEffect(()=>{let alive=true;setLoading(true);setError('');setSource('');getCpanelSamples(token).then(async result=>{
   if(!alive)return;
   const found=(result.samples||[]).find((item:Sample)=>item.category===category)||null;setSample(found);
@@ -35,6 +36,6 @@ export default function CpanelSampleReference({token,category,title,fields={},ta
  if(loading)return <aside className="cpanel-sample-reference"><span>Loading {title||'sample'}…</span></aside>;
  return <aside className="cpanel-sample-reference">
   <div className="csr-head"><div><FileText size={18}/><b>{title||'Reference sample'}</b></div>{sample?.signed_url&&<a href={sample.signed_url} target="_blank" rel="noreferrer"><Download size={15}/> View / Download</a>}</div>
-  {error?<p className="csr-muted">{error}</p>:sample?<><p className="csr-meta">{sample.original_filename} · {sizeLabel(sample.file_size)} · Updated {new Date(sample.uploaded_at).toLocaleString()}</p>{source&&<><div className="csr-template-label">Editable HTML template preview</div><iframe className="csr-preview" title={(title||'Sample')+' dynamic template preview'} sandbox="allow-same-origin" srcDoc={rendered}/><p className="csr-hint">Template fields are populated from the selected record. Use {{student.name}}, {{student.reg_no}}, {{student.department}}, {{student.programme}}, {{session}}, {{semester}}, {{college.name}}, and {{results.table}} where applicable.</p></>}</>:<p className="csr-muted">No sample has been uploaded for this workspace yet. The built-in college document remains in use.</p>}
+  {error?<p className="csr-muted">{error}</p>:sample?<><p className="csr-meta">{sample.original_filename} · {sizeLabel(sample.file_size)} · Updated {new Date(sample.uploaded_at).toLocaleString()}</p>{source&&<><div className="csr-template-label">Editable HTML template preview</div><iframe ref={iframeRef} className="csr-preview" title={(title||'Sample')+' dynamic template preview'} sandbox="allow-same-origin" srcDoc={rendered}/><button type="button" className="csr-print" onClick={()=>iframeRef.current?.contentWindow?.print()}><Printer size={15}/> Print populated template</button><p className="csr-hint">Template fields are populated from the selected record. Use {{student.name}}, {{student.reg_no}}, {{student.department}}, {{student.programme}}, {{session}}, {{semester}}, {{college.name}}, and {{results.table}} where applicable.</p></>}</>:<p className="csr-muted">No sample has been uploaded for this workspace yet. The built-in college document remains in use.</p>}
  </aside>;
 }
