@@ -204,7 +204,7 @@ export default function App(){
  const [exams,setExams]=useState<Exam[]>([]),[candidates,setCandidates]=useState<Candidate[]>([]),[results,setResults]=useState<Result[]>([]);
   const [academicSectionRequest,setAcademicSectionRequest]=useState<'overview'|'packages'>('overview');
  const [gradeBands,setGradeBands]=useState<{grade:string;minimum:number|string}[]>([]);
- const [dangerBusy,setDangerBusy]=useState(false),[dangerStatus,setDangerStatus]=useState(''),[backupConfirmed,setBackupConfirmed]=useState(false);
+ const [dangerBusy,setDangerBusy]=useState(false),[dangerStatus,setDangerStatus]=useState(''),[backupConfirmed,setBackupConfirmed]=useState(false),[backupFilename,setBackupFilename]=useState('');
  const [resultExamFilter,setResultExamFilter]=useState('all');
  const [statementMode,setStatementMode]=useState<'exam'|'assessment'>('exam'),[statementAssessmentId,setStatementAssessmentId]=useState(''),[statementStudentReg,setStatementStudentReg]=useState('');
  const [statementPreviewCandidate,setStatementPreviewCandidate]=useState<Candidate|null>(null),[statementPreviewRows,setStatementPreviewRows]=useState<Result[]>([]),[printStatementResults,setPrintStatementResults]=useState<Result[]>([]);
@@ -263,7 +263,7 @@ export default function App(){
   try{
    const backup=await lanRequest('/api/admin/system/backup',{method:'POST',body:JSON.stringify({})});
    if(!backup.downloadUrl)throw new Error('Backup completed without a download link.');
-   setBackupConfirmed(false);
+   setBackupConfirmed(false);setBackupFilename(backup.filename);
    setDangerStatus('Backup ready: '+backup.filename+' · '+backup.databaseTables+' database tables · '+backup.storageFiles+' uploaded files.');
    show('Full backup created. Your download is starting.');
    window.location.assign(backup.downloadUrl);
@@ -291,8 +291,8 @@ export default function App(){
   if(!window.confirm('FINAL CONFIRMATION: permanently clear all student, staff, course, academic, admission, exam, result, finance, notice and other portal records? Super Admin access, database structure and backup archives will remain.'))return;
   setDangerBusy(true);setDangerStatus('Deleting portal records and uploaded files…');
   try{
-   const result=await lanRequest('/api/admin/system/delete-all-records',{method:'POST',body:JSON.stringify({confirmPhrase:phrase})});
-   setCandidates([]);setExams([]);setResults([]);setBackupConfirmed(false);
+   const result=await lanRequest('/api/admin/system/delete-all-records',{method:'POST',body:JSON.stringify({confirmPhrase:phrase,backupConfirmed:true,backupFilename})});
+   setCandidates([]);setExams([]);setResults([]);setBackupConfirmed(false);setBackupFilename('');
    setGradeBands([{grade:'A',minimum:70},{grade:'B',minimum:60},{grade:'C',minimum:50},{grade:'D',minimum:45},{grade:'E',minimum:40},{grade:'F',minimum:0}]);
    setDangerStatus('Portal data cleared. '+(result.deletedStorageFiles||0)+' uploaded files removed. Super Admin access remains active.'+(result.storageWarnings?.length?' Storage warnings: '+result.storageWarnings.join('; '):''));
    show('All portal records have been cleared. Super Admin access is preserved.');
