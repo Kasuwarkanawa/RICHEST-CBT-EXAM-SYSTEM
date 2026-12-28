@@ -117,8 +117,14 @@ begin
     execute 'truncate table ' || table_list || ' restart identity cascade';
   end if;
 
+  -- Remove stale course references because the course catalogue was intentionally cleared.
+  update pg_temp.richest_preserved_super_admins set assigned_course_id = null;
+
   insert into public.cbt_admin_profiles
   select * from pg_temp.richest_preserved_super_admins;
+
+  -- Recreate clean default system configuration so the empty portal remains operational.
+  perform public.richest_reset_system_settings();
 
   delete from auth.users u
   where not exists (
