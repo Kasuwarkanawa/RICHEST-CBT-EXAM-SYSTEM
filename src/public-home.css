@@ -42,3 +42,21 @@
   .richest-header-actions{gap:8px;flex:none}
 }
 .richest-hero-seal{display:none}
+
+.richest-notice-board{padding:clamp(2rem,5vw,4.5rem) max(5%,calc((100% - 1240px)/2));background:#f4f7f5}
+.richest-notice-board .richest-section-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1.5rem}
+.richest-notice-board .richest-section-heading h2{margin:.35rem 0;font-size:clamp(1.8rem,3vw,2.6rem);color:#103d2b}
+.richest-notice-board .richest-section-heading p{margin:.35rem 0;color:#52645a}
+.richest-notice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:1rem}
+.richest-notice-card{background:#fff;border:1px solid #dce7df;border-left:4px solid #0f5132;border-radius:12px;padding:1.25rem;box-shadow:0 5px 18px rgba(8,45,27,.06)}
+.richest-notice-meta{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;color:#53665b;font-size:.72rem;font-weight:800;letter-spacing:.06em}
+.richest-admission-state{padding:.35rem .55rem;border-radius:999px;background:#e7f5eb;color:#14532d;font-size:.68rem}
+.richest-admission-state.closed{background:#fce8e8;color:#991b1b}
+.richest-admission-state.in_progress{background:#fff4d6;color:#854d0e}
+.richest-notice-card h3{margin:.9rem 0 .5rem;color:#173f2d;font-size:1.2rem}
+.richest-notice-card p{color:#44564b;line-height:1.65;white-space:pre-wrap}
+.richest-notice-card small,.richest-notice-card time{display:block;color:#64756a;margin-top:.7rem;font-size:.8rem}
+.richest-notice-courses{margin-top:.8rem;color:#214a35}
+.richest-notice-courses ul{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;padding:0;margin:.5rem 0}
+.richest-notice-courses li{padding:.3rem .55rem;background:#edf5ef;border-radius:6px;font-size:.8rem}
+.richest-notice-empty{background:#fff;padding:1.2rem;border-radius:10px;color:#53645a}
