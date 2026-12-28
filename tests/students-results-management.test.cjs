@@ -214,3 +214,11 @@ test('Official examination result sheet keeps the approved header and student-co
   assert.match(sheet, /S\/N[\s\S]*FULL_NAMES[\s\S]*REG_NO[\s\S]*C\.A out of 30%[\s\S]*EXAMS out of 70%[\s\S]*TOTAL out of 100%[\s\S]*GRADE/);
   assert.doesNotMatch(sheet, /CA1|CA2|Classwork/);
 });
+
+test('Official 30/70 aggregate persists the overall total before grade calculation', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const migration = read('supabase/migrations/20261228180000_restore_official_30_70_result_policy.sql');
+  assert.match(edge, /total_score: overall\.totalScore/);
+  assert.match(migration, /new\.total_score := coalesce\(new\.ca_score, 0\) \+ coalesce\(new\.exam_score, 0\)/);
+  assert.match(migration, /pct := new\.total_score/);
+});
