@@ -2311,7 +2311,7 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_student_notice_created",entity_type:"student_notice",entity_id:data.id,metadata:{title,audienceCourseId:courseId,audienceLevel:level}});
     return out({notice:data},201);
   }
-  const noticeRoute=route.match(/^admin\\/cmis\\/notices\\/([0-9a-f-]+)$/i);
+  const noticeRoute=route.match(/^admin\/cmis\/notices\/([0-9a-f-]+)$/i);
   if(noticeRoute&&uuid(noticeRoute[1])&&req.method==="PUT"){
     const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can publish or archive student notices."},403);
     const b=await body(req),status=String(b.status||"");
