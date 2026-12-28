@@ -548,3 +548,5 @@
 @page{size:A4 portrait;margin:7mm}
 
 .academic-comment-cell{min-width:260px;max-width:460px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}.academic-comment-actions{display:flex;gap:10px;flex-wrap:wrap}.academic-comment-actions .danger{color:#a52b20}
+
+.admission-document-links{display:flex;flex-wrap:wrap;gap:8px}.admission-document-links a{color:#0f5132;text-decoration:underline;font-weight:600;font-size:12px}.admission-review-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.admission-review-actions button{border:1px solid #cbd8cf;background:#f5f8f6;border-radius:6px;padding:5px 8px;font-size:11px;color:#17412c;cursor:pointer}.admission-review-actions button:disabled{opacity:.5;cursor:wait}.academic-table td textarea[aria-label^="Review note"]{width:150px;min-height:48px;border:1px solid #d2ddd5;border-radius:6px;padding:6px;font:inherit;font-size:11px}
