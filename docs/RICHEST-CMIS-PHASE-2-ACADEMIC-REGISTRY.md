@@ -6,7 +6,7 @@ Main-branch baseline: PR #131 merge `5af7ec0bd72cebbbb0d2c8bdf378b81362d4e881`
 
 ## 1. Safety boundary
 
-This is a read-only production audit and design record. No production data or schema was changed. Do not copy, delete, or migrate active CBT records into the legacy academic tables until a reviewed mapping, backup, reconciliation plan, and rollback are in place. Preserve the current C/A 20 + Exam 80 result policy and existing CHEW curriculum.
+This is a read-only production audit and design record. No production data or schema was changed. Do not copy, delete, or migrate active CBT records into the legacy academic tables until a reviewed mapping, backup, reconciliation plan, and rollback are in place. Preserve the current C/A 30 + Exam 70 result policy and existing CHEW curriculum.
 
 ## 2. Current authoritative stores
 
@@ -83,7 +83,7 @@ Compatibility strategy:
 4. Design unique constraints, foreign keys, RLS/grants and endpoint permission checks for every new master entity.
 5. Prepare migration and rollback plans; take and verify a production backup before any production schema/data change.
 6. Test student registration, subject enrolment, assessment setup, CBT package generation, score entry, result publication and printing in staging.
-7. Verify 2025/2026 and 100L/200L/300L behaviour; preserve C/A 20 + Exam 80.
+7. Verify 2025/2026 and 100L/200L/300L behaviour; preserve C/A 30 + Exam 70.
 
 ## 7. Acceptance criteria
 
