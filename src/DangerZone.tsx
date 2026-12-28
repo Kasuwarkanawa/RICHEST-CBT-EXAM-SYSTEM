@@ -24,6 +24,7 @@ export default function DangerZone({token,role,localAdminMode=false}:Props){
    }else{
     setMessage('All school records have been cleared. The current Super Admin account remains available for the new owner setup.');
     setConfirmText('');
+    window.setTimeout(()=>window.location.reload(),1200);
    }
   }catch(error){setMessage(error instanceof Error?error.message:'The requested operation failed. No success was confirmed.');}
   finally{setBusy('');}
