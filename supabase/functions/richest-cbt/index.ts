@@ -1230,12 +1230,6 @@ Deno.serve(async (req: Request) => {
     return out({ students: profileRows });
   }
 
-  if (route === "admin/public-site-content" && req.method === "GET") {
-    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can manage public website content." }, 403);
-    const { data, error } = await db.from("cbt_settings").select("value").eq("key", "public_site_content").maybeSingle();
-    if (error) return out({ error: "Could not load public website content." }, 500);
-    return out({ content: data?.value || {} });
-  }
   if (route === "admin/public-site-content" && (req.method === "GET" || req.method === "PUT")) {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can manage public website content and maintenance mode." }, 403);
     if (req.method === "GET") {
