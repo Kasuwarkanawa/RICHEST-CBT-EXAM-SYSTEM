@@ -278,7 +278,7 @@ export default function App(){
   setDangerBusy(true);setDangerStatus('Restoring default system settings…');
   try{
    await lanRequest('/api/admin/system/reset-settings',{method:'POST',body:JSON.stringify({adminPassword})});
-   setGradeBands([{grade:'A',minimum:70},{grade:'B',minimum:60},{grade:'C',minimum:50},{grade:'D',minimum:45},{grade:'E',minimum:40},{grade:'F',minimum:0}]);
+   setGradeBands([]);
    const site=await getPublicSiteContent(true).catch(()=>null);
    if(site)setSiteMaintenance(site.content?.maintenance||{enabled:false});
    setDangerStatus('System settings restored. Existing portal records were preserved.');
@@ -297,7 +297,7 @@ export default function App(){
   try{
    const result=await lanRequest('/api/admin/system/delete-all-records',{method:'POST',body:JSON.stringify({confirmPhrase:phrase,backupConfirmed:true,backupFilename,adminPassword})});
    setCandidates([]);setExams([]);setResults([]);setBackupConfirmed(false);setBackupFilename('');
-   setGradeBands([{grade:'A',minimum:70},{grade:'B',minimum:60},{grade:'C',minimum:50},{grade:'D',minimum:45},{grade:'E',minimum:40},{grade:'F',minimum:0}]);
+   setGradeBands([]);
    setDangerStatus('Portal data cleared. '+(result.deletedStorageFiles||0)+' uploaded files removed. Super Admin access remains active.'+(result.storageWarnings?.length?' Storage warnings: '+result.storageWarnings.join('; '):''));
    show('All portal records have been cleared. Super Admin access is preserved.');
   }catch(error){setDangerStatus('Delete failed: '+(error instanceof Error?error.message:'Unknown error'));show(error instanceof Error?error.message:'Could not clear portal records.');}
