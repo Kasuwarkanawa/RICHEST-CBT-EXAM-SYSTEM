@@ -2288,7 +2288,7 @@ Deno.serve(async (req: Request) => {
     return out({ gradeBands: bands });
   }
 
-  const dangerZoneRoute = route.match(/^admin\\/danger-zone\\/(backup|reset-settings|delete-all)$/);
+  const dangerZoneRoute = route.match(/^admin\/danger-zone\/(backup|reset-settings|delete-all)$/);
   if (req.method === "POST" && dangerZoneRoute) {
     if (user.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can use Danger Zone operations."},403);
     const action=dangerZoneRoute[1];
