@@ -76,3 +76,14 @@ test('Student Portal exposes only the signed-in candidate CBT attempt results se
   assert.ok(portal.includes('data.scores.map'));
   assert.ok(portal.includes("data.accessType!=='scratch_card'"));
 });
+
+test('Student Portal response preserves CBT attempt results instead of overwriting scores with an empty array', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const start = edge.indexOf('const cbtResultsResult=accessType==="student_pin"');
+  const end = edge.indexOf('if(req.method==="GET"&&route==="student/admission-letter")', start);
+  assert.ok(start >= 0 && end > start, 'student portal response block exists');
+  const response = edge.slice(start, end);
+  assert.match(response, /scores:cbtResults/);
+  assert.doesNotMatch(response, /scores:\[\]/);
+  assert.equal((response.match(/scores:/g) || []).length, 1, 'response must define scores exactly once');
+});
