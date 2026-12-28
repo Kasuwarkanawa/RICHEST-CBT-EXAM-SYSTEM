@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import JSZip from "npm:jszip@3.10.1";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -882,6 +883,146 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if (route.startsWith("admin/system/")) {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can use Danger Zone controls." }, 403);
+
+    if (route === "admin/system/backup" && req.method === "POST") {
+      const { data: databaseBackup, error: backupError } = await db.rpc("richest_export_all_public_data");
+      if (backupError || !databaseBackup) return out({ error: "Database backup could not be prepared: " + (backupError?.message || "unknown error") }, 500);
+
+      const zip = new JSZip();
+      zip.file("database.json", JSON.stringify(databaseBackup, null, 2));
+      const authUsers: any[] = [];
+      for (let page = 1; page <= 100; page++) {
+        const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+        if (error) return out({ error: "Could not include account metadata in the backup." }, 500);
+        const batch = data.users || [];
+        authUsers.push(...batch.map((account: any) => ({
+          id: account.id, email: account.email || null, phone: account.phone || null,
+          created_at: account.created_at || null, last_sign_in_at: account.last_sign_in_at || null,
+          user_metadata: account.user_metadata || {}, app_metadata: account.app_metadata || {}
+        })));
+        if (batch.length < 1000) break;
+      }
+      zip.file("auth-accounts.json", JSON.stringify(authUsers, null, 2));
+
+      const storageManifest: any[] = [];
+      const { data: buckets, error: bucketsError } = await db.storage.listBuckets();
+      if (bucketsError) return out({ error: "Could not list uploaded files for backup." }, 500);
+      const addFolder = async (bucket: string, folder: string): Promise<void> => {
+        let offset = 0;
+        while (true) {
+          const { data: entries, error } = await db.storage.from(bucket).list(folder, {
+            limit: 100, offset, sortBy: { column: "name", order: "asc" }
+          });
+          if (error) throw new Error("Storage backup failed for " + bucket + "/" + folder + ": " + error.message);
+          for (const entry of entries || []) {
+            const objectPath = folder ? folder + "/" + entry.name : entry.name;
+            if (!entry.id && !entry.metadata) {
+              await addFolder(bucket, objectPath);
+              continue;
+            }
+            const { data: file, error: downloadError } = await db.storage.from(bucket).download(objectPath);
+            if (downloadError || !file) throw new Error("Could not back up file " + bucket + "/" + objectPath);
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            zip.file("storage/" + bucket + "/" + objectPath, bytes);
+            storageManifest.push({ bucket, path: objectPath, size: bytes.byteLength, contentType: entry.metadata?.mimetype || file.type || "application/octet-stream" });
+          }
+          if (!entries || entries.length < 100) break;
+          offset += entries.length;
+        }
+      };
+      try {
+        for (const bucket of buckets || []) {
+          if (bucket.name === "system-backups") continue;
+          await addFolder(bucket.name, "");
+        }
+      } catch (error) {
+        return out({ error: error instanceof Error ? error.message : "Could not include all uploaded files in the backup." }, 500);
+      }
+      zip.file("storage-manifest.json", JSON.stringify(storageManifest, null, 2));
+      zip.file("RESTORE-NOTES.txt",
+        "RICHEST CBT full backup. database.json contains all public-schema records. auth-accounts.json contains account metadata only; passwords and active sessions are never exported. The storage/ directory contains uploaded file bytes. Restore using a compatible RICHEST CBT schema and review account access before reopening the portal.\n");
+      const archive = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 5 } });
+      const filename = "richest-full-backup-" + new Date().toISOString().replace(/[:.]/g, "-") + ".zip";
+      const { error: uploadError } = await db.storage.from("system-backups").upload(filename, archive, {
+        contentType: "application/zip", upsert: false, cacheControl: "0"
+      });
+      if (uploadError) return out({ error: "Backup archive could not be saved: " + uploadError.message }, 500);
+      const { data: signed, error: signedError } = await db.storage.from("system-backups").createSignedUrl(filename, 86400, { download: filename });
+      if (signedError || !signed?.signedUrl) return out({ error: "Backup was created, but a download link could not be generated." }, 500);
+      return out({ success: true, filename, downloadUrl: signed.signedUrl, size: archive.byteLength, databaseTables: Object.keys(databaseBackup.database || {}).length, storageFiles: storageManifest.length, authAccounts: authUsers.length });
+    }
+
+    if (route === "admin/system/reset-settings" && req.method === "POST") {
+      const { data, error } = await db.rpc("richest_reset_system_settings");
+      if (error) return out({ error: "System settings could not be reset: " + error.message }, 500);
+      await db.from("cbt_audit_logs").insert({
+        actor_id: user.id, action: "system_settings_reset", entity_type: "system_settings",
+        metadata: { source: "CPanel Danger Zone" }
+      });
+      return out({ success: true, result: data });
+    }
+
+    if (route === "admin/system/delete-all-records" && req.method === "POST") {
+      const b = await body(req);
+      if (String(b.confirmPhrase || "") !== "DELETE ALL RECORDS") {
+        return out({ error: "Confirmation phrase does not match. No records were deleted." }, 400);
+      }
+      const { data: retainedProfiles } = await db.from("cbt_admin_profiles")
+        .select("user_id,photo_path").eq("role", "super_admin");
+      if (!retainedProfiles?.length) return out({ error: "No Super Admin account is available to preserve. Deletion was cancelled." }, 409);
+      const retainedAvatarPaths = new Set((retainedProfiles || []).map((p: any) => p.photo_path).filter(Boolean));
+
+      const { data: deletionResult, error: deletionError } = await db.rpc("richest_delete_all_records");
+      if (deletionError || !deletionResult?.success) {
+        return out({ error: "Database records were not cleared: " + (deletionError?.message || "database rejected the operation") }, 500);
+      }
+
+      const storageFailures: string[] = [];
+      let deletedFiles = 0;
+      const { data: buckets, error: bucketsError } = await db.storage.listBuckets();
+      if (bucketsError) storageFailures.push("Could not list storage buckets: " + bucketsError.message);
+      const removeFolder = async (bucket: string, folder: string): Promise<void> => {
+        let offset = 0;
+        while (true) {
+          const { data: entries, error } = await db.storage.from(bucket).list(folder, { limit: 100, offset });
+          if (error) throw new Error(error.message);
+          const filePaths: string[] = [];
+          for (const entry of entries || []) {
+            const objectPath = folder ? folder + "/" + entry.name : entry.name;
+            if (!entry.id && !entry.metadata) {
+              await removeFolder(bucket, objectPath);
+            } else if (!(bucket === "officer-avatars" && retainedAvatarPaths.has(objectPath))) {
+              filePaths.push(objectPath);
+            }
+          }
+          for (let i = 0; i < filePaths.length; i += 100) {
+            const batch = filePaths.slice(i, i + 100);
+            const { error: removeError } = await db.storage.from(bucket).remove(batch);
+            if (removeError) throw new Error(removeError.message);
+            deletedFiles += batch.length;
+          }
+          if (!entries || entries.length < 100) break;
+          offset += entries.length;
+        }
+      };
+      for (const bucket of buckets || []) {
+        if (bucket.name === "system-backups") continue;
+        try { await removeFolder(bucket.name, ""); }
+        catch (error) { storageFailures.push(bucket.name + ": " + (error instanceof Error ? error.message : "cleanup failed")); }
+      }
+      return out({
+        success: true,
+        result: deletionResult,
+        deletedStorageFiles: deletedFiles,
+        storageWarnings: storageFailures,
+        preserved: "Super Admin account(s), database schema and private backup archives"
+      });
+    }
+    return out({ error: "Unknown Danger Zone action." }, 404);
+  }
+
   const sampleCategories = ["timetable","admission-letter","statement-of-results","students-results"];
   const sampleRoute = route.match(/^admin\/samples(?:\/([a-z-]+))?$/);
   if (sampleRoute && (req.method === "GET" || req.method === "POST")) {
