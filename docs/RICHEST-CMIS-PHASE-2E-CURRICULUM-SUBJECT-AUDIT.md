@@ -43,7 +43,7 @@ The CHEW `All Sessions` rows must not be automatically copied or rewritten as 20
 ## Data and academic-policy constraints
 1. Do not infer faculty, department, programme, regulation, intake batch, semester catalogue or course-to-programme relationships from abbreviations alone.
 2. Do not create placeholder curriculum subjects or populate the Basic Studies (BCH) curriculum. BCH subject details remain blank until officially supplied.
-3. Preserve the existing 20/80 assessment policy in the CBT result pipeline: C/A 20 + Exam 80 = Total 100. Normalized subject maximum fields must be explicitly aligned to institutional policy before any result integration.
+3. Preserve the existing 30/70 assessment policy in the CBT result pipeline: C/A 30 + Exam 70 = Total 100. Normalized subject maximum fields must be explicitly aligned to institutional policy before any result integration.
 4. Distinguish academic session (e.g. 2025/2026) from student intake batch. They are not interchangeable.
 5. A programme's duration in semesters does not itself authorize automatic semester creation or subject assignment.
 6. Do not map existing `cbt_courses` or `cbt_subjects` to normalized IDs by name/code heuristics without a reviewed, one-to-one mapping report.
