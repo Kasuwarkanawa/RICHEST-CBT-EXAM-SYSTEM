@@ -279,6 +279,47 @@ async function admin(req: Request) {
   const { data } = await db.from("cbt_admin_profiles").select("*").eq("user_id", user.id).eq("status", "active").maybeSingle();
   return data ? { ...user, cbtProfile: data } : null;
 }
+async function listAllStoragePaths(bucket: string, folder = ""): Promise<string[]> {
+ const paths: string[]=[]; let offset=0;
+ while(true){
+  const {data,error}=await db.storage.from(bucket).list(folder,{limit:1000,offset});
+  if(error)throw new Error("Could not list Storage files in "+bucket+": "+error.message);
+  const entries=data||[];
+  for(const entry of entries as any[]){
+   const path=folder?folder+"/"+entry.name:entry.name;
+   if(!entry.id&&!entry.metadata)paths.push(...await listAllStoragePaths(bucket,path));else paths.push(path);
+  }
+  if(entries.length<1000)break; offset+=entries.length;
+ }
+ return paths;
+}
+async function listAllAuthUsers():Promise<any[]>{
+ const users:any[]=[];let page=1;
+ while(true){const {data,error}=await db.auth.admin.listUsers({page,perPage:1000});if(error)throw new Error("Could not list Auth accounts: "+error.message);const batch=data?.users||[];users.push(...batch);if(batch.length<1000)break;page+=1;}
+ return users;
+}
+function bytesToBase64(bytes:Uint8Array):string{
+ let binary="";for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));return btoa(binary);
+}
+async function createFullPortalBackup(){
+ const {data:database,error:databaseError}=await db.rpc("richest_admin_export_all_data");if(databaseError)throw new Error("Database backup failed: "+databaseError.message);
+ const {data:buckets,error:bucketError}=await db.storage.listBuckets();if(bucketError)throw new Error("Could not list Storage buckets: "+bucketError.message);
+ const storage:any[]=[];let totalBytes=0;
+ for(const bucket of buckets||[]){const paths=await listAllStoragePaths(bucket.name);for(const path of paths){
+  const {data:file,error}=await db.storage.from(bucket.name).download(path);if(error||!file)throw new Error("Could not include Storage file "+bucket.name+"/"+path+" in backup.");
+  const bytes=new Uint8Array(await file.arrayBuffer());totalBytes+=bytes.byteLength;
+  if(totalBytes>80*1024*1024)throw new Error("Full backup exceeds the 80 MB browser-export limit. No partial backup was created.");
+  storage.push({bucket:bucket.name,path,size:bytes.byteLength,contentType:file.type||"application/octet-stream",base64:bytesToBase64(bytes)});
+ }}
+ const authUsers=await listAllAuthUsers();
+ return {format:"RICHEST_FULL_PORTAL_BACKUP_V1",generatedAt:new Date().toISOString(),database,authUsers:authUsers.map((a:any)=>({id:a.id,email:a.email||null,phone:a.phone||null,created_at:a.created_at||null,confirmed_at:a.confirmed_at||null,last_sign_in_at:a.last_sign_in_at||null,app_metadata:a.app_metadata||{},user_metadata:a.user_metadata||{}})),storage};
+}
+async function removeAllPortalStorageFiles():Promise<number>{
+ const {data:buckets,error}=await db.storage.listBuckets();if(error)throw new Error("Could not inspect Storage buckets: "+error.message);let removed=0;
+ for(const bucket of buckets||[]){const paths=await listAllStoragePaths(bucket.name);for(let offset=0;offset<paths.length;offset+=100){const {error:removeError}=await db.storage.from(bucket.name).remove(paths.slice(offset,offset+100));if(removeError)throw new Error("Could not clear Storage bucket "+bucket.name+": "+removeError.message);removed+=Math.min(100,paths.length-offset);}}
+ return removed;
+}
+
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: ["students", "courses", "assessments", "results", "admissions", "cbt"],
   exam_officer: ["students", "assessments", "results", "cbt"],
@@ -882,6 +923,27 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if(route.startsWith("admin/danger-zone/")){
+   if(user.cbtProfile.role!=="super_admin"||user.cbtProfile.status!=="active")return out({error:"Only the active Super Admin can use Danger Zone."},403);
+   if(req.method==="GET"&&route==="admin/danger-zone/backup"){
+    try{return out({backup:await createFullPortalBackup()});}catch(error){return out({error:error instanceof Error?error.message:"Full backup could not be completed."},500);}
+   }
+   if(req.method==="POST"&&route==="admin/danger-zone/reset-settings"){
+    const b=await body(req);if(b.confirmation!=="RESET SYSTEM SETTINGS")return out({error:"Type RESET SYSTEM SETTINGS exactly to confirm."},400);
+    const {data,error}=await db.rpc("richest_admin_reset_system_settings",{p_actor_id:user.id});if(error)return out({error:"System settings were not reset: "+error.message},500);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"danger_zone_system_settings_reset",entity_type:"system_settings",metadata:{reset:true}});
+    return out({ok:true,result:data});
+   }
+   if(req.method==="POST"&&route==="admin/danger-zone/delete-all-records"){
+    const b=await body(req);if(b.confirmation!=="DELETE ALL RECORDS"||b.backupConfirmed!==true)return out({error:"A completed backup acknowledgement and exact DELETE ALL RECORDS confirmation are required."},400);
+    let storageObjectsDeleted=0;try{storageObjectsDeleted=await removeAllPortalStorageFiles();}catch(error){return out({error:error instanceof Error?error.message:"Storage cleanup failed. Database records were not cleared."},500);}
+    const {data:cleared,error:clearError}=await db.rpc("richest_admin_delete_all_records",{p_keep_user_id:user.id});if(clearError)return out({error:"Storage files were cleared, but database records were not cleared: "+clearError.message},500);
+    const accounts=await listAllAuthUsers();const authDeleteErrors:string[]=[];let authUsersDeleted=0;
+    for(const account of accounts){if(account.id===user.id)continue;const {error}=await db.auth.admin.deleteUser(account.id);if(error)authDeleteErrors.push(String(account.email||account.id)+": "+error.message);else authUsersDeleted+=1;}
+    return out({ok:true,databaseCleared:true,storageObjectsDeleted,authUsersDeleted,complete:authDeleteErrors.length===0,authDeleteErrors,result:cleared},authDeleteErrors.length?207:200);
+   }
+   return out({error:"Danger Zone action not found."},404);
+  }
   const sampleCategories = ["timetable","admission-letter","statement-of-results","students-results"];
   const sampleRoute = route.match(/^admin\/samples(?:\/([a-z-]+))?$/);
   if (sampleRoute && (req.method === "GET" || req.method === "POST")) {
