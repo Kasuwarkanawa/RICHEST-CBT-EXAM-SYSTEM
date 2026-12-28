@@ -2949,5 +2949,50 @@ Deno.serve(async (req: Request) => {
     return out({payment:data});
   }
 
+  if (req.method === "POST" && route === "public/admission-applications") {
+    const b=await body(req),first=String(b.firstName||"").trim(),middle=String(b.middleName||"").trim(),last=String(b.lastName||"").trim(),phone=String(b.phone||"").trim(),email=String(b.email||"").trim().toLowerCase(),courseId=String(b.courseId||"");
+    if(first.length<2||first.length>80||last.length<2||last.length>80||phone.length<7||phone.length>40||email.length>254||!/^\\S+@\\S+\\.\\S+$/.test(email)||!uuid(courseId))return out({error:"Enter valid names, phone, email and programme."},400);
+    if(middle.length>80||String(b.address||"").length>500||String(b.note||"").length>1000||String(b.qualification||"").length>120||String(b.examDetails||"").length>1000)return out({error:"One or more application fields exceed the permitted length."},400);
+    const {data:course,error:courseError}=await db.from("cbt_courses").select("id,name,code").eq("id",courseId).eq("is_active",true).maybeSingle();
+    if(courseError||!course)return out({error:"The selected programme is not currently available."},400);
+    const address=req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||"unknown";
+    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(address+"|"+(req.headers.get("user-agent")||"browser")));
+    const fingerprint=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+    const since=new Date(Date.now()-24*60*60*1000).toISOString();
+    const {count, error:rateError}=await db.from("cbt_admission_applications").select("id",{count:"exact",head:true}).eq("client_fingerprint",fingerprint).gte("created_at",since);
+    if(rateError)return out({error:"Admissions service is temporarily unavailable."},503);
+    if((count||0)>=3)return out({error:"Application limit reached. Please contact the Admissions Office."},429);
+    const documents=Array.isArray(b.documents)?b.documents:[];
+    if(documents.length>5)return out({error:"Upload no more than five supporting documents."},400);
+    const applicationNo="HRGCHST-APP-"+new Date().getUTCFullYear()+"-"+Array.from(crypto.getRandomValues(new Uint8Array(5))).map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
+    const paths:string[]=[];
+    for(let i=0;i<documents.length;i++){
+      const doc=documents[i]||{},mime=String(doc.mime||""),name=String(doc.name||"document").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,100),encoded=String(doc.base64||"");
+      if(!["image/jpeg","image/png","image/webp","application/pdf"].includes(mime)||!encoded||encoded.length>4194304){await db.storage.from("admission-applications").remove(paths);return out({error:"Each document must be a PDF, JPG, PNG or WEBP file no larger than 3 MB."},400);}
+      let bytes:Uint8Array;try{bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));}catch{await db.storage.from("admission-applications").remove(paths);return out({error:"A supporting document could not be read."},400);}
+      if(bytes.length>3145728){await db.storage.from("admission-applications").remove(paths);return out({error:"Each supporting document must be 3 MB or smaller."},400);}
+      const path=applicationNo+"/"+(i+1)+"-"+name;
+      const {error:uploadError}=await db.storage.from("admission-applications").upload(path,bytes,{contentType:mime,upsert:false});
+      if(uploadError){await db.storage.from("admission-applications").remove(paths);return out({error:"Could not securely store an uploaded document. Please retry."},500);}
+      paths.push(path);
+    }
+    const {data,error}=await db.from("cbt_admission_applications").insert({
+      application_no:applicationNo,applicant_first_name:first,applicant_middle_name:middle||null,applicant_last_name:last,
+      date_of_birth:b.dob||null,gender:["Female","Male","Prefer not to say"].includes(String(b.gender))?b.gender:null,
+      phone_number:phone,email,state_of_origin:String(b.state||"").slice(0,80)||null,lga:String(b.lga||"").slice(0,100)||null,
+      address:String(b.address||"").slice(0,500)||null,course_id:courseId,qualification:String(b.qualification||"").slice(0,120)||null,
+      examination_details:[String(b.examDetails||"").slice(0,1000)].filter(Boolean),document_paths:paths,applicant_note:String(b.note||"").slice(0,1000)||null,client_fingerprint:fingerprint
+    }).select("application_no").single();
+    if(error){await db.storage.from("admission-applications").remove(paths);return out({error:"Application could not be saved. Please try again."},500);}
+    await db.from("cbt_audit_logs").insert({action:"new_admission_application_submitted",entity_type:"admission_application",entity_id:applicationNo,metadata:{courseId,documentCount:paths.length}});
+    return out({ok:true,applicationNo:data.application_no,message:"Application submitted successfully. Keep your application number to check its status."},201);
+  }
+  if (req.method === "POST" && route === "public/admission-applications/status") {
+    const b=await body(req),applicationNo=String(b.applicationNo||"").trim().toUpperCase(),email=String(b.email||"").trim().toLowerCase();
+    if(!/^HRGCHST-APP-\\d{4}-[A-F0-9]{10}$/.test(applicationNo)||!/^\\S+@\\S+\\.\\S+$/.test(email))return out({error:"Enter a valid application number and email address."},400);
+    const {data,error}=await db.from("cbt_admission_applications").select("application_no,status,review_note,created_at,cbt_courses(name,code)").eq("application_no",applicationNo).eq("email",email).maybeSingle();
+    if(error||!data)return out({error:"No application matched those details."},404);
+    return out({application:{applicationNo:data.application_no,status:data.status,reviewNote:data.review_note||"",submittedAt:data.created_at,programme:data.cbt_courses?.name||""}});
+  }
   return out({ error: "Unknown RICHEST CBT API route." }, 404);
 });

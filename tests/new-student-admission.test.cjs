@@ -1,0 +1,45 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.join(__dirname,'..');
+const app=fs.readFileSync(path.join(root,'src','App.tsx'),'utf8');
+const form=fs.readFileSync(path.join(root,'src','AdmissionApplication.tsx'),'utf8');
+const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
+const migration=fs.readFileSync(path.join(root,'supabase','migrations','20261228120000_new_student_admission_applications.sql'),'utf8');
+const returning=fs.readFileSync(path.join(root,'src','StudentRegistration.tsx'),'utf8');
+test('new applicants use a separate application screen from returning student registration',()=>{
+ assert.match(app,/AdmissionApplication=lazy\(\(\)=>import\('\.\/AdmissionApplication'\)\)/);
+ assert.match(app,/AdmissionApplication onBack=/);
+ assert.match(returning,/Use the registration number already issued by the College/);
+ assert.match(form,/This form is for new applicants only/);
+});
+test('new admission form loads active college courses and captures applicant contact and programme',()=>{
+ assert.match(form,/studentRequest\('\/public\/courses'\)/);
+ assert.match(form,/studentRequest\('\/public\/admission-applications'/);
+ for(const field of ['firstName','lastName','phone','email','courseId'])assert.ok(form.includes(field),field);
+});
+test('new admission supporting documents are limited and submitted to private storage',()=>{
+ assert.match(form,/documents/);
+ assert.match(form,/3 MB/);
+ assert.match(migration,/create table if not exists public\.cbt_admission_applications/);
+ assert.match(migration,/public\.false|false/);
+ assert.match(migration,/admission-applications/);
+ assert.match(api,/db\.storage\.from\("admission-applications"\)\.upload/);
+});
+test('public application submission validates programme, input lengths and applies rate limits',()=>{
+ assert.match(api,/route === "public\/admission-applications"/);
+ assert.match(api,/\.eq\("is_active",true\)/);
+ assert.match(api,/count\|\|0\)>=3|count\|\|0\) >= 3/);
+ assert.match(api,/application_no:applicationNo/);
+});
+test('applicants can check status only with matching application number and email',()=>{
+ assert.match(form,/studentRequest\('\/public\/admission-applications\/status'/);
+ assert.match(api,/route === "public\/admission-applications\/status"/);
+ assert.match(api,/\.eq\("application_no",applicationNo\)\.eq\("email",email\)/);
+});
+test('admission application records are private and not directly accessible to public clients',()=>{
+ assert.match(migration,/enable row level security/i);
+ assert.match(migration,/revoke all on public\.cbt_admission_applications from anon, authenticated/i);
+ assert.match(migration,/grant all on public\.cbt_admission_applications to service_role/i);
+});
