@@ -3,7 +3,7 @@ create table if not exists public.cbt_admission_applications (
  first_name text not null, middle_name text not null default '', last_name text not null,
  date_of_birth date not null, gender text not null, phone_number text not null, email text not null,
  residential_address text not null, guardian_name text not null, guardian_phone text not null,
- course_id uuid not null references public.cbt_courses(id), entry_level text not null, academic_session text not null default '',
+ course_id uuid not null references public.cbt_courses(id), entry_level text not null, academic_session text not null default '', admission_intake text not null,
  qualification text not null, examination_type text not null, examination_number text not null, examination_year integer not null,
  passport_path text not null, result_path text not null,
  status text not null default 'submitted' check (status in ('submitted','under_review','accepted','rejected')),
