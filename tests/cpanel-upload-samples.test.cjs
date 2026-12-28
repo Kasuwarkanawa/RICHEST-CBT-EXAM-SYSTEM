@@ -52,5 +52,6 @@ test('uploaded samples are wired into the matching operational workspaces',()=>{
  assert.match(reference,/safeTemplate/);
  assert.doesNotMatch(student,/College Document Samples/);
  assert.doesNotMatch(student,/sample\.signed_url/);
+ // Uploaded sample files remain available to operational workspaces, not student login payloads.
  assert.doesNotMatch(read('supabase/functions/richest-cbt/index.ts'),/studentSamples/);
 });
