@@ -218,3 +218,17 @@ export async function uploadStudentPassportPhoto(studentId: string, file: File, 
   if (!response.ok) throw new Error(data.error || 'Passport photo upload failed.');
   return data as { student: any };
 }
+
+export type CpanelSampleCategory = 'timetable'|'admission-letter'|'statement-of-results'|'students-results';
+export async function uploadCpanelSample(category:CpanelSampleCategory,file:File,token:string){
+ const response=await fetch(CBT_API+'/admin/samples/'+category,{
+  method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':file.type,'x-sample-name':encodeURIComponent(file.name)},
+  body:file,cache:'no-store'
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||'Sample upload failed.');
+ return data as {sample:any};
+}
+export async function getCpanelSamples(token:string){
+ return await cloudRequest('/admin/samples',token) as {samples:any[]};
+}
