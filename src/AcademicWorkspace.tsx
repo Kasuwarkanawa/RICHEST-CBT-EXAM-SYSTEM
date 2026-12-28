@@ -4,7 +4,7 @@ import { Activity, BookOpen, ClipboardCheck, FileBadge, FileText, GraduationCap,
 import { cloudRequest, subscribeAcademicChanges, uploadOfficerAvatar } from './cloud';
 import './academic.css';
 
-type Section = 'overview' | 'registry' | 'students' | 'courses' | 'assessments' | 'packages' | 'results' | 'admissions' | 'officers' | 'admins' | 'settings';
+type Section = 'overview' | 'registry' | 'students' | 'pin-management' | 'courses' | 'assessments' | 'packages' | 'results' | 'admissions' | 'officers' | 'admins' | 'settings';
 type Student = { id:string; regNo:string; name:string; department:string; courseOfStudy:string; level:string; session:string; academicYear:string; photo?:string; isActive:boolean };
 type Course = { id:string; code:string; name:string; department:string; description:string; levels:string[]; is_active:boolean; faculty_name?:string|null; department_code?:string|null; official_programme_code?:string|null; qualification?:string|null; duration_years?:number|null };
 type Assessment = { id:string; title:string; assessment_type:string; course_id:string; level:string; academic_session:string; semester:string; duration_minutes:number|null; max_marks:number; status:string; cbt_questions?:{text:string;options:string[];answer:number}[]; cbt_package_status?:string };
@@ -28,7 +28,7 @@ const moneyDate=(v:string)=>v?new Date(v).toLocaleDateString('en-GB'):'—';
 function parseStudentCsv(source:string):string[][]{const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;for(let i=0;i<source.length;i++){const ch=source[i];if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"'&&cell.length===0)quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&source[i+1]==='\n')i++;row.push(cell);if(row.some(v=>v.trim()))rows.push(row);row=[];cell='';}else cell+=ch;}row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;}
 
 export default function AcademicWorkspace({token,localAdminMode=false,initialSection='overview'}:{token:string;localAdminMode?:boolean;initialSection?:'overview'|'packages'}){
- const [section,setSection]=useState<Section>(()=>{const saved=sessionStorage.getItem('richest-academic-section') as Section|null;return initialSection==='packages'?'packages':saved&&['overview','registry','students','courses','assessments','packages','results','admissions','officers','admins','settings'].includes(saved)?saved:'overview';});
+ const [section,setSection]=useState<Section>(()=>{const saved=sessionStorage.getItem('richest-academic-section') as Section|null;return initialSection==='packages'?'packages':saved&&['overview','registry','students','pin-management','courses','assessments','packages','results','admissions','officers','admins','settings'].includes(saved)?saved:'overview';});
  useEffect(()=>{if(initialSection==='packages')setSection('packages');},[initialSection]);
  const [data,setData]=useState<WorkspaceData>(emptyData);
  const [departments,setDepartments]=useState<string[]>([]);
@@ -108,6 +108,11 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  const [registrationCreateBusy,setRegistrationCreateBusy]=useState(false);
  const [registrationDecisionNotes,setRegistrationDecisionNotes]=useState<Record<string,string>>({});
  const [registrationDecisionBusy,setRegistrationDecisionBusy]=useState<string|null>(null);
+ const [studentPinRecords,setStudentPinRecords]=useState<{id:string;regNo:string;name:string;department:string;course:string;level:string;session:string;pinStatus:string;isActive:boolean}[]>([]);
+ const [studentPinLoading,setStudentPinLoading]=useState(false);
+ const [studentPinSearch,setStudentPinSearch]=useState('');
+ const [studentPinBusy,setStudentPinBusy]=useState<string|null>(null);
+ const [issuedPinCredentials,setIssuedPinCredentials]=useState<{regNo:string;name:string;temporaryPin:string;department?:string;course?:string;level?:string}[]>([]);
 
 
  const loadData=useCallback(async(showLoading=false)=>{
@@ -134,6 +139,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
 
  useEffect(()=>{if(section!=='admissions'||!token||localAdminMode||!data.permissions.admissions)return;let active=true;setAdmissionApplicationsLoading(true);const params=new URLSearchParams();if(admissionApplicationStatus!=='all')params.set('status',admissionApplicationStatus);if(admissionApplicationSearch.trim())params.set('search',admissionApplicationSearch.trim());void cloudRequest('/admin/admission-applications?'+params.toString(),token).then(r=>{if(active)setAdmissionApplications(Array.isArray(r.applications)?r.applications:[])}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Could not load admission applications.')}).finally(()=>{if(active)setAdmissionApplicationsLoading(false)});return()=>{active=false}},[section,token,localAdminMode,data.permissions.admissions,admissionApplicationStatus,admissionApplicationSearch]);
  useEffect(()=>{sessionStorage.setItem('richest-academic-section',section);},[section]);
+ useEffect(()=>{if(section!=='pin-management'||!token||localAdminMode||!data.permissions.students)return;let active=true;setStudentPinLoading(true);void cloudRequest('/admin/student-pins',token).then(r=>{if(active)setStudentPinRecords(Array.isArray(r.students)?r.students:[])}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Could not load student PIN records.')}).finally(()=>{if(active)setStudentPinLoading(false)});return()=>{active=false}},[section,token,localAdminMode,data.permissions.students]);
  useEffect(()=>{if(openMenu)sessionStorage.setItem('richest-academic-menu',openMenu);},[openMenu]);
  useEffect(()=>{
   if(!token||localAdminMode){setLoading(false);return;}
@@ -193,6 +199,26 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
   const csv='registration_number,full_name,course,level,session,academic_year,photo_url';
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   const anchor=document.createElement('a');anchor.href=url;anchor.download='RICHEST-student-register-template.csv';anchor.click();URL.revokeObjectURL(url);
+ };
+ const resetStudentPin=async(student:{id:string;regNo:string;name:string})=>{
+  if(!window.confirm('Reset the portal PIN for '+student.name+' ('+student.regNo+')? The student will be required to create a new private 4-digit PIN.'))return;
+  setStudentPinBusy(student.id);setIssuedPinCredentials([]);
+  try{const r=await cloudRequest('/admin/student-pins/'+student.id+'/reset',token,{});if(!r.temporaryPin)throw new Error('The server did not return a temporary PIN.');setIssuedPinCredentials([{regNo:r.regNo||student.regNo,name:r.name||student.name,temporaryPin:String(r.temporaryPin)}]);setStudentPinRecords(old=>old.map(x=>x.id===student.id?{...x,pinStatus:'Reset required'}:x));announce('Temporary PIN generated. Share it privately; the student must replace it at next login.');}
+  catch(e){announce(e instanceof Error?e.message:'Student PIN reset failed.');}
+  finally{setStudentPinBusy(null);}
+ };
+ const issuePendingStudentPins=async()=>{
+  if(!window.confirm('Generate one-time temporary PINs for all active students awaiting initial PIN activation in your permitted scope?'))return;
+  setStudentPinBusy('bulk');setIssuedPinCredentials([]);
+  try{const r=await cloudRequest('/admin/student-pins/bulk-issue',token,{});const rows=Array.isArray(r.issued)?r.issued:[];setIssuedPinCredentials(rows);setStudentPinRecords(old=>old.map(x=>rows.some((p:any)=>p.regNo===x.regNo)?{...x,pinStatus:'Reset required'}:x));announce(String(r.count||rows.length)+' temporary PINs generated. Download and share each privately.');}
+  catch(e){announce(e instanceof Error?e.message:'Bulk PIN issue failed.');}
+  finally{setStudentPinBusy(null);}
+ };
+ const downloadIssuedPins=()=>{
+  if(!issuedPinCredentials.length)return;
+  const quote=(v:unknown)=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const csv=['Registration Number,Student Name,Department,Course,Level,Temporary PIN',...issuedPinCredentials.map(x=>[x.regNo,x.name,x.department||'',x.course||'',x.level||'',x.temporaryPin].map(quote).join(','))].join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='RICHEST-temporary-student-PINs.csv';a.click();URL.revokeObjectURL(url);
  };
  const saveStudent=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();const form=e.currentTarget;const f=new FormData(form);
@@ -362,7 +388,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
   setBusy(true);try{await request('/admins/'+a.user_id,{status:next},'PUT');await loadData();announce('Administrator status updated.');}catch(e){announce(e instanceof Error?e.message:'Administrator status update failed.');}finally{setBusy(false);}
  };
  const sectionItems:{id:Section;label:string;icon:any;permission?:string}[]=[
-  {id:'overview',label:'Overview',icon:LayoutDashboard},{id:'registry',label:'Academic Registry Audit',icon:Building2}, {id:'students',label:'Students',icon:Users,permission:'students'},
+  {id:'overview',label:'Overview',icon:LayoutDashboard},{id:'registry',label:'Academic Registry Audit',icon:Building2}, {id:'students',label:'Students',icon:Users,permission:'students'},{id:'pin-management',label:'Student PIN Management',icon:ShieldCheck,permission:'students'},
   {id:'courses',label:'Courses',icon:BookOpen,permission:'courses'},{id:'assessments',label:'Classwork & Exams',icon:ClipboardCheck,permission:'assessments'},{id:'packages',label:'CBT Packages',icon:Download,permission:'cbt'},
   {id:'results',label:'Results',icon:Award,permission:'results'},{id:'admissions',label:'Admissions',icon:FileBadge,permission:'admissions'},
   {id:'officers',label:'Staff Management',icon:ShieldCheck,permission:'admins'},{id:'admins',label:'Admin Accounts',icon:ShieldCheck,permission:'admins'},{id:'settings',label:'System Settings',icon:Building2,permission:'settings'}
@@ -370,7 +396,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  const availableSections=sectionItems.filter(x=>(!x.permission||can(x.permission))&&(x.id!=='registry'||data.profile?.role==='super_admin'));
  const menuGroups=[
   {id:'dashboard',label:'Dashboard',icon:LayoutDashboard,items:['overview']},
-  {id:'students',label:'Students',icon:Users,items:['registry','students','courses']},
+  {id:'students',label:'Students',icon:Users,items:['registry','students','pin-management','courses']},
   {id:'academics',label:'Academics',icon:ClipboardCheck,items:['assessments','packages']},
   {id:'results',label:'Results',icon:Award,items:['results']},
   {id:'administration',label:'Administration',icon:ShieldCheck,items:['admissions','officers','admins','settings']}
@@ -446,6 +472,13 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
      <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Student</button>
     </form></div>}
     {studentListView==='levels'?<div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Student</th><th>Matric No.</th><th>Course</th><th>Level</th><th>Session</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredStudents.filter(s=>s.level===studentListLevel).map(s=><tr key={s.id}><td><b>{s.name}</b><small>{s.department}</small></td><td>{s.regNo}</td><td>{s.courseOfStudy}</td><td><span className="academic-level">{s.level}</span></td><td>{s.session}</td><td><span className={'academic-status '+(s.isActive?'good':'muted-status')}>{s.isActive?'Active':'Inactive'}</span></td><td><div className="academic-row-actions"><button onClick={()=>{setEditingStudent(s);setShowStudentForm(true)}}>Edit</button>{s.isActive&&<button className="danger" onClick={()=>void deactivateStudent(s)}>Deactivate</button>}</div></td></tr>)}{!filteredStudents.some(s=>s.level===studentListLevel)&&<tr><td colSpan={7} className="academic-empty">No students registered at this level.</td></tr>}</tbody></table></div>:<div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Student</th><th>Registration No.</th><th>Course</th><th>Subject / Selection</th><th>Level</th><th>Session</th><th>Registration</th></tr></thead><tbody>{(studentListSubject==='all'?students.filter(s=>studentListCourse==='all'||courses.find(c=>c.name===s.courseOfStudy)?.id===studentListCourse).map(s=>({student:s,registration:studentRegistrations.find(r=>r.reg_no===s.regNo)})).filter(x=>x.student):studentRegistrations.filter(r=>r.selected_subject_ids?.includes(studentListSubject)).map(r=>({student:students.find(s=>s.regNo===r.reg_no),registration:r})).filter(x=>x.student&& (studentListCourse==='all'||courses.find(c=>c.name===x.student?.courseOfStudy)?.id===studentListCourse))).map(({student,registration})=><tr key={student!.id}><td><b>{student!.name}</b><small>{student!.department}</small></td><td>{student!.regNo}</td><td>{student!.courseOfStudy}</td><td>{studentListSubject==='all'?(registration?.selected_subject_ids||[]).map(id=>subjects.find(x=>x.id===id)?.subject_name).filter(Boolean).join(', ')||'Subject selection not recorded':subjects.find(x=>x.id===studentListSubject)?.subject_name}</td><td>{student!.level}</td><td>{student!.session}</td><td><span className={'academic-status '+(registration?.status==='approved'?'good':'muted-status')}>{registration?.status||'Official register'}</span></td></tr>)}{!(studentListSubject==='all'?students.filter(s=>studentListCourse==='all'||courses.find(c=>c.name===s.courseOfStudy)?.id===studentListCourse).length:studentRegistrations.filter(r=>r.selected_subject_ids?.includes(studentListSubject)).length)&&<tr><td colSpan={7} className="academic-empty">No student records found for this course or subject.</td></tr>}</tbody></table></div>}
+   </div>}
+   {section==='pin-management'&&<div className="academic-content">
+    <div className="academic-section-title"><div><h2>Student Portal PIN Management</h2><p>View PIN activation status and issue a temporary PIN reset when a student cannot access the portal.</p></div><div className="academic-row-actions"><button type="button" className="academic-secondary" onClick={()=>void issuePendingStudentPins()} disabled={Boolean(studentPinBusy)||studentPinLoading}>Issue PINs to pending students</button><button type="button" className="academic-secondary" onClick={()=>{setStudentPinLoading(true);void cloudRequest('/admin/student-pins',token).then(r=>setStudentPinRecords(Array.isArray(r.students)?r.students:[])).catch(e=>announce(e instanceof Error?e.message:'Could not refresh PIN records.')).finally(()=>setStudentPinLoading(false));}} disabled={studentPinLoading}><RefreshCw size={15}/> Refresh</button></div></div>
+    <div className="academic-help"><b>Security:</b> Existing PINs are never displayed or recoverable. Reset creates a one-time temporary 4-digit PIN; the student must replace it with a private PIN after login. Share temporary credentials privately and delete downloaded copies after delivery.</div>
+    <div className="academic-filterbar"><div className="academic-search"><Search size={16}/><input value={studentPinSearch} onChange={e=>setStudentPinSearch(e.target.value)} placeholder="Search name or registration number"/></div><span>{studentPinRecords.filter(x=>(x.name+' '+x.regNo+' '+x.course+' '+x.department).toLowerCase().includes(studentPinSearch.toLowerCase())).length} students</span></div>
+    {issuedPinCredentials.length>0&&<div className="academic-import-report" role="status"><b>Temporary credentials — shown once</b><p>Download this file and distribute each PIN privately. Do not post credentials in a group or public channel.</p><button type="button" className="academic-primary" onClick={downloadIssuedPins}><Download size={15}/> Download temporary PIN CSV</button><div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Registration No.</th><th>Student</th><th>Temporary PIN</th></tr></thead><tbody>{issuedPinCredentials.map(x=><tr key={x.regNo}><td>{x.regNo}</td><td>{x.name}</td><td><b>{x.temporaryPin}</b></td></tr>)}</tbody></table></div><button type="button" className="academic-secondary" onClick={()=>setIssuedPinCredentials([])}>Hide temporary PINs</button></div>}
+    {studentPinLoading?<div className="academic-loading"><RefreshCw className="spin" size={20}/> Loading student PIN records…</div>:<div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Student</th><th>Registration No.</th><th>Department / Course</th><th>Level</th><th>Session</th><th>PIN Status</th><th>Account</th><th>Action</th></tr></thead><tbody>{studentPinRecords.filter(x=>(x.name+' '+x.regNo+' '+x.course+' '+x.department).toLowerCase().includes(studentPinSearch.toLowerCase())).map(x=><tr key={x.id}><td><b>{x.name}</b></td><td>{x.regNo}</td><td>{x.department}<small>{x.course}</small></td><td>{x.level}</td><td>{x.session}</td><td><span className={'academic-status '+(x.pinStatus==='Active'?'good':'muted-status')}>{x.pinStatus}</span></td><td><span className={'academic-status '+(x.isActive?'good':'muted-status')}>{x.isActive?'Active':'Inactive'}</span></td><td><button type="button" className="academic-secondary" disabled={!x.isActive||Boolean(studentPinBusy)} onClick={()=>void resetStudentPin(x)}>{studentPinBusy===x.id?'Resetting…':'Reset PIN'}</button></td></tr>)}{!studentPinRecords.length&&<tr><td colSpan={8} className="academic-empty">No student PIN records are available in your permitted scope.</td></tr>}</tbody></table></div>}
    </div>}
    {section==='courses'&&<div className="academic-content">
     <div className="academic-section-title"><div><h2>Health Science Courses</h2><p>Programmes available for 100L, 200L and 300L</p></div>{can('courses')&&<button className="academic-primary" onClick={()=>{setEditingCourse(null);setShowCourseForm(v=>!v)}}><Plus size={16}/> Add Course</button>}</div>
