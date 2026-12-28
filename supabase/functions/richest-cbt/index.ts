@@ -602,6 +602,7 @@ Deno.serve(async (req: Request) => {
     const { data: candidate, error } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("is_active", true).maybeSingle();
     if(error)return out({error:"Candidate lookup failed."},500);
     if(!candidate)return out({error:"Candidate record was not found or is inactive."},404);
+    if(candidate.pin_reset_required)return out({error:"First sign in to the Student Portal with default PIN 0000 and create your private PIN before starting CBT."},403);
     if(!password)return out({error:"Enter your 4-digit Student Portal PIN."},401);
     if(!await verifyStudentPassword(candidate,password))return out({error:"Registration Number and 4-digit Student Portal PIN do not match an active student account."},401);
     const { data: exams, error: examError } = await db.from("cbt_exams").select("*").eq("status", "Published").contains("assigned_reg_nos", [reg]).order("created_at", { ascending: false });
@@ -615,6 +616,7 @@ Deno.serve(async (req: Request) => {
     const { data: candidate } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("session", String(b.session).trim()).eq("academic_year", String(b.academicYear).trim()).eq("level", String(b.level).trim()).eq("course_of_study", String(b.courseOfStudy).trim()).eq("is_active", true).maybeSingle();
     if (!candidate) return out({ error: "Candidate record was not found or is inactive." }, 404);
     const password=String(b.password||"");
+    if(candidate.pin_reset_required)return out({error:"First sign in to the Student Portal with default PIN 0000 and create your private PIN before starting CBT."},403);
     if(!password)return out({error:"Enter your 4-digit Student Portal PIN."},401);
     if(!await verifyStudentPassword(candidate,password))return out({error:"Registration Number and 4-digit Student Portal PIN do not match an active student account."},401);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
