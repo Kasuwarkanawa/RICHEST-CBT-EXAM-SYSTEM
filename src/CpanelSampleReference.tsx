@@ -18,10 +18,10 @@ function safeTemplate(source:string,fields:Record<string,string|number|null|unde
   if(!allowed.has(node.tagName)){node.replaceWith(...node.childNodes);return;}
   [...node.attributes].forEach(attr=>{
    const name=attr.name.toLowerCase(),value=attr.value.trim().toLowerCase();
-   if(!['class','style','colspan','rowspan','align','width','height','border','cellpadding','cellspacing'].includes(name)||(name==='style'&&(/url\s*\\(|expression\s*\\(|javascript:|@import/i.test(value))))node.removeAttribute(attr.name);
+   if(!['class','style','colspan','rowspan','align','width','height','border','cellpadding','cellspacing'].includes(name)||(name==='style'&&(/url\s*\(|expression\s*\(|javascript:|@import/i.test(value))))node.removeAttribute(attr.name);
   });
  });
- parsed.querySelectorAll('style').forEach(node=>{if(/@import|expression\s*\\(|javascript:|url\s*\\(/i.test(node.textContent||''))node.remove();});
+ parsed.querySelectorAll('style').forEach(node=>{if(/@import|expression\s*\(|javascript:|url\s*\(/i.test(node.textContent||''))node.remove();});
  return '<!doctype html>'+parsed.documentElement.outerHTML;
 }
 export default function CpanelSampleReference({token,category,title,fields={},tableHtml=''}:Props){
