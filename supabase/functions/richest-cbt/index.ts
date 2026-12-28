@@ -523,6 +523,29 @@ Deno.serve(async (req: Request) => {
     return out({ok:true,status:"pending",message:"Registration submitted. Wait for administrator approval."},201);
   }
 
+  if (req.method === "GET" && route === "public/comments") {
+    const { data, error } = await db.from("cbt_public_comments").select("id,display_name,comment_text,created_at").eq("status", "approved").order("created_at", { ascending: false }).limit(50);
+    if (error) return out({ error: "Could not load College community comments." }, 500);
+    return out({ comments: data || [] });
+  }
+  if (req.method === "POST" && route === "public/comments") {
+    const b = await body(req);
+    if (String(b.website || "").trim()) return out({ ok: true, message: "Your comment has been received for review." }, 201);
+    const displayName = String(b.name || "").trim().replace(/\s+/g, " ");
+    const commentText = String(b.comment || "").trim();
+    if (displayName.length < 2 || displayName.length > 60) return out({ error: "Enter a display name between 2 and 60 characters." }, 400);
+    if (commentText.length < 10 || commentText.length > 1200) return out({ error: "Comment must be between 10 and 1,200 characters." }, 400);
+    const address = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const fingerprintBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address + "|" + (req.headers.get("user-agent") || "browser")));
+    const fingerprint = Array.from(new Uint8Array(fingerprintBytes)).map(x => x.toString(16).padStart(2, "0")).join("");
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count, error: rateError } = await db.from("cbt_public_comments").select("id", { count: "exact", head: true }).eq("client_fingerprint", fingerprint).gte("created_at", since);
+    if (rateError) return out({ error: "Comment service is temporarily unavailable." }, 503);
+    if ((count || 0) >= 3) return out({ error: "You have reached the comment limit. Please try again later." }, 429);
+    const { error } = await db.from("cbt_public_comments").insert({ display_name: displayName, comment_text: commentText, client_fingerprint: fingerprint, status: "pending" });
+    if (error) return out({ error: "Your comment could not be submitted. Please try again later." }, 500);
+    return out({ ok: true, status: "pending", message: "Thank you. Your comment has been sent for administrator review before publication." }, 201);
+  }
   if (req.method === "GET" && route === "public/site-content") {
     const { data, error } = await db.from("cbt_settings").select("value").eq("key", "public_site_content").maybeSingle();
     if (error) return out({ error: "Could not load College website updates." }, 500);
@@ -831,6 +854,26 @@ Deno.serve(async (req: Request) => {
 
   const user = await admin(req);
   if (!user) return out({ error: "Administrator sign-in required." }, 401);
+  if (route === "admin/public-comments") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can moderate public comments." }, 403);
+    if (req.method === "GET") {
+      const { data, error } = await db.from("cbt_public_comments").select("id,display_name,comment_text,status,created_at,reviewed_at").order("created_at", { ascending: false }).limit(100);
+      if (error) return out({ error: "Could not load public comments for moderation." }, 500);
+      return out({ comments: data || [] });
+    }
+    if (req.method === "POST") {
+      const b = await body(req);
+      const id = String(b.id || "");
+      const status = String(b.status || "");
+      if (!/^[0-9a-f-]{36}$/i.test(id) || !["approved","rejected","hidden"].includes(status)) return out({ error: "Choose a valid comment and moderation action." }, 400);
+      const { data, error } = await db.from("cbt_public_comments").update({ status, reviewed_at: new Date().toISOString(), reviewed_by: user.id }).eq("id", id).select("id,status").maybeSingle();
+      if (error) return out({ error: "Could not update the comment status." }, 500);
+      if (!data) return out({ error: "Comment was not found." }, 404);
+      await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"public_comment_moderated", entity_type:"public_comment", entity_id:id, metadata:{ status } });
+      return out({ ok:true, comment:data });
+    }
+    return out({ error: "Method not allowed." }, 405);
+  }
   if(req.method==="GET"&&route==="admin/student-pins"){
     if(forbidden(user,"students"))return out({error:"You do not have permission to manage student PINs."},403);
     const {data:students,error}=await db.from("cbt_candidates").select("id,reg_no,full_name,department,course_of_study,level,session,pin_reset_required,is_active").order("full_name").limit(1000);

@@ -89,6 +89,9 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  const [staffInviteBusy,setStaffInviteBusy]=useState(false);
  const [publicSiteContent,setPublicSiteContent]=useState<{broadcast:string;news:{tag:string;title:string;body:string}[];notifications:{title:string;body:string;date:string}[]}>({broadcast:'',news:[],notifications:[]});
  const [publicSiteLoading,setPublicSiteLoading]=useState(false);
+ const [publicComments,setPublicComments]=useState<{id:string;display_name:string;comment_text:string;status:string;created_at:string}[]>([]);
+ const [publicCommentsLoading,setPublicCommentsLoading]=useState(false);
+ const [commentActionBusy,setCommentActionBusy]=useState<string|null>(null);
 
 
  const loadData=useCallback(async(showLoading=false)=>{
@@ -111,6 +114,8 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
  },[token,localAdminMode]);
 
  useEffect(()=>{if(data.profile?.role!=='super_admin'||!token)return;let active=true;setPublicSiteLoading(true);void cloudRequest('/admin/public-site-content',token).then(r=>{if(active){const x=r.content||{};setPublicSiteContent({broadcast:String(x.broadcast||''),news:Array.isArray(x.news)?x.news:[],notifications:Array.isArray(x.notifications)?x.notifications:[]});}}).catch(e=>{if(active)announce(e instanceof Error?e.message:'Could not load public website content.');}).finally(()=>{if(active)setPublicSiteLoading(false)});return()=>{active=false}},[data.profile?.role,token]);
+ useEffect(()=>{if(data.profile?.role!=='super_admin'||!token)return;let active=true;setPublicCommentsLoading(true);void cloudRequest('/admin/public-comments',token).then(r=>{if(active)setPublicComments(Array.isArray(r.comments)?r.comments:[])}).catch(e=>{if(active)announce(e instanceof Error?e.message:'Could not load public comments.');}).finally(()=>{if(active)setPublicCommentsLoading(false)});return()=>{active=false}},[data.profile?.role,token]);
+
  useEffect(()=>{sessionStorage.setItem('richest-academic-section',section);},[section]);
  useEffect(()=>{if(openMenu)sessionStorage.setItem('richest-academic-menu',openMenu);},[openMenu]);
  useEffect(()=>{
@@ -308,6 +313,11 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
   const news=[0,1,2].map(i=>({tag:String(f.get('newsTag'+i)||'COLLEGE NEWS'),title:String(f.get('newsTitle'+i)||''),body:String(f.get('newsBody'+i)||'')})).filter(x=>x.title.trim()&&x.body.trim());
   const notifications=[0,1,2].map(i=>({title:String(f.get('noticeTitle'+i)||''),body:String(f.get('noticeBody'+i)||''),date:new Date().toISOString().slice(0,10)})).filter(x=>x.title.trim()&&x.body.trim());
   setBusy(true);try{const r=await cloudRequest('/admin/public-site-content',token,{broadcast:String(f.get('broadcast')||''),news,notifications},'PUT');const x=r.content||{};setPublicSiteContent({broadcast:x.broadcast||'',news:x.news||[],notifications:x.notifications||[]});announce('Public website news, broadcast and notifications published.');}catch(e){announce(e instanceof Error?e.message:'Public website content could not be saved.');}finally{setBusy(false);}
+ };
+ const moderatePublicComment=async(id:string,status:'approved'|'rejected'|'hidden')=>{
+  setCommentActionBusy(id);try{await cloudRequest('/admin/public-comments',token,{id,status});setPublicComments(old=>old.map(item=>item.id===id?{...item,status}:item));announce(status==='approved'?'Comment approved and published.':status==='hidden'?'Published comment hidden.':'Comment rejected.');}
+  catch(e){announce(e instanceof Error?e.message:'Comment moderation failed.');}
+  finally{setCommentActionBusy(null);}
  };
  const saveAdminEdit=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();if(!editingAdmin)return;const f=new FormData(e.currentTarget);
@@ -553,6 +563,9 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
        {[0,1,2].map(i=><div className="academic-form-panel" key={i}><h4>Notification {i+1}</h4><Field label="Title"><input name={'noticeTitle'+i} defaultValue={publicSiteContent.notifications[i]?.title||''}/></Field><Field label="Message"><textarea name={'noticeBody'+i} rows={2} defaultValue={publicSiteContent.notifications[i]?.body||''}/></Field></div>)}
        <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Publish Website Updates</button>
       </form>}
+     </div>
+     <div className="academic-form-panel"><div className="academic-section-title"><div><h3>Community Comment Moderation</h3><p>Review public comments before publication. Only approved comments appear on the College homepage.</p></div><button type="button" className="academic-secondary-button" onClick={()=>{setPublicCommentsLoading(true);void cloudRequest('/admin/public-comments',token).then(r=>setPublicComments(r.comments||[])).catch(e=>announce(e instanceof Error?e.message:'Could not refresh comments.')).finally(()=>setPublicCommentsLoading(false));}}>Refresh</button></div>
+      {publicCommentsLoading?<p className="academic-settings-note">Loading comments…</p>:publicComments.length===0?<p className="academic-empty-card">No public comments have been submitted.</p>:<div className="academic-table-wrap"><table className="academic-table"><thead><tr><th>Visitor</th><th>Comment</th><th>Date</th><th>Status</th><th>Moderation</th></tr></thead><tbody>{publicComments.map(item=><tr key={item.id}><td>{item.display_name}</td><td className="academic-comment-cell">{item.comment_text}</td><td>{new Date(item.created_at).toLocaleDateString()}</td><td><span className={'academic-status '+(item.status==='approved'?'good':'')}>{item.status}</span></td><td><div className="academic-comment-actions">{item.status!=='approved'&&<button type="button" className="academic-text-button" disabled={commentActionBusy===item.id} onClick={()=>void moderatePublicComment(item.id,'approved')}>Approve</button>}{item.status==='approved'&&<button type="button" className="academic-text-button" disabled={commentActionBusy===item.id} onClick={()=>void moderatePublicComment(item.id,'hidden')}>Hide</button>}{item.status==='pending'&&<button type="button" className="academic-text-button danger" disabled={commentActionBusy===item.id} onClick={()=>void moderatePublicComment(item.id,'rejected')}>Reject</button>}</div></td></tr>)}</tbody></table></div>}
      </div>
     </>}
    </div>}
