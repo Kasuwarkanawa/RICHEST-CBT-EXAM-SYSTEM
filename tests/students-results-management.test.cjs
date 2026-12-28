@@ -163,7 +163,7 @@ test('Subject-linked academic score aggregation and single/bulk entry enforce th
   assert.match(edge, /groupRows\(rows,"EXAM",70,"Semester Exam"\)/);
   assert.match(edge, /Combined C\/A allocation cannot exceed 30 marks/);
   assert.match(edge, /subject-linked Semester Exam maximum must be exactly 70/);
-  assert.match(edge, /const cap=isCa?30:70/);
+  assert.match(edge, /const cap=isCa\\?30:70/);
   assert.match(edge, /\.not\("subject_id","is",null\)/);
   assert.match(edge, /Official RICHEST format: C\/A is one 30-mark budget/);
 });
