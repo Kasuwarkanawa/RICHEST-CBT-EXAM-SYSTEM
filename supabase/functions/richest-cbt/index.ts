@@ -2949,6 +2949,43 @@ Deno.serve(async (req: Request) => {
     return out({payment:data});
   }
 
+  // Admissions Officer review queue: private records and documents stay server-side.
+  if (route === "admin/admission-applications" || route.startsWith("admin/admission-applications/")) {
+    const actor=await admin(req);
+    if(!actor||forbidden(actor,"admissions"))return out({error:"Only an authorised Admissions Officer or administrator can access applicant records."},403);
+    if(route==="admin/admission-applications"&&req.method==="GET"){
+      const params=new URL(req.url).searchParams,status=params.get("status")||"all",search=String(params.get("search")||"").trim().slice(0,100);
+      let query=db.from("cbt_admission_applications").select("id,application_no,applicant_first_name,applicant_middle_name,applicant_last_name,email,phone_number,status,created_at,course_id,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(100);
+      if(["pending","under_review","correction_requested","approved","rejected"].includes(status))query=query.eq("status",status);
+      const {data,error}=await query;if(error)return out({error:"Could not load admission applications."},500);
+      const rows=(data||[]).filter((x:any)=>!search||[x.application_no,x.applicant_first_name,x.applicant_middle_name,x.applicant_last_name,x.email,x.phone_number,x.cbt_courses?.name].join(" ").toLowerCase().includes(search.toLowerCase()));
+      return out({applications:rows});
+    }
+    const detail=route.match(/^admin\/admission-applications\/([^/]+)$/i),decision=route.match(/^admin\/admission-applications\/([^/]+)\/decision$/i);
+    if(detail&&req.method==="GET"){
+      const no=decodeURIComponent(detail[1]).toUpperCase();
+      const {data,error}=await db.from("cbt_admission_applications").select("*,cbt_courses(name,code)").eq("application_no",no).maybeSingle();
+      if(error||!data)return out({error:"Admission application not found."},404);
+      const paths=Array.isArray(data.document_paths)?data.document_paths:[];
+      const documents=await Promise.all(paths.map(async(path:string,index:number)=>{const {data:signed,error:signError}=await db.storage.from("admission-applications").createSignedUrl(path,300);return {name:String(path).split("/").pop()||("Document "+(index+1)),url:signError?"":signed?.signedUrl||""};}));
+      return out({application:{...data,documents,document_paths:undefined}});
+    }
+    if(decision&&req.method==="POST"){
+      const no=decodeURIComponent(decision[1]).toUpperCase(),b=await body(req),status=String(b.status||""),note=String(b.reviewNote||"").trim().slice(0,1500);
+      if(!["under_review","correction_requested","approved","rejected"].includes(status))return out({error:"Choose a valid review decision."},400);
+      if(["correction_requested","rejected"].includes(status)&&note.length<5)return out({error:"Add a review note of at least five characters for this decision."},400);
+      const {data:current,error:readError}=await db.from("cbt_admission_applications").select("id,status,application_no").eq("application_no",no).maybeSingle();
+      if(readError||!current)return out({error:"Admission application not found."},404);
+      const allowed:Record<string,string[]>={pending:["under_review","correction_requested","approved","rejected"],under_review:["correction_requested","approved","rejected"],correction_requested:["under_review","approved","rejected"],approved:[],rejected:[]};
+      if(!(allowed[current.status]||[]).includes(status))return out({error:"This application has already reached a final decision or the requested status change is not allowed."},409);
+      const now=new Date().toISOString();
+      const {data,error}=await db.from("cbt_admission_applications").update({status,review_note:note||null,reviewed_by:actor.id,reviewed_at:now,updated_at:now}).eq("id",current.id).eq("status",current.status).select("application_no,status,review_note,reviewed_at").maybeSingle();
+      if(error)return out({error:"Could not save the review decision."},500);if(!data)return out({error:"The application changed while you were reviewing it. Refresh and try again."},409);
+      await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"admission_application_"+status,entity_type:"admission_application",entity_id:current.id,metadata:{applicationNo:no,status,previousStatus:current.status,reviewNote:note}});
+      return out({application:data});
+    }
+    return out({error:"Unsupported admission review operation."},405);
+  }
   if (req.method === "POST" && route === "public/admission-applications") {
     const b=await body(req),first=String(b.firstName||"").trim(),middle=String(b.middleName||"").trim(),last=String(b.lastName||"").trim(),phone=String(b.phone||"").trim(),email=String(b.email||"").trim().toLowerCase(),courseId=String(b.courseId||"");
     if(first.length<2||first.length>80||last.length<2||last.length>80||phone.length<7||phone.length>40||email.length>254||!/^\\S+@\\S+\\.\\S+$/.test(email)||!uuid(courseId))return out({error:"Enter valid names, phone, email and programme."},400);
