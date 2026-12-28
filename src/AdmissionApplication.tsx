@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {studentRequest} from './cloud';
 import {ArrowLeft,FileUp,GraduationCap,Search,Send} from 'lucide-react';
+import './admission-application.css';
 type Course={id:string;code:string;name:string;department?:string;qualification?:string|null;duration_years?:number|null};
 type Props={onBack:()=>void};
 const documentTypes=['Passport photograph','Birth certificate / age declaration','O’Level result','Indigene certificate','Other supporting document'];
