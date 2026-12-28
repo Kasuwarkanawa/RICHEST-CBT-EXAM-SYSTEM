@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
-import {studentRequest} from './cloud';
+import {getPublicSiteContent,studentRequest} from './cloud';
 import {AlertTriangle,Bell,BookOpen,ChevronRight,GraduationCap,HeartPulse,Menu,MessageCircle,Microscope,Newspaper,ShieldCheck,X} from 'lucide-react';
 import './public-home.css';
 type Props={onReturningStudent:()=>void;onStudentPortal:()=>void;onStaffLogin:()=>void;onNewAdmission:()=>void;onCbtLogin?:()=>void};
@@ -19,7 +19,7 @@ export default function PublicHomepage({onReturningStudent,onStudentPortal,onSta
  const [commentMessage,setCommentMessage]=useState('');
  const [commentError,setCommentError]=useState('');
 
- useEffect(()=>{let active=true;void studentRequest('/public/site-content').then(result=>{if(active&&result.content)setContent(result.content)}).catch(()=>{});return()=>{active=false}},[]);
+ useEffect(()=>{let active=true;void getPublicSiteContent().then(result=>{if(active&&result.content)setContent(result.content)}).catch(()=>{});return()=>{active=false}},[]);
  useEffect(()=>{let active=true;void studentRequest('/public/comments').then(result=>{if(active)setComments(Array.isArray(result.comments)?result.comments:[])}).catch(()=>{});return()=>{active=false}},[]);
  const submitComment=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();setCommentError('');setCommentMessage('');
