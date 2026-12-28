@@ -22,7 +22,7 @@ test('homepage navigation and responsive layout are present',()=>{
 });
 test('public communication UI does not claim unconnected comments or broadcasts are live',()=>{
  assert.match(homepage,/will be published here/);
- assert.match(homepage,/will be enabled through the website communication service/);
+ assert.match(homepage,/Every submission is reviewed by the College/);
 });
 
 test('public homepage loads published broadcast, news and notifications from the secure API',()=>{
