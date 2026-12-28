@@ -966,19 +966,40 @@ Deno.serve(async (req: Request) => {
 
     if (route === "admin/system/delete-all-records" && req.method === "POST") {
       const b = await body(req);
-      if (String(b.confirmPhrase || "") !== "DELETE ALL RECORDS") {
-        return out({ error: "Confirmation phrase does not match. No records were deleted." }, 400);
+      if (String(b.confirmPhrase || "") !== "DELETE ALL RECORDS" || b.backupConfirmed !== true) {
+        return out({ error: "A completed backup acknowledgement and exact DELETE ALL RECORDS confirmation are required." }, 400);
       }
+      const backupFilename=String(b.backupFilename||"");
+      if(!/^richest-full-backup-[0-9TZ-]+\\.zip$/.test(backupFilename))return out({error:"A valid completed backup filename is required. No records were deleted."},400);
+      const {data:backupFiles,error:backupLookupError}=await db.storage.from("system-backups").list("",{limit:100,search:backupFilename});
+      if(backupLookupError||!(backupFiles||[]).some((item:any)=>item.name===backupFilename))return out({error:"The named backup archive could not be verified in private storage. No records were deleted."},409);
       const { data: retainedProfiles } = await db.from("cbt_admin_profiles")
         .select("user_id,photo_path").eq("role", "super_admin");
       if (!retainedProfiles?.length) return out({ error: "No Super Admin account is available to preserve. Deletion was cancelled." }, 409);
       const retainedAvatarPaths = new Set((retainedProfiles || []).map((p: any) => p.photo_path).filter(Boolean));
 
+      const authAccounts:any[]=[];
+      for(let page=1;page<=100;page++){
+        const {data:listed,error:listError}=await db.auth.admin.listUsers({page,perPage:1000});
+        if(listError)return out({error:"Could not enumerate Auth accounts; no records were cleared."},500);
+        const batch=listed?.users||[];
+        authAccounts.push(...batch);
+        if(batch.length<1000)break;
+      }
+      const retainedIds=new Set((retainedProfiles||[]).map((profile:any)=>profile.user_id));
       const { data: deletionResult, error: deletionError } = await db.rpc("richest_delete_all_records");
       if (deletionError || !deletionResult?.success) {
         return out({ error: "Database records were not cleared: " + (deletionError?.message || "database rejected the operation") }, 500);
       }
-
+      const authDeleteErrors:string[]=[];
+      let authUsersDeleted=0;
+      for(const account of authAccounts){
+        if(retainedIds.has(account.id))continue;
+        const {error:deleteError}=await db.auth.admin.deleteUser(account.id);
+        if(deleteError)authDeleteErrors.push(String(account.email||account.id)+": "+deleteError.message);
+        else authUsersDeleted++;
+      }
+      await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"danger_zone_all_records_deleted",entity_type:"system",metadata:{backupFilename,authUsersDeleted}});
       const storageFailures: string[] = [];
       let deletedFiles = 0;
       const { data: buckets, error: bucketsError } = await db.storage.listBuckets();
@@ -1019,6 +1040,10 @@ Deno.serve(async (req: Request) => {
         result: deletionResult,
         deletedStorageFiles: deletedFiles,
         storageWarnings: storageFailures,
+        authUsersDeleted,
+        authDeleteErrors,
+        complete: storageFailures.length===0&&authDeleteErrors.length===0,
+        backupFilename,
         preserved: "Super Admin account(s), database schema and private backup archives"
       });
     }
