@@ -69,11 +69,12 @@ test('only Super Admin can approve, reject or hide public comments',()=>{
 
 
 test('campus gallery and hero use verified illustrative clinical, CBT and health technology photographs',()=>{
- assert.match(homepage,/businesspost\\.ng\\/wp-content\\/uploads\\/2023\\/06\\/health-workforce\\.jpg/);
- assert.match(homepage,/khpt\\.1cdn\\.vn\\/2026\\/03\\/29\\/3/);
- assert.match(homepage,/OOU-ICT-CBT-Centre-2\\.webp/);
- assert.match(homepage,/proex-software-peripherals-1024x789\\.png/);
- assert.match(homepage,/not photographs of RICHEST students or facilities/);
- assert.doesNotMatch(homepage,/stanna\\.edu\\.ng/);
- assert.match(css,/richest-highlight-banner.*generated-images/s);
+ assert.ok(homepage.includes('https://businesspost.ng/wp-content/uploads/2023/06/health-workforce.jpg'));
+ assert.ok(homepage.includes('https://khpt.1cdn.vn/2026/03/29/3%281%29.jpg'));
+ assert.ok(homepage.includes('OOU-ICT-CBT-Centre-2.webp'));
+ assert.ok(homepage.includes('proex-software-peripherals-1024x789.png'));
+ assert.ok(homepage.includes('not photographs of RICHEST students or facilities'));
+ assert.ok(!homepage.includes('stanna.edu.ng'));
+ assert.ok(css.includes('richest-highlight-banner'));
+ assert.ok(css.includes('generated-images/9419507b-62bb-4f19-8bf2-4047fadf0ecb.jpg'));
 });
