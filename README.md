@@ -9,8 +9,8 @@
 
 - The GitHub Pages website provides the public homepage, the Super Admin control panel, and permission-scoped workspaces for approved staff roles.
 - The public website includes student self-registration, a registration-number and 4-digit-PIN student portal, and an admission-letter portal.
-- The current student portal provides a personal/academic profile, registered-subject information, financial account information (invoices, payments and balances), and issued admission letters. These features are distinct from the Windows CBT examination client.
-- Students sit CBT examinations through the RICHEST Windows CBT application. The student web portal is not currently a complete self-service academic system: attendance, timetable, notices, and a full academic transcript are not evidenced as student portal features.
+- The current student portal provides a personal/academic profile, registered-subject information, financial account information (invoices, verified payments, receipts, balances and printable statements), issued admission letters, approved attendance history, the published weekly timetable, current programme/level notices, and published academic results across available sessions and semesters.
+- Students authenticate with registration number and 4-digit PIN. Parent scratch-card access remains read-only and does not expose student-only account controls. The portal shows only published timetable/notices/results and approved/locked attendance records. Students sit CBT examinations through the RICHEST Windows CBT application.
 - The Windows application uses an internal, loopback-only service for local persistence. Its database file is encrypted with AES-256-GCM; the encryption key is protected by the operating system's secure storage. The service is not a school network server and does not require LAN, Wi-Fi addresses, or a school server address.
 - Online records use the secure RICHEST CBT cloud API. The CBT database tables are separate from the existing Result Portal tables.
 
