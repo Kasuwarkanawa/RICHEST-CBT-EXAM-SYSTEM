@@ -602,6 +602,7 @@ Deno.serve(async (req: Request) => {
     const { data: candidate, error } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("is_active", true).maybeSingle();
     if(error)return out({error:"Candidate lookup failed."},500);
     if(!candidate)return out({error:"Candidate record was not found or is inactive."},404);
+    if(candidate.pin_reset_required)return out({error:"First sign in to the Student Portal with default PIN 0000 and create your private PIN before starting CBT."},403);
     if(!password)return out({error:"Enter your 4-digit Student Portal PIN."},401);
     if(!await verifyStudentPassword(candidate,password))return out({error:"Registration Number and 4-digit Student Portal PIN do not match an active student account."},401);
     const { data: exams, error: examError } = await db.from("cbt_exams").select("*").eq("status", "Published").contains("assigned_reg_nos", [reg]).order("created_at", { ascending: false });
@@ -615,6 +616,7 @@ Deno.serve(async (req: Request) => {
     const { data: candidate } = await db.from("cbt_candidates").select("*").eq("reg_no", reg).eq("session", String(b.session).trim()).eq("academic_year", String(b.academicYear).trim()).eq("level", String(b.level).trim()).eq("course_of_study", String(b.courseOfStudy).trim()).eq("is_active", true).maybeSingle();
     if (!candidate) return out({ error: "Candidate record was not found or is inactive." }, 404);
     const password=String(b.password||"");
+    if(candidate.pin_reset_required)return out({error:"First sign in to the Student Portal with default PIN 0000 and create your private PIN before starting CBT."},403);
     if(!password)return out({error:"Enter your 4-digit Student Portal PIN."},401);
     if(!await verifyStudentPassword(candidate,password))return out({error:"Registration Number and 4-digit Student Portal PIN do not match an active student account."},401);
     const { data: exam } = await db.from("cbt_exams").select("*").eq("id", b.examId).eq("status", "Published").contains("assigned_reg_nos", [reg]).maybeSingle();
@@ -749,7 +751,8 @@ Deno.serve(async (req: Request) => {
     if(!student||!student.is_active)return out({error:"Registration Number or PIN is incorrect."},401);
     if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Registration Number or PIN is incorrect."},401);
     if(!student.pin_reset_required)return out({error:"Registration Number or PIN is incorrect."},401);
-    if(!await verifyStudentPassword(student,temporaryPin)){const failure=await recordStudentPinFailure(student.id);if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);return out({error:"Registration Number or PIN is incorrect."},401);}
+    if(newPin==="0000")return out({error:"Your new PIN must be different from the default PIN 0000."},400);
+    if(temporaryPin!=="0000"){const failure=await recordStudentPinFailure(student.id);if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);return out({error:"The default student PIN is 0000. Enter it to create your private PIN."},401);}
     const secured=await makeStudentPassword(newPin);
     const {error:updateError}=await db.from("cbt_candidates").update({password_hash:secured.hash,password_salt:secured.salt,pin_reset_required:false,pin_failed_attempts:0,pin_locked_until:null,updated_at:new Date().toISOString()}).eq("id",student.id).eq("pin_reset_required",true);
     if(updateError)return out({error:"Could not save your new student PIN."},500);
@@ -770,13 +773,21 @@ Deno.serve(async (req: Request) => {
     let matchedScratchCard:any=null;
     if(pin.length===4){
       if(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Registration Number or PIN is incorrect."},401);
+      if(student.pin_reset_required){
+        if(pin!=="0000"){
+          const failure=await recordStudentPinFailure(student.id);
+          if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);
+          return out({error:"Use the default student PIN 0000 for your first sign-in."},401);
+        }
+        if(!await resetStudentPinFailures(student.id))return out({error:"Student sign-in is temporarily unavailable. Try again shortly."},503);
+        return out({requiresPinSetup:true,message:"Your default PIN is 0000. Create a new private 4-digit PIN before accessing your dashboard."});
+      }
       if(!await verifyStudentPassword(student,pin)){
         const failure=await recordStudentPinFailure(student.id);
         if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);
         return out({error:"Registration Number or PIN is incorrect."},401);
       }
       if(!await resetStudentPinFailures(student.id))return out({error:"Student sign-in is temporarily unavailable. Try again shortly."},503);
-      if(student.pin_reset_required)return out({requiresPinSetup:true,message:"Create your private 4-digit PIN to activate your student dashboard."});
     } else {
       accessType="scratch_card";
       const {data:course}=await db.from("cbt_courses").select("id").eq("name",student.course_of_study).maybeSingle();

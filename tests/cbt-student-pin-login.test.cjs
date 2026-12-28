@@ -40,3 +40,20 @@ test('CBT PIN entry requires a non-empty PIN before candidate lookup and exam st
   assert.ok(app.includes('password:candidatePassword'));
   assert.ok(app.includes('Sign in with your Registration Number and the 4-digit Student Portal PIN.'));
 });
+
+test('all active students use default PIN 0000 once and must change it before portal or CBT access', () => {
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  const portal = read('src/StudentPortal.tsx');
+  const migration = read('supabase/migrations/20261229000000_student_default_pin_0000_force_change.sql');
+
+  assert.ok(migration.includes('where is_active = true'));
+  assert.ok(migration.includes('pin_reset_required = true'));
+  assert.ok(edge.includes('if(student.pin_reset_required){'));
+  assert.ok(edge.includes('if(pin!=="0000")'));
+  assert.ok(edge.includes('Your default PIN is 0000. Create a new private 4-digit PIN'));
+  assert.ok(edge.includes('if(temporaryPin!=="0000")'));
+  assert.ok(edge.includes('newPin==="0000"'));
+  assert.ok(edge.includes('candidate.pin_reset_required)return out({error:"First sign in to the Student Portal with default PIN 0000'));
+  assert.ok(portal.includes('default student PIN 0000'));
+  assert.ok(portal.includes("newPin==='0000'"));
+});
