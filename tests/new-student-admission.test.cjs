@@ -130,3 +130,15 @@ test('Student Portal uses the combined College C/A and examination result layout
  assert.ok(api.includes('ca_score,ca_max,exam_score,exam_max,total_score,grade'));
  assert.ok(api.includes('.eq("status","Published")'));
 });
+
+test('Student Portal transcript loads every published result page without fixed 300/100 row truncation',()=>{
+ const start=api.indexOf('const transcriptPageSize=500');
+ const end=api.indexOf('if(enrolledError)',start);
+ assert.ok(start>=0&&end>start,'paged transcript query block exists');
+ const transcriptApi=api.slice(start,end);
+ assert.match(transcriptApi,/\.range\(offset,offset\+transcriptPageSize-1\)/);
+ assert.match(transcriptApi,/subjectResults\.push\(\.\.\.\(page\.data\|\|\[\]\)\)/);
+ assert.match(transcriptApi,/overallResults\.push\(\.\.\.\(page\.data\|\|\[\]\)\)/);
+ assert.match(transcriptApi,/if\(\(page\.data\|\|\[\]\)\.length<transcriptPageSize\)break/);
+ assert.doesNotMatch(transcriptApi,/\.limit\((300|100)\)/);
+});
