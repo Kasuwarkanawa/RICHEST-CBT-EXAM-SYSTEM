@@ -2302,6 +2302,14 @@ Deno.serve(async (req: Request) => {
       if(backupError||!databaseBackup)throw new Error("Could not export the complete public database. Delete operation cancelled.");
       const backupId=new Date().toISOString().replace(/[^0-9TZ]/g,"-");
       const fileManifest:any[]=[];
+      const authUsers:any[]=[];
+      for(let page=1;page<=100;page++){
+        const {data:authPage,error:authError}=await db.auth.admin.listUsers({page,perPage:500});
+        if(authError)throw new Error("Could not export Supabase Auth account metadata. Backup cancelled.");
+        const accounts=authPage?.users||[];
+        authUsers.push(...accounts.map((account:any)=>({id:account.id,email:account.email,phone:account.phone,created_at:account.created_at,updated_at:account.updated_at,last_sign_in_at:account.last_sign_in_at,confirmed_at:account.confirmed_at,banned_until:account.banned_until,user_metadata:account.user_metadata,app_metadata:account.app_metadata})));
+        if(accounts.length<500)break;
+      }
       const {data:buckets,error:bucketError}=await db.storage.listBuckets();
       if(bucketError)throw new Error("Could not enumerate storage buckets. Delete operation cancelled.");
       const backupBucket="richest-system-backups";
@@ -2326,7 +2334,7 @@ Deno.serve(async (req: Request) => {
         }
       };
       for(const bucket of buckets||[])if(bucket.name!==backupBucket)await copyFolder(bucket.name,"");
-      const fullBackup={...databaseBackup,backupId,storageFiles:fileManifest,notes:["Database table data and uploaded storage objects are copied to the private richest-system-backups bucket.","The JSON response contains the database snapshot and storage file manifest."]};
+      const fullBackup={...databaseBackup,backupId,authUsers,storageFiles:fileManifest,notes:["Database table data, Supabase Auth account metadata and uploaded storage objects are copied to the private richest-system-backups bucket.","Supabase password credentials and password hashes cannot be exported through the Auth Admin API.","The JSON response contains the database snapshot, account metadata and storage file manifest."]};
       const {error:saveError}=await db.storage.from(backupBucket).upload(backupId+"/database-backup.json",new Blob([JSON.stringify(fullBackup)],{type:"application/json"}),{contentType:"application/json",upsert:false});
       if(saveError)throw new Error("Could not save the complete backup in protected storage. Delete operation cancelled.");
       return {backupId,backup:fullBackup,fileManifest};
@@ -2359,14 +2367,7 @@ Deno.serve(async (req: Request) => {
       for(let i=0;i<paths.length;i+=100){const {error:removeError}=await db.storage.from(bucket.name).remove(paths.slice(i,i+100));if(removeError)throw new Error("Database was cleared and backup "+saved.backupId+" exists, but storage cleanup is incomplete.");}
     }
     let deletedAuthUsers=0;
-    const oldAuthUsers:any[]=[];
-    for(let page=1;page<=100;page++){
-      const {data:users,error:userError}=await db.auth.admin.listUsers({page,perPage:500});
-      if(userError)throw new Error("School records were cleared and backup "+saved.backupId+" exists, but old login cleanup needs administrator review.");
-      const rows=users?.users||[];
-      oldAuthUsers.push(...rows.filter((account:any)=>account.id!==user.id));
-      if(rows.length<500)break;
-    }
+    const oldAuthUsers=(saved.backup.authUsers||[]).filter((account:any)=>account.id!==user.id);
     for(const account of oldAuthUsers){const {error:deleteError}=await db.auth.admin.deleteUser(account.id);if(!deleteError)deletedAuthUsers++;}
     return out({ok:true,backupId:saved.backupId,storageFileCount:saved.fileManifest.length,deletedAuthUsers,preservedSuperAdmin:true,message:"School data cleared. The active Super Admin account and protected backup were retained."});
   }
