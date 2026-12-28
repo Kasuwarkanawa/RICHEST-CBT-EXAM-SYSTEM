@@ -10,6 +10,7 @@ declare
   rows_json jsonb;
   snapshot jsonb := '{}'::jsonb;
 begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'Service role required.'; end if;
   for item in
     select table_name
     from information_schema.tables
@@ -31,6 +32,7 @@ security definer
 set search_path = pg_catalog, public
 as $$
 begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'Service role required.'; end if;
   if not exists (
     select 1 from public.cbt_admin_profiles
     where user_id = p_actor_id and role = 'super_admin' and status = 'active'
@@ -58,6 +60,7 @@ declare
   table_list text;
   preserved_profile jsonb;
 begin
+  if coalesce(current_setting('request.jwt.claim.role',true),'') <> 'service_role' then raise exception 'Service role required.'; end if;
   select to_jsonb(p) into preserved_profile
   from public.cbt_admin_profiles p
   where p.user_id=p_actor_id and p.role='super_admin' and p.status='active'
