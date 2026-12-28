@@ -2359,13 +2359,15 @@ Deno.serve(async (req: Request) => {
       for(let i=0;i<paths.length;i+=100){const {error:removeError}=await db.storage.from(bucket.name).remove(paths.slice(i,i+100));if(removeError)throw new Error("Database was cleared and backup "+saved.backupId+" exists, but storage cleanup is incomplete.");}
     }
     let deletedAuthUsers=0;
-    for(let page=1;page<=20;page++){
+    const oldAuthUsers:any[]=[];
+    for(let page=1;page<=100;page++){
       const {data:users,error:userError}=await db.auth.admin.listUsers({page,perPage:500});
       if(userError)throw new Error("School records were cleared and backup "+saved.backupId+" exists, but old login cleanup needs administrator review.");
       const rows=users?.users||[];
-      for(const account of rows){if(account.id===user.id)continue;const {error:deleteError}=await db.auth.admin.deleteUser(account.id);if(!deleteError)deletedAuthUsers++;}
+      oldAuthUsers.push(...rows.filter((account:any)=>account.id!==user.id));
       if(rows.length<500)break;
     }
+    for(const account of oldAuthUsers){const {error:deleteError}=await db.auth.admin.deleteUser(account.id);if(!deleteError)deletedAuthUsers++;}
     return out({ok:true,backupId:saved.backupId,storageFileCount:saved.fileManifest.length,deletedAuthUsers,preservedSuperAdmin:true,message:"School data cleared. The active Super Admin account and protected backup were retained."});
   }
   const candidateDelete = route.match(/^admin\/candidates\/(.+)$/);
