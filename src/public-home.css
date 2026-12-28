@@ -163,3 +163,7 @@
 
 /* Load the same type system referenced by the supplied institutional design. */
 .richest-public .richest-kicker{font-family:'JetBrains Mono',monospace}
+
+
+/* Restore the hero crest in the refreshed public homepage; legacy CSS hid it. */
+.richest-public .richest-hero-seal{display:grid;place-items:center}
