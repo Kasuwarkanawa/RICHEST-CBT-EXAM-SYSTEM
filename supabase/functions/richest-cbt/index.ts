@@ -851,7 +851,14 @@ Deno.serve(async (req: Request) => {
       ? {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year}
       : {regNo:student.reg_no,name:student.full_name,department:student.department,courseOfStudy:student.course_of_study,level:student.level,session:student.session,academicYear:student.academic_year,phoneNumber:student.phone_number||"",email:student.email||"",photo};
     const enrolledSubjects=(enrolledRows||[]).filter((row:any)=>row.cbt_subjects).map((row:any)=>({...row.cbt_subjects,academic_session:row.academic_session,semester:row.semester}));
-    return out({accessType,student:studentSummary,enrolledSubjects,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),notices:publishedNotices,scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
+    // CBT attempt results are private to the authenticated student PIN session.
+    // Parent/guardian scratch-card sessions receive an empty array.
+    const cbtResultsResult=accessType==="student_pin"
+      ? await db.from("cbt_results").select("id,score,total,percentage,source,submitted_at,cbt_exams(title,course,kind)").eq("candidate_id",student.id).order("submitted_at",{ascending:false}).limit(100)
+      : {data:[],error:null};
+    if(cbtResultsResult.error)return out({error:"Your CBT examination results could not be loaded. Contact the Exam Officer."},500);
+    const cbtResults=(cbtResultsResult.data||[]).map((x:any)=>({...x,exam:x.cbt_exams||null,cbt_exams:undefined}));
+    return out({accessType,student:studentSummary,enrolledSubjects,scores:cbtResults,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),notices:publishedNotices,scores:[],finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
