@@ -167,3 +167,117 @@
 
 /* Restore the hero crest in the refreshed public homepage; legacy CSS hid it. */
 .richest-public .richest-hero-seal{display:grid;place-items:center}
+
+
+/* Mobile-first repair: keep the public header, services, broadcast and Notice Board
+   inside the viewport without horizontal overflow or overlapping controls. */
+@media (max-width: 850px) {
+  .richest-public .richest-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 38px auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 72px;
+    height: auto;
+    padding: 10px 16px;
+  }
+  .richest-public .richest-brand { min-width: 0; gap: 8px; }
+  .richest-public .richest-brand img { width: 46px; height: 46px; }
+  .richest-public .richest-brand span { min-width: 0; }
+  .richest-public .richest-brand small { max-width: 170px; overflow-wrap: anywhere; }
+  .richest-public .richest-mobile-menu {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    margin: 0;
+    flex: none;
+  }
+  .richest-public .richest-header-actions { gap: 7px; min-width: 0; }
+  .richest-public .richest-nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 12px;
+    right: 12px;
+    max-height: min(68vh, 520px);
+    overflow-y: auto;
+    padding: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    background: #fff;
+    border: 1px solid #dfe8e1;
+    box-shadow: 0 14px 28px #102f201c;
+    z-index: 30;
+  }
+  .richest-public .richest-nav.open { display: grid; }
+  .richest-public .richest-nav a { min-width: 0; white-space: normal; line-height: 1.45; }
+  .richest-public .richest-notice-pop { top: calc(100% + 8px); right: 12px; max-width: calc(100vw - 24px); }
+  .richest-public .richest-access { padding: 30px 18px; gap: 18px; }
+  .richest-public .richest-access > div { min-width: 0; width: 100%; }
+  .richest-public .richest-access > div:last-child {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    width: 100%;
+  }
+  .richest-public .richest-access button {
+    min-width: 0;
+    min-height: 44px;
+    width: 100%;
+    padding: 10px 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .richest-public .richest-notice-board { padding: 36px 18px; }
+  .richest-public .richest-notice-board .richest-section-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .richest-public .richest-notice-board .richest-section-heading > svg { flex: none; }
+  .richest-public .richest-notice-grid { grid-template-columns: minmax(0, 1fr); }
+  .richest-public .richest-notice-card { min-width: 0; overflow-wrap: anywhere; }
+  .richest-public .richest-broadcast { margin-top: 0; }
+}
+@media (max-width: 560px) {
+  .richest-public { overflow-x: clip; }
+  .richest-public .richest-header {
+    grid-template-columns: minmax(0, 1fr) 36px auto;
+    gap: 7px;
+    padding: 9px 12px;
+  }
+  .richest-public .richest-brand img { width: 40px; height: 40px; }
+  .richest-public .richest-brand b { font-size: 18px; }
+  .richest-public .richest-brand small { max-width: 112px; font-size: 7px; line-height: 1.3; }
+  .richest-public .richest-mobile-menu { width: 36px; height: 36px; }
+  .richest-public .richest-header-actions { gap: 5px; }
+  .richest-public .richest-header-actions .richest-bell { width: 32px; height: 34px; }
+  .richest-public .richest-header-actions .richest-header-apply { padding: 8px 9px; font-size: 9px; }
+  .richest-public .richest-nav { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .richest-public .richest-broadcast {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .richest-public .richest-broadcast > span { padding: 7px 8px; font-size: 8px; }
+  .richest-public .richest-warning-marquee { grid-column: 1 / -1; min-width: 0; width: 100%; }
+  .richest-public .richest-warning-marquee p { font-size: 10px; }
+  .richest-public .richest-broadcast a { justify-self: end; white-space: normal; text-align: right; font-size: 9px; }
+  .richest-public .richest-access { align-items: flex-start; flex-direction: column; padding: 28px 16px; }
+  .richest-public .richest-access > div:last-child { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .richest-public .richest-access button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .richest-public .richest-notice-board { padding: 32px 16px; }
+  .richest-public .richest-notice-board .richest-section-heading { flex-direction: row; }
+  .richest-public .richest-notice-board .richest-section-heading > div { min-width: 0; }
+  .richest-public .richest-notice-board .richest-section-heading h2 { font-size: clamp(1.55rem, 7vw, 2rem); }
+  .richest-public .richest-notice-card { padding: 16px; }
+  .richest-public .richest-hero { min-height: 540px; height: auto; }
+  .richest-public .richest-hero-content { width: 100%; padding: 56px 20px 112px; }
+  .richest-public .richest-hero h1 { font-size: clamp(2rem, 9vw, 2.7rem); overflow-wrap: anywhere; }
+  .richest-public .richest-hero-actions { align-items: stretch; flex-direction: column; }
+  .richest-public .richest-hero-actions button { width: 100%; justify-content: center; white-space: normal; }
+  .richest-public .richest-hero-seal { width: 66px; height: 66px; right: 14px; bottom: 12px; }
+}
