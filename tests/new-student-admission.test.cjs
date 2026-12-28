@@ -80,3 +80,17 @@ test('admission conversion does not create a PIN or activate a candidate account
  const admissionRoutes=api.slice(admissionStart,api.indexOf('Unsupported admission review operation',admissionStart));
  assert.doesNotMatch(admissionRoutes,/makeStudentPassword|auth\.admin\.createUser|cbt_candidates"\)\.insert/);
 });
+
+test('Admissions CPanel exposes pending registration approval and rejection controls',()=>{
+ assert.match(academic,/Student Registration Approval/);
+ assert.match(academic,/studentRegistrations\.filter\(r=>r\.status==="pending"\)/);
+ assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"approved"/);
+ assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"rejected"/);
+ assert.match(academic,/Student can now create a 4-digit PIN/);
+});
+test('registration activation remains scoped and requires an email address',()=>{
+ assert.match(api,/You do not have permission to approve registrations/);
+ assert.match(api,/outside your assigned course or level scope/);
+ assert.match(api,/A valid student email is required before portal access can be activated/);
+ assert.match(api,/pin_reset_required:!\(request\.pin_hash&&request\.pin_salt\)/);
+});
