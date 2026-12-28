@@ -101,3 +101,9 @@ test('Admissions approval controls call the existing AcademicWorkspace-relative 
  assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"rejected"/);
  assert.doesNotMatch(academic,/request\("\/admin\/academic\/student-registrations\/"\+r\.id/);
 });
+
+test('approved and activated students flow into the existing admission letter office and student portal',()=>{
+ assert.match(academic,/Only students whose registration has been approved and activated appear in the student list/);
+ assert.match(academic,/Issue the official admission letter here/);
+ assert.match(portal,/Issued Admission Letters/);
+});
