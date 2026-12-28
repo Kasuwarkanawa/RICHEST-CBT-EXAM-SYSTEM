@@ -53,6 +53,39 @@ export default function StudentPortal({onBack,initialMode='dashboard'}:Props){
   <article className="et-kpi-card"><span className="et-kpi-icon violet">▤</span><div><small>PUBLISHED RESULTS</small><b>{publishedResultCount}</b><span>Official result records available</span></div></article>
   <article className="et-kpi-card"><span className="et-kpi-icon amber">₦</span><div><small>OUTSTANDING FEES</small><b>{money(outstanding)}</b><span>{financeInvoices.length} invoice(s) on your account</span></div></article>
  </section>
+
+ <section className="ed-dashboard" aria-label="EduTrack student dashboard">
+  <div className="ed-dashboard-heading"><div><span className="ed-eyebrow">STUDENT OVERVIEW</span><h2>Your academic workspace</h2><p>Welcome back, {s?.name||'Student'}. Your latest college records are shown below.</p></div><span className="ed-session-pill">{s?.session||s?.academicYear||'Academic session'}</span></div>
+  <div className="ed-stat-grid">
+   <article className="ed-stat"><span className="ed-stat-icon blue">▣</span><div><small>REGISTERED COURSES</small><b>{courseCount}</b><em>Approved subjects</em></div></article>
+   <article className="ed-stat"><span className="ed-stat-icon green">✓</span><div><small>ATTENDANCE RATE</small><b>{attendanceRate===null?'—':attendanceRate+'%'}</b><em>{attendanceRows.length?attendanceRows.length+' records':'Not yet published'}</em></div></article>
+   <article className="ed-stat"><span className="ed-stat-icon violet">▤</span><div><small>PUBLISHED RESULTS</small><b>{publishedResultCount}</b><em>Official result records</em></div></article>
+   <article className="ed-stat"><span className="ed-stat-icon amber">₦</span><div><small>OUTSTANDING FEES</small><b>{money(outstanding)}</b><em>College account balance</em></div></article>
+  </div>
+  <div className="ed-main-grid">
+   <article className="ed-panel ed-courses"><header><div><h3>My Courses &amp; Progress</h3><p>Subjects registered for your current session</p></div><a href="#courses">View all →</a></header>
+    {data.enrolledSubjects?.length?data.enrolledSubjects.slice(0,6).map((x:any,i:number)=><div className="ed-course-row" key={x.id||i}><div className="ed-course-mark">{String(x.subject_code||'C').slice(0,2)}</div><div className="ed-course-info"><b>{x.subject_code||'Course'} · {x.subject_name||'Registered subject'}</b><small>{x.credit_units!=null?String(x.credit_units)+' credit unit(s)':x.semester||'Registered subject'}</small></div><span className="ed-course-status">Registered</span></div>):<p className="ed-empty">No approved subjects are linked to your account yet.</p>}
+   </article>
+   <article className="ed-panel"><header><div><h3>My Teaching Timetable</h3><p>Published class schedule</p></div><a href="#timetable">View calendar →</a></header>
+    {data.timetable?.length?data.timetable.slice(0,5).map((x:any,i:number)=><div className="ed-timeline-row" key={x.id||i}><span className="ed-time-dot"/><div><small>{['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][Number(x.day_of_week)]||'Scheduled class'} · {x.starts_at?.slice(0,5)||'—'}–{x.ends_at?.slice(0,5)||'—'}</small><b>{x.subject?.subject_code||'Class'} · {x.subject?.subject_name||'Teaching session'}</b><em>{x.venue?.name||x.venue?.code||'Venue not specified'}</em></div></div>):<p className="ed-empty">No published timetable is available for your class yet.</p>}
+   </article>
+   <article className="ed-panel"><header><div><h3>Upcoming Assignments &amp; Exams</h3><p>Academic tasks and examination notices</p></div><a href="#notices">View notices →</a></header><div className="ed-empty-box"><span>▤</span><b>Assignment schedule</b><p>There is no assignment feed connected to the student portal yet. Check official College notices and your department for deadlines.</p></div></article>
+  </div>
+  <div className="ed-lower-grid">
+   <article className="ed-panel"><header><div><h3>Academic Performance</h3><p>Published result records only</p></div><a href="#grades">View grades →</a></header><div className="ed-performance"><div className="ed-performance-number"><b>{publishedResultCount}</b><small>Published result records</small></div><div className="ed-performance-note">CGPA and study-hour analytics will appear here when the College publishes the required cumulative academic data.</div></div></article>
+   <article className="ed-panel"><header><div><h3>Resource Library</h3><p>College documents and learning resources</p></div><a href="#resources">View all →</a></header>
+    {data.samples?.length?data.samples.slice(0,4).map((x:any,i:number)=><div className="ed-resource-row" key={x.category||i}><span className="ed-file-icon">FILE</span><div><b>{x.original_filename}</b><small>{x.file_size?(x.file_size/1048576).toFixed(1)+' MB':'College document'}</small></div>{x.signed_url&&<a href={x.signed_url} target="_blank" rel="noreferrer">Open</a>}</div>):<p className="ed-empty">No downloadable resources have been published to your account.</p>}
+   </article>
+   <article className="ed-panel"><header><div><h3>Messages &amp; Announcements</h3><p>Latest College notices</p></div><a href="#notices">View all →</a></header>
+    {data.notices?.length?data.notices.slice(0,4).map((n:any,i:number)=><div className="ed-notice-row" key={n.id||i}><span className="ed-notice-mark">{i+1}</span><div><b>{n.title}</b><small>{n.starts_at?new Date(n.starts_at).toLocaleDateString():'College notice'}</small><p>{n.body}</p></div></div>):<p className="ed-empty">There are no active notices for your programme at this time.</p>}
+   </article>
+  </div>
+  <div className="ed-utility-grid">
+   <article className="ed-panel"><header><h3>Fees, Invoices &amp; Receipts</h3><a href="#fees">View details →</a></header><small className="ed-muted">Current outstanding balance</small><div className="ed-fee-total">{money(outstanding)}</div><span className={outstanding===0?'ed-paid':'ed-due'}>{outstanding===0?'Paid / No outstanding balance':'Outstanding balance'}</span></article>
+   <article className="ed-panel"><header><h3>Exam &amp; Class Timetable</h3><a href="#timetable">View timetable →</a></header><p className="ed-muted">{data.timetable?.length?data.timetable.length+' published timetable entries available.':'No published timetable entries available.'}</p><a className="ed-action-link" href="#timetable">Open timetable →</a></article>
+   <article className="ed-panel"><header><h3>Account Preferences</h3><a href="#profile">View profile →</a></header><p className="ed-muted">Manage your student profile and secure login PIN.</p><a className="ed-action-link" href="#profile">Account settings →</a></article>
+  </div>
+ </section>
  <div className="et-bento-grid">
 
  <DashboardNoticeBoard audience="student"/>
