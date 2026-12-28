@@ -13,14 +13,15 @@ function safeTemplate(source:string,fields:Record<string,string|number|null|unde
  let html=source.replace(/{{\s*([a-zA-Z0-9_.-]+)\s*}}/g,(_match,key:string)=>key==='results.table'?'%%RICHEST_RESULTS_TABLE%%':escapeHtml(values[key]));
  html=html.replace(/%%RICHEST_RESULTS_TABLE%%/g,tableHtml);
  const parsed=new DOMParser().parseFromString(html,'text/html');
- parsed.querySelectorAll('script,iframe,object,embed,form,input,button,meta[http-equiv],base').forEach(node=>node.remove());
+ const allowed=new Set(['HTML','HEAD','BODY','TITLE','STYLE','DIV','SPAN','P','BR','HR','H1','H2','H3','H4','H5','H6','STRONG','B','I','EM','U','SMALL','TABLE','THEAD','TBODY','TFOOT','TR','TH','TD','UL','OL','LI','SECTION','HEADER','FOOTER']);
  parsed.querySelectorAll('*').forEach(node=>{
+  if(!allowed.has(node.tagName)){node.replaceWith(...node.childNodes);return;}
   [...node.attributes].forEach(attr=>{
    const name=attr.name.toLowerCase(),value=attr.value.trim().toLowerCase();
-   if(name.startsWith('on')||((name==='href'||name==='src'||name==='xlink:href')&&(value.startsWith('javascript:')||value.startsWith('data:'))))node.removeAttribute(attr.name);
+   if(!['class','style','colspan','rowspan','align','width','height','border','cellpadding','cellspacing'].includes(name)||(name==='style'&&(/url\\s*\\(|expression\\s*\\(|javascript:|@import/i.test(value))))node.removeAttribute(attr.name);
   });
  });
- parsed.querySelectorAll('style').forEach(node=>{if(/@import|expression\s*\(|javascript:/i.test(node.textContent||''))node.remove();});
+ parsed.querySelectorAll('style').forEach(node=>{if(/@import|expression\\s*\\(|javascript:|url\\s*\\(/i.test(node.textContent||''))node.remove();});
  return '<!doctype html>'+parsed.documentElement.outerHTML;
 }
 export default function CpanelSampleReference({token,category,title,fields={},tableHtml=''}:Props){
