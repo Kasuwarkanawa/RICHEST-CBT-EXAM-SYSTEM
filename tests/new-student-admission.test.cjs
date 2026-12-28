@@ -58,7 +58,7 @@ test('admission decisions validate transitions, require review notes and create 
  assert.match(api,/correction_requested/);
  assert.match(api,/already reached a final decision/);
  assert.match(api,/at least five characters/);
- assert.match(api,/action:"admission_application_"+status/);
+ assert.match(api,/action:"admission_application_"\+status/);
 });
 test('approved applicants remain separate from student registration and PIN creation',()=>{
  assert.match(academic,/Student registration number and PIN are created separately after approval/);
