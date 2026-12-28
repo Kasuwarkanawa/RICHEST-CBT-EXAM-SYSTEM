@@ -142,3 +142,24 @@ test('Student Portal transcript loads every published result page without fixed 
  assert.match(transcriptApi,/if\(\(page\.data\|\|\[\]\)\.length<transcriptPageSize\)break/);
  assert.doesNotMatch(transcriptApi,/\.limit\((300|100)\)/);
 });
+
+
+test('Academic CPanel exposes permission-scoped Student PIN Management and one-time reset credentials',()=>{
+ assert.match(academic,/Student PIN Management/);
+ assert.match(academic,/cloudRequest\('\/admin\/student-pins',token\)/);
+ assert.match(academic,/cloudRequest\('\/admin\/student-pins\/'\+student\.id\+'\/reset',token,\{\}\)/);
+ assert.match(academic,/The student must replace it with a new private 4-digit PIN/);
+ assert.match(academic,/Existing PINs are never displayed or recoverable/);
+ assert.match(academic,/temporaryPin/);
+ assert.match(api,/admin\/student-pins/);
+ assert.match(api,/forbidden\(user,"students"\)/);
+ assert.match(api,/student_portal_pin_reset/);
+});
+test('Bulk PIN issue is restricted to active students awaiting initial activation and is auditable',()=>{
+ assert.match(academic,/admin\/student-pins\/bulk-issue/);
+ assert.match(academic,/downloadIssuedPins/);
+ assert.match(academic,/RICHEST-temporary-student-PINs\.csv/);
+ assert.match(api,/\.eq\("is_active",true\)\.eq\("pin_reset_required",true\)/);
+ assert.match(api,/student_portal_bulk_pin_issued/);
+ assert.match(api,/inStudentScope\(user,student\)/);
+});
