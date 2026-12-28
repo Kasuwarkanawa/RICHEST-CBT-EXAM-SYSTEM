@@ -98,3 +98,72 @@
 .richest-warning-board-title .richest-warning-blink{color:#b91c1c}
 @keyframes richest-warning-blink{0%,49%{opacity:1;visibility:visible}50%,100%{opacity:.18;visibility:visible}}
 @media(prefers-reduced-motion:reduce){.richest-warning-blink{animation:none;opacity:1}}
+
+
+/* Reference-led institutional homepage refinement — scoped to the public homepage. */
+.richest-public{--forest:#103f2d;--forest-deep:#06291f;--emerald:#087f5b;--gold:#c6a45a;--ink:#152d22;--muted:#607267;background:#f8faf8;color:var(--ink);font-family:'Plus Jakarta Sans','DM Sans',system-ui,sans-serif}
+.richest-public .richest-topline{background:#020617;color:#d2ddd6;min-height:34px;padding:8px max(5%,calc((100% - 1240px)/2));font-size:10px;letter-spacing:.06em}
+.richest-public .richest-header{height:auto;min-height:82px;padding:12px max(5%,calc((100% - 1240px)/2));gap:22px;background:rgba(255,255,255,.97);box-shadow:0 4px 18px rgba(2,24,14,.05);backdrop-filter:blur(12px)}
+.richest-public .richest-brand img{width:54px;height:54px}
+.richest-public .richest-brand b{font-size:23px;letter-spacing:.02em}
+.richest-public .richest-brand small{font-size:9px;line-height:1.45;max-width:190px}
+.richest-public .richest-nav{gap:clamp(9px,1.25vw,18px)}
+.richest-public .richest-nav a{font-size:11px;transition:color .18s ease}
+.richest-public .richest-nav a:hover{color:#087f5b}
+.richest-public .richest-header-actions button,.richest-public .richest-hero-actions button,.richest-public .richest-admission-actions button,.richest-public .richest-access button{border-radius:9px;transition:transform .18s ease,background .18s ease,box-shadow .18s ease}
+.richest-public .richest-header-apply,.richest-public .richest-hero-actions button:first-child{background:#087f5b;color:#fff;box-shadow:0 6px 18px rgba(8,127,91,.18)}
+.richest-public .richest-header-apply:hover,.richest-public .richest-hero-actions button:first-child:hover{background:#059669;transform:translateY(-1px)}
+.richest-public .richest-hero{height:auto;min-height:560px;display:flex;align-items:center;background:linear-gradient(135deg,#020617 0%,#0f172a 52%,#022c22 100%)}
+.richest-public .richest-hero-image{opacity:.42;object-position:center 42%}
+.richest-public .richest-hero-shade{background:linear-gradient(90deg,rgba(2,6,23,.96),rgba(6,40,29,.86) 60%,rgba(2,44,34,.56))}
+.richest-public .richest-hero-content{width:min(760px,76%);padding:clamp(68px,9vw,118px) 0 110px max(5%,calc((100% - 1240px)/2))}
+.richest-public .richest-kicker{color:#b48b3e;font-size:10px;letter-spacing:.13em}
+.richest-public .richest-hero h1{font-size:clamp(2.35rem,5vw,4.25rem);line-height:1.08;letter-spacing:-.035em;max-width:760px}
+.richest-public .richest-hero h1 em,.richest-public .richest-section-intro h2 em{color:#6ee7b7}
+.richest-public .richest-hero-content>p{font-size:clamp(14px,1.2vw,17px);max-width:590px;color:#d5e1da}
+.richest-public .richest-hero-actions button{padding:14px 19px;font-size:12px}
+.richest-public .richest-hero-actions .richest-outline{border:1px solid rgba(255,255,255,.65);background:rgba(255,255,255,.06)}
+.richest-public .richest-hero-seal{right:max(5%,calc((100% - 1240px)/2));bottom:12%;width:clamp(100px,12vw,160px);height:clamp(100px,12vw,160px);background:rgba(255,255,255,.08);backdrop-filter:blur(8px)}
+.richest-pillars{position:relative;z-index:3;margin:-42px auto 0;padding:0 20px;max-width:1280px}
+.richest-pillars-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.richest-pillars-grid article{display:flex;align-items:flex-start;gap:15px;padding:24px;background:#fff;border:1px solid #e1e9e3;border-radius:16px;box-shadow:0 12px 30px rgba(2,24,14,.09)}
+.richest-pillar-icon{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:13px;background:#e8f6ee;color:#087f5b}
+.richest-pillars-grid b{display:block;color:#123c29;font-size:15px;margin:2px 0 6px}
+.richest-pillars-grid p{color:#607267;font-size:12px;line-height:1.65}
+.richest-public .richest-broadcast{margin-top:34px;background:#991b1b;border-bottom:3px solid #7f1d1d}
+.richest-public .richest-notice-board{background:#f4f7f5;padding-top:64px;padding-bottom:64px}
+.richest-public .richest-notice-board .richest-section-heading h2,.richest-public .richest-section-heading h2,.richest-public .richest-section-intro h2{font-size:clamp(1.8rem,3vw,2.55rem);letter-spacing:-.025em;color:#103d2b}
+.richest-public .richest-notice-card{border-radius:14px;box-shadow:0 5px 18px rgba(8,45,27,.06)}
+.richest-public .richest-about,.richest-public .richest-programmes,.richest-public .richest-gallery-section,.richest-public .richest-news{padding-top:76px;padding-bottom:76px}
+.richest-public .richest-mission-grid article,.richest-public .richest-programme-grid article,.richest-public .richest-health-grid article,.richest-public .richest-news-grid article{border-radius:16px;box-shadow:0 7px 24px rgba(2,24,14,.06)}
+.richest-public .richest-admissions{background:linear-gradient(135deg,#020617,#064e3b);padding:clamp(38px,6vw,72px) max(5%,calc((100% - 1240px)/2));}
+.richest-public .richest-admissions h2{font-size:clamp(1.8rem,3vw,2.5rem);line-height:1.2}
+.richest-public .richest-access{background:#0f172a;padding:clamp(36px,5vw,64px) max(5%,calc((100% - 1240px)/2))}
+.richest-public .richest-access h2{font-size:clamp(1.7rem,3vw,2.3rem)}
+.richest-public .richest-footer{background:#020617}
+.richest-public .richest-footer-main{max-width:1240px;margin:auto;padding-left:20px;padding-right:20px}
+.richest-public button:focus-visible,.richest-public a:focus-visible{outline:3px solid #d1b36c;outline-offset:3px}
+@media(max-width:1080px){.richest-pillars-grid{grid-template-columns:1fr}.richest-pillars{margin-top:-28px}.richest-public .richest-hero-content{width:88%;padding-left:6vw}.richest-public .richest-hero-seal{right:5%;bottom:7%}}
+@media(max-width:768px){.richest-public .richest-topline{font-size:8px;gap:8px}.richest-public .richest-topline span:last-child{display:none}.richest-public .richest-header{min-height:72px;padding:10px 18px}.richest-public .richest-hero{min-height:540px}.richest-public .richest-hero-content{width:100%;padding:64px 22px 115px}.richest-public .richest-hero h1{font-size:clamp(2.15rem,9vw,3.3rem)}.richest-public .richest-hero-seal{width:78px;height:78px;right:20px;bottom:18px;padding:9px}.richest-public .richest-broadcast{margin-top:24px}.richest-pillars{padding:0 14px}.richest-pillars-grid article{padding:19px}.richest-public .richest-about,.richest-public .richest-programmes,.richest-public .richest-gallery-section,.richest-public .richest-news{padding-top:52px;padding-bottom:52px}}
+@media(prefers-reduced-motion:reduce){.richest-public *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* FAQ and guided-help section added from the supplied institutional homepage reference. */
+.richest-public .richest-faq{background:#f4f7f5;padding-top:clamp(52px,6vw,82px);padding-bottom:clamp(52px,6vw,82px)}
+.richest-public .richest-faq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:1240px;margin:28px auto 0}
+.richest-public .richest-faq-grid details{align-self:start;background:#fff;border:1px solid #dce8df;border-radius:14px;padding:18px 20px;box-shadow:0 7px 22px rgba(2,24,14,.045)}
+.richest-public .richest-faq-grid summary{display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer;list-style:none;color:#123c29;font-weight:800;font-size:13px}
+.richest-public .richest-faq-grid summary::-webkit-details-marker{display:none}
+.richest-public .richest-faq-grid summary svg{flex:none;color:#087f5b;transition:transform .18s ease}
+.richest-public .richest-faq-grid details[open] summary svg{transform:rotate(90deg)}
+.richest-public .richest-faq-grid details p{margin:14px 0;color:#5d6e63;font-size:12px;line-height:1.8}
+.richest-public .richest-faq-grid details button,.richest-public .richest-faq-grid details a{display:inline-flex;align-items:center;gap:7px;border:0;background:#e8f6ee;color:#07543d;text-decoration:none;border-radius:8px;padding:10px 12px;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.richest-public .richest-faq-grid details button:hover,.richest-public .richest-faq-grid details a:hover{background:#d5f0e1}
+@media(max-width:700px){.richest-public .richest-faq-grid{grid-template-columns:1fr}.richest-public .richest-faq-grid details{padding:16px}}
+
+/* Load the same type system referenced by the supplied institutional design. */
+.richest-public .richest-kicker{font-family:'JetBrains Mono',monospace}
+
+
+/* Restore the hero crest in the refreshed public homepage; legacy CSS hid it. */
+.richest-public .richest-hero-seal{display:grid;place-items:center}
