@@ -1528,3 +1528,34 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
  .dashboard-menu-list-copy b{font-size:13px}
  .dashboard-menu-list-copy small{font-size:11px}
 }
+
+
+/* Super Admin Danger Zone */
+.danger-zone-workspace{display:grid;gap:14px;max-width:1040px;margin:0 auto 28px}
+.danger-zone-header{display:flex;align-items:center;gap:15px;padding:20px;border:1px solid #f1caca;border-radius:14px;background:#fff8f7}
+.danger-zone-icon{width:48px;height:48px;display:grid;place-items:center;flex:none;border-radius:12px;background:#fee2e2;color:#b42318}
+.danger-zone-header span{font-size:10px;font-weight:850;letter-spacing:.12em;color:#b42318}
+.danger-zone-header h2{margin:3px 0;color:#7f1d1d;font-size:24px}
+.danger-zone-header p{margin:0;color:#795b5b;font-size:13px}
+.danger-action-card{display:flex;align-items:flex-start;gap:15px;padding:19px;border:1px solid #dce7df;border-radius:13px;background:#fff;box-shadow:0 3px 12px rgba(15,55,34,.04)}
+.danger-action-symbol{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:10px;background:#f1f5f2;color:#52685a}
+.danger-action-symbol.safe{background:#e9f6ee;color:#17643b}
+.danger-action-symbol.destructive{background:#fee8e7;color:#b42318}
+.danger-action-copy{flex:1;min-width:0}
+.danger-action-copy h3{margin:1px 0 7px;color:#173f2d;font-size:17px}
+.danger-action-copy p{margin:0 0 13px;color:#617267;font-size:13px;line-height:1.65}
+.danger-action-card.destructive{border-color:#efb8b4;background:#fffafa}
+.danger-action-card.destructive h3{color:#991b1b}
+.danger-secondary,.danger-backup,.danger-delete{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 14px;border:1px solid #cbd8cf;border-radius:8px;background:#f8faf8;color:#254a36;font:700 12px inherit;cursor:pointer}
+.danger-backup{border-color:#b5d7c1;background:#edf8f0;color:#17643b}
+.danger-delete{border-color:#991b1b;background:#b42318;color:#fff}
+.danger-secondary:disabled,.danger-backup:disabled,.danger-delete:disabled{opacity:.48;cursor:not-allowed}
+.danger-confirm-label{display:grid;gap:7px;max-width:420px;margin:13px 0;color:#7f1d1d;font-size:12px;font-weight:700}
+.danger-confirm-label input{width:100%;min-height:42px;padding:10px 12px;border:1px solid #e2aaa6;border-radius:8px;background:#fff;color:#311;font:600 13px inherit}
+.danger-zone-message{padding:12px 14px;border:1px solid #b9d9c2;border-radius:9px;background:#eff9f1;color:#1b6038;font-size:13px}
+.danger-zone-footnote{display:flex;align-items:flex-start;gap:8px;margin:0;color:#69786e;font-size:11px;line-height:1.6}
+.danger-zone-footnote svg{flex:none;color:#17643b;margin-top:1px}
+.spin{animation:danger-zone-spin .8s linear infinite}
+@keyframes danger-zone-spin{to{transform:rotate(360deg)}}
+@media(max-width:620px){.danger-zone-header{padding:15px}.danger-zone-header h2{font-size:21px}.danger-action-card{padding:14px;gap:11px}.danger-action-symbol{width:36px;height:36px}.danger-action-copy h3{font-size:15px}.danger-action-copy p{font-size:12px}.danger-action-copy button{width:100%}.danger-confirm-label{max-width:none}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
