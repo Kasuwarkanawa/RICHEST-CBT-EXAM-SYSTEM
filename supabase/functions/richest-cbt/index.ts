@@ -983,34 +983,36 @@ Deno.serve(async (req: Request) => {
       let deletedFiles = 0;
       const { data: buckets, error: bucketsError } = await db.storage.listBuckets();
       if (bucketsError) storageFailures.push("Could not list storage buckets: " + bucketsError.message);
-      const removeFolder = async (bucket: string, folder: string): Promise<void> => {
+      const collectFolder = async (bucket: string, folder: string): Promise<string[]> => {
+        const collected: string[] = [];
         let offset = 0;
         while (true) {
           const { data: entries, error } = await db.storage.from(bucket).list(folder, { limit: 100, offset });
           if (error) throw new Error(error.message);
-          const filePaths: string[] = [];
           for (const entry of entries || []) {
             const objectPath = folder ? folder + "/" + entry.name : entry.name;
             if (!entry.id && !entry.metadata) {
-              await removeFolder(bucket, objectPath);
+              collected.push(...await collectFolder(bucket, objectPath));
             } else if (!(bucket === "officer-avatars" && retainedAvatarPaths.has(objectPath))) {
-              filePaths.push(objectPath);
+              collected.push(objectPath);
             }
-          }
-          for (let i = 0; i < filePaths.length; i += 100) {
-            const batch = filePaths.slice(i, i + 100);
-            const { error: removeError } = await db.storage.from(bucket).remove(batch);
-            if (removeError) throw new Error(removeError.message);
-            deletedFiles += batch.length;
           }
           if (!entries || entries.length < 100) break;
           offset += entries.length;
         }
+        return collected;
       };
       for (const bucket of buckets || []) {
         if (bucket.name === "system-backups") continue;
-        try { await removeFolder(bucket.name, ""); }
-        catch (error) { storageFailures.push(bucket.name + ": " + (error instanceof Error ? error.message : "cleanup failed")); }
+        try {
+          const paths = await collectFolder(bucket.name, "");
+          for (let i = 0; i < paths.length; i += 100) {
+            const batch = paths.slice(i, i + 100);
+            const { error: removeError } = await db.storage.from(bucket.name).remove(batch);
+            if (removeError) throw new Error(removeError.message);
+            deletedFiles += batch.length;
+          }
+        } catch (error) { storageFailures.push(bucket.name + ": " + (error instanceof Error ? error.message : "cleanup failed")); }
       }
       return out({
         success: true,
