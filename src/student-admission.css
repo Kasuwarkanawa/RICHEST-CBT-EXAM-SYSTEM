@@ -135,3 +135,77 @@
 
 /* The new EduTrack summary replaces the earlier compact KPI strip. */
 .et-kpi-grid{display:none!important}
+
+
+/* Desktop workspace correction: use the available screen and match grid columns to real panels. */
+@media (min-width: 1201px) {
+  .student-portal-page { padding: 22px clamp(22px, 2.2vw, 42px) 48px; }
+  .student-portal-header,
+  .student-portal-content,
+  .et-topnav,
+  .et-profile-banner,
+  .et-kpi-grid,
+  .ed-dashboard { width: 100%; max-width: 1800px; }
+  .student-portal-content { margin-left: auto; margin-right: auto; }
+  .student-portal-header { margin-bottom: 16px; padding: 16px 22px; }
+  .student-portal-header img { width: 58px; height: 58px; }
+  .student-portal-header h2 { font-size: 19px; }
+  .et-topnav { gap: 26px; padding: 13px 20px; margin-bottom: 22px; }
+  .et-nav-links { justify-content: flex-start; gap: 8px; }
+  .et-nav-links a { padding: 11px 14px; font-size: 12px; }
+  .et-brand-mark { width: 40px; height: 40px; }
+  .et-brand b { font-size: 15px; }
+  .et-brand small { font-size: 9px; }
+  .et-online, .et-signout { font-size: 12px; }
+  .et-profile-banner { min-height: 196px; padding: 28px 34px; margin-bottom: 22px; }
+  .et-avatar { width: 108px; height: 108px; }
+  .et-profile-copy h1 { font-size: 32px; }
+  .et-profile-copy > p { font-size: 14px; }
+  .et-profile-meta span { font-size: 11px; padding: 7px 11px; }
+  .et-profile-actions button { padding: 12px 16px; font-size: 12px; }
+  .ed-dashboard { margin-bottom: 28px; }
+  .ed-dashboard-heading { margin-bottom: 20px; }
+  .ed-dashboard-heading h2 { font-size: 27px; }
+  .ed-dashboard-heading p { font-size: 14px; }
+  .ed-stat-grid { gap: 18px; margin-bottom: 20px; }
+  .ed-stat { padding: 21px; gap: 15px; }
+  .ed-stat-icon { width: 46px; height: 46px; font-size: 20px; }
+  .ed-stat small { font-size: 10px; }
+  .ed-stat b { font-size: 27px; }
+  .ed-stat em { font-size: 11px; }
+  .ed-main-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-bottom: 20px; }
+  .ed-main-grid > .ed-panel:last-child { grid-column: auto; }
+  .ed-lower-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 20px; margin-bottom: 20px; }
+  .ed-lower-grid > .ed-panel:first-child { grid-column: auto; }
+  .ed-utility-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .ed-panel { padding: 21px; }
+  .ed-panel > header h3 { font-size: 15px; }
+  .ed-panel > header p { font-size: 11px; }
+  .ed-course-info b, .ed-timeline-row b { font-size: 12px; }
+  .ed-course-info small, .ed-timeline-row em { font-size: 10px; }
+  .ed-timeline-row small { font-size: 10px; }
+  .ed-notice-row b { font-size: 11px; }
+  .ed-notice-row p, .ed-performance-note { font-size: 11px; }
+  .et-bento-grid { gap: 20px; }
+}
+@media (min-width: 701px) and (max-width: 1200px) {
+  .student-portal-header,
+  .student-portal-content,
+  .et-topnav,
+  .et-profile-banner,
+  .ed-dashboard { width: 100%; max-width: none; }
+  .ed-main-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ed-main-grid > .ed-panel:last-child { grid-column: 1 / -1; }
+  .ed-lower-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ed-lower-grid > .ed-panel:first-child { grid-column: auto; }
+}
+@media (max-width: 700px) {
+  .student-portal-header,
+  .student-portal-content,
+  .et-topnav,
+  .et-profile-banner,
+  .ed-dashboard { width: 100%; max-width: none; }
+  .ed-main-grid, .ed-lower-grid, .ed-utility-grid { grid-template-columns: minmax(0, 1fr); }
+  .ed-main-grid > .ed-panel:last-child,
+  .ed-lower-grid > .ed-panel:first-child { grid-column: auto; }
+}
