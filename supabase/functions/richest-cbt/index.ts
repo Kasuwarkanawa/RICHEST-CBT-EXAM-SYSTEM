@@ -502,7 +502,7 @@ Deno.serve(async (req: Request) => {
     if(!validImage)return out({error:"The photo content does not match its selected image format."},400);
     const {data:official,error:officialError}=await db.from("cbt_candidates").select("id,reg_no,full_name,course_of_study,level,session,academic_year,is_active").eq("reg_no",reg).maybeSingle();
     if(officialError)return out({error:"Could not verify your school registration record."},500);
-    if(!official||!official.is_active||official.session!==session||official.academic_year!==academicYear||official.level!==level)return out({error:"Registration number or academic details do not match an active school record. Contact the registry."},404);
+    if(!official||!official.is_active||official.session!==session||official.academic_year!==academicYear||official.level!==level)return out({error:"Did not match academic records or registration number. Please check your Registration Number, academic session, academic year and level, or contact the Registry."},404);
     const officialNameParts=String(official.full_name||"").trim().split(/\s+/).filter(Boolean);
     if(firstName.toLocaleLowerCase()!==String(officialNameParts[0]||"").toLocaleLowerCase()||lastName.toLocaleLowerCase()!==String(officialNameParts[officialNameParts.length-1]||"").toLocaleLowerCase())return out({error:"First name or last name does not match the official student register. Check the spelling or contact the registry."},400);
     const {data:course}=await db.from("cbt_courses").select("id,name,levels").eq("id",courseId).maybeSingle();
