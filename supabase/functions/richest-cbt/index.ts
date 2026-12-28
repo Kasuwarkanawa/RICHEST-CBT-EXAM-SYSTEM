@@ -886,6 +886,25 @@ Deno.serve(async (req: Request) => {
   if (route.startsWith("admin/system/")) {
     if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can use Danger Zone controls." }, 403);
 
+    // Fresh password verification is required for every Danger Zone operation.
+    // The password is checked by Supabase Auth and is never persisted or logged.
+    const dangerBody = await body(req);
+    const adminPassword = String(dangerBody.adminPassword || "");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
+    if (!adminPassword || adminPassword.length > 1024 || !user.email || !anonKey) {
+      return out({ error: "Enter your current Super Admin password to authorize this action." }, 401);
+    }
+    const reauthClient = createClient(SUPABASE_URL, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+    const { data: reauth, error: reauthError } = await reauthClient.auth.signInWithPassword({
+      email: user.email, password: adminPassword
+    });
+    await reauthClient.auth.signOut().catch(() => ({ error: null }));
+    if (reauthError || !reauth.user || reauth.user.id !== user.id) {
+      return out({ error: "The Super Admin password is incorrect. No action was executed." }, 401);
+    }
+
     if (route === "admin/system/backup" && req.method === "POST") {
       const { data: databaseBackup, error: backupError } = await db.rpc("richest_export_all_public_data");
       if (backupError || !databaseBackup) return out({ error: "Database backup could not be prepared: " + (backupError?.message || "unknown error") }, 500);
@@ -965,7 +984,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (route === "admin/system/delete-all-records" && req.method === "POST") {
-      const b = await body(req);
+      const b = dangerBody;
       if (String(b.confirmPhrase || "") !== "DELETE ALL RECORDS" || b.backupConfirmed !== true) {
         return out({ error: "A completed backup acknowledgement and exact DELETE ALL RECORDS confirmation are required." }, 400);
       }
