@@ -16,6 +16,8 @@ test('Upload Samples exposes four independent replacement tabs',()=>{
  for(const category of ['timetable','admission-letter','statement-of-results','students-results'])assert.ok(ui.includes(category));
  assert.match(ui,/Choose File & Upload/);
  assert.match(ui,/replaced/);
+ assert.match(ui,/\.html/);
+ assert.match(ui,/results\.table/);
 });
 
 test('sample replacement API is role protected and stores private per-category samples',()=>{
@@ -25,6 +27,7 @@ test('sample replacement API is role protected and stores private per-category s
  assert.match(edge,/cpanel-samples/);
  assert.match(edge,/upsert:true/);
  assert.match(edge,/cpanel_default_sample_replaced/);
+ assert.match(edge,/text\/html/);
 });
 
 test('sample metadata migration enables RLS and creates a private 20 MB bucket',()=>{
@@ -33,4 +36,21 @@ test('sample metadata migration enables RLS and creates a private 20 MB bucket',
  assert.match(sql,/public=false/);
  assert.match(sql,/20971520/);
  for(const category of ['timetable','admission-letter','statement-of-results','students-results'])assert.ok(sql.includes(category));
+});
+
+test('uploaded samples are wired into the matching operational workspaces',()=>{
+ const operations=read('src/CmisOperations.tsx');
+ const academic=read('src/StudentsResultsManagement.tsx');
+ const app=read('src/App.tsx');
+ const reference=read('src/CpanelSampleReference.tsx');
+ const student=read('src/StudentPortal.tsx');
+ assert.match(operations,/category="timetable"/);
+ assert.match(academic,/category="students-results"/);
+ assert.match(academic,/category="statement-of-results"/);
+ assert.match(app,/category="admission-letter"/);
+ assert.match(reference,/Print populated template/);
+ assert.match(reference,/safeTemplate/);
+ assert.match(student,/College Document Samples/);
+ assert.match(student,/sample\.signed_url/);
+ assert.match(read('supabase/functions/richest-cbt/index.ts'),/studentSamples/);
 });
