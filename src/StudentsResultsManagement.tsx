@@ -119,8 +119,8 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
    {subject&&!scoreEntryOpen&&<div className="srm-actions"><button type="button" className="srm-primary srm-add-score-button" onClick={()=>{resetScoreFields();setScoreEntryOpen(true);setNotice('Enter both C/A and Semester Examination marks below.');}}>Add Score</button></div>}
    {subject&&scoreEntryOpen&&<section className="srm-score-input-panel" aria-label="C/A and examination score inputs">
     <h3>Enter Student Scores</h3>
-    <p>Enter the student's Continuous Assessment (C/A) out of 30 and Semester Examination out of 80.</p>
-    {caCandidates.length>1&&<label>C/A Assessment<select value={caAssessment?.id||''} onChange={e=>{setCaAssessmentId(e.target.value);setCaMark('');}}>{caCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — C/A component (20 marks)</option>)}</select></label>}
+    <p>Enter the student's Continuous Assessment (C/A) out of 30 and Semester Examination out of 70.</p>
+    {caCandidates.length>1&&<label>C/A Assessment<select value={caAssessment?.id||''} onChange={e=>{setCaAssessmentId(e.target.value);setCaMark('');}}>{caCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — C/A component (30 marks)</option>)}</select></label>}
     {examCandidates.length>1&&<label>Examination Assessment<select value={examAssessment?.id||''} onChange={e=>{setExamAssessmentId(e.target.value);setExamMark('');}}>{examCandidates.map(a=><option key={a.id} value={a.id}>{a.title} — Examination component (70 marks)</option>)}</select></label>}
     <div className="srm-form srm-score-pair">
      <label>C/A Score (Maximum {caAssessment?caMaximum:'—'} / 30)<input type="number" min="0" max={caMaximum} step="0.01" value={caMark} onChange={e=>setCaMark(e.target.value)} placeholder="Enter C/A score" disabled={!caAssessment}/></label>
