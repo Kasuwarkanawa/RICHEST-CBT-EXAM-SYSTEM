@@ -16,6 +16,7 @@ const StaffRegistration=lazy(()=>import('./StaffRegistration'));
 const StudentAdminTools=lazy(()=>import('./StudentAdminTools'));
 const PublicHomepage=lazy(()=>import('./PublicHomepage'));
 import './public-home.css';
+import './portal-cms.css';
 import { ClipboardCheck, Globe, Banknote, Award, GraduationCap, LayoutDashboard, ClipboardList, Users, FileText, Settings, LogOut, Plus, Search, Bell, ShieldCheck, Monitor, BookOpen, Printer, Trash2, Download, AlertTriangle, Activity, Pause, Play, Ban, XCircle, Menu, X, Upload } from 'lucide-react';
 
 type Tab='menu'|'overview'|'cmis-registry'|'cmis-finance'|'cmis-operations'|'academic'|'exams'|'packages'|'candidates'|'registrations'|'monitor'|'results'|'results-management'|'admission'|'settings'|'upload-samples'|'portal-cms';
