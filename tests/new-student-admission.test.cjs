@@ -8,6 +8,7 @@ const form=fs.readFileSync(path.join(root,'src','AdmissionApplication.tsx'),'utf
 const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
 const migration=fs.readFileSync(path.join(root,'supabase','migrations','20261228120000_new_student_admission_applications.sql'),'utf8');
 const returning=fs.readFileSync(path.join(root,'src','StudentRegistration.tsx'),'utf8');
+const academic=fs.readFileSync(path.join(root,'src','AcademicWorkspace.tsx'),'utf8');
 test('new applicants use a separate application screen from returning student registration',()=>{
  assert.match(app,/AdmissionApplication=lazy\(\(\)=>import\('\.\/AdmissionApplication'\)\)/);
  assert.match(app,/AdmissionApplication onBack=/);
@@ -42,4 +43,23 @@ test('admission application records are private and not directly accessible to p
  assert.match(migration,/enable row level security/i);
  assert.match(migration,/revoke all on public\.cbt_admission_applications from anon, authenticated/i);
  assert.match(migration,/grant all on public\.cbt_admission_applications to service_role/i);
+});
+
+
+test('Admissions review queue is permission-protected and uses private signed document links',()=>{
+ assert.match(api,/admin\/admission-applications/);
+ assert.match(api,/forbidden\(actor,"admissions"\)/);
+ assert.match(api,/createSignedUrl\(path,300\)/);
+ assert.match(academic,/New Student Applications/);
+ assert.match(academic,/Supporting documents/);
+});
+test('admission decisions validate transitions, require review notes and create audit records',()=>{
+ assert.match(api,/correction_requested/);
+ assert.match(api,/already reached a final decision/);
+ assert.match(api,/at least five characters/);
+ assert.match(api,/admission_application_\+status/);
+});
+test('approved applicants remain separate from student registration and PIN creation',()=>{
+ assert.match(academic,/Student registration number and PIN are created separately after approval/);
+ assert.match(api,/Only an authorised Admissions Officer or administrator/);
 });
