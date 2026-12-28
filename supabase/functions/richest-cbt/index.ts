@@ -551,7 +551,9 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await db.from("cbt_settings").select("value").eq("key", "public_site_content").maybeSingle();
     if (error) return out({ error: "Could not load College website updates." }, 500);
     const value = data?.value && typeof data.value === "object" ? data.value : {};
-    return out({ content: value });
+    const news = Array.isArray(value.news) ? value.news.filter((x:any) => x.status === "published").slice(0, 20) : [];
+    const notifications = Array.isArray(value.notifications) ? value.notifications.filter((x:any) => x.status === "published" && x.audience === "all").slice(0, 20) : [];
+    return out({ content: { broadcast: value.broadcast || "", news, notifications, portal: value.portal || {}, maintenance: value.maintenance || { enabled:false } } });
   }
   if (req.method === "GET" && route === "health") return out({ ok: true, service: "RICHEST CBT Cloud API" });
   if (req.method === "GET" && route === "status") {
@@ -1234,24 +1236,51 @@ Deno.serve(async (req: Request) => {
     if (error) return out({ error: "Could not load public website content." }, 500);
     return out({ content: data?.value || {} });
   }
-  if (route === "admin/public-site-content" && req.method === "PUT") {
-    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can publish public website content." }, 403);
+  if (route === "admin/public-site-content" && (req.method === "GET" || req.method === "PUT")) {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can manage public website content and maintenance mode." }, 403);
+    if (req.method === "GET") {
+      const { data, error } = await db.from("cbt_settings").select("value").eq("key", "public_site_content").maybeSingle();
+      if (error) return out({ error: "Could not load public website content." }, 500);
+      return out({ content: data?.value || {} });
+    }
     const b = await body(req);
     const broadcast = String(b.broadcast || "").trim().slice(0, 500);
-    const news = Array.isArray(b.news) ? b.news.slice(0, 8).map((x:any) => ({
+    const news = Array.isArray(b.news) ? b.news.slice(0, 30).map((x:any) => ({
+      id: String(x.id || crypto.randomUUID()).slice(0, 80),
       tag: String(x.tag || "COLLEGE NEWS").trim().slice(0, 60),
       title: String(x.title || "").trim().slice(0, 180),
-      body: String(x.body || "").trim().slice(0, 700),
+      body: String(x.body || "").trim().slice(0, 2500),
+      imageUrl: /^https:\/\//i.test(String(x.imageUrl || "")) ? String(x.imageUrl).slice(0, 1000) : "",
+      status: x.status === "published" ? "published" : "draft",
+      publishedAt: x.status === "published" ? String(x.publishedAt || new Date().toISOString()).slice(0, 40) : null
     })).filter((x:any) => x.title && x.body) : [];
-    const notifications = Array.isArray(b.notifications) ? b.notifications.slice(0, 10).map((x:any) => ({
+    const notifications = Array.isArray(b.notifications) ? b.notifications.slice(0, 50).map((x:any) => ({
+      id: String(x.id || crypto.randomUUID()).slice(0, 80),
       title: String(x.title || "").trim().slice(0, 140),
-      body: String(x.body || "").trim().slice(0, 500),
+      body: String(x.body || "").trim().slice(0, 1000),
       date: String(x.date || new Date().toISOString().slice(0,10)).slice(0, 20),
+      audience: ["all","students","staff","applicants"].includes(x.audience) ? x.audience : "all",
+      status: x.status === "published" ? "published" : "draft"
     })).filter((x:any) => x.title && x.body) : [];
-    const content = { broadcast, news, notifications, updatedAt: new Date().toISOString() };
+    const portalInput = b.portal && typeof b.portal === "object" ? b.portal : {};
+    const portal = {
+      heroTitle: String(portalInput.heroTitle || "").trim().slice(0, 180),
+      heroDescription: String(portalInput.heroDescription || "").trim().slice(0, 500),
+      aboutIntro: String(portalInput.aboutIntro || "").trim().slice(0, 1000),
+      vision: String(portalInput.vision || "").trim().slice(0, 500),
+      mission: String(portalInput.mission || "").trim().slice(0, 500),
+      broadcastLabel: String(portalInput.broadcastLabel || "COLLEGE BROADCAST").trim().slice(0, 80)
+    };
+    const maintenanceInput = b.maintenance && typeof b.maintenance === "object" ? b.maintenance : {};
+    const maintenance = {
+      enabled: maintenanceInput.enabled === true,
+      message: String(maintenanceInput.message || "The RICHEST portal is temporarily unavailable while scheduled maintenance is in progress.").trim().slice(0, 500),
+      until: String(maintenanceInput.until || "").slice(0, 40)
+    };
+    const content = { broadcast, news, notifications, portal, maintenance, updatedAt: new Date().toISOString() };
     const { error } = await db.from("cbt_settings").upsert({ key:"public_site_content", value:content, updated_by:user.id, updated_at:content.updatedAt }, { onConflict:"key" });
     if (error) return out({ error: "Could not save public website content." }, 500);
-    await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"public_site_content_updated", entity_type:"public_site_content", metadata:{ newsCount:news.length, notificationCount:notifications.length } });
+    await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"public_site_content_updated", entity_type:"public_site_content", metadata:{ newsCount:news.length, notificationCount:notifications.length, maintenanceEnabled:maintenance.enabled } });
     return out({ content });
   }
 
