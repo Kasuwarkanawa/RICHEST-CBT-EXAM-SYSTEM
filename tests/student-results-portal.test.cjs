@@ -87,3 +87,16 @@ test('Student Portal response preserves CBT attempt results instead of overwriti
   assert.doesNotMatch(response, /scores:\[\]/);
   assert.equal((response.match(/scores:/g) || []).length, 1, 'response must define scores exactly once');
 });
+
+
+test('Student dashboard restores a tab-scoped session after mobile background tab reload without storing the PIN', () => {
+  const portal = read('src/StudentPortal.tsx');
+  assert.ok(portal.includes("const STUDENT_SESSION_KEY='richest-student-dashboard-session'"));
+  assert.ok(portal.includes('const STUDENT_SESSION_TTL=8*60*60*1000'));
+  assert.ok(portal.includes('useState<StudentData|null>(()=>readStudentDashboardSession())'));
+  assert.ok(portal.includes("saved.accessType!=='student_pin'"));
+  assert.ok(portal.includes('sessionStorage.setItem(STUDENT_SESSION_KEY'));
+  assert.ok(portal.includes('sessionStorage.removeItem(STUDENT_SESSION_KEY)'));
+  assert.ok(portal.includes('const logout=()=>{try{sessionStorage.removeItem(STUDENT_SESSION_KEY);}catch{}'));
+  assert.doesNotMatch(portal, /sessionStorage\\.setItem\\([^,]+,[^;]*(?:pin|password)/i);
+});
