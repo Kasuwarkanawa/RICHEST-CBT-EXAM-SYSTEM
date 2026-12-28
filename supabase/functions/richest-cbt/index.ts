@@ -2287,6 +2287,87 @@ Deno.serve(async (req: Request) => {
     if (error) return out({ error: "Could not save grade scale." }, 500);
     return out({ gradeBands: bands });
   }
+
+  const dangerZoneRoute = route.match(/^admin\\/danger-zone\\/(backup|reset-settings|delete-all)$/);
+  if (req.method === "POST" && dangerZoneRoute) {
+    if (user.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can use Danger Zone operations."},403);
+    const action=dangerZoneRoute[1];
+    if(action==="reset-settings"){
+      const {data,error}=await db.rpc("richest_reset_system_settings",{p_actor_id:user.id});
+      if(error||data!==true)return out({error:"System settings could not be reset. No school records were intentionally deleted."},500);
+      return out({ok:true,message:"System settings restored to defaults."});
+    }
+    const createBackup=async()=>{
+      const {data:databaseBackup,error:backupError}=await db.rpc("richest_export_public_data");
+      if(backupError||!databaseBackup)throw new Error("Could not export the complete public database. Delete operation cancelled.");
+      const backupId=new Date().toISOString().replace(/[^0-9TZ]/g,"-");
+      const fileManifest:any[]=[];
+      const {data:buckets,error:bucketError}=await db.storage.listBuckets();
+      if(bucketError)throw new Error("Could not enumerate storage buckets. Delete operation cancelled.");
+      const backupBucket="richest-system-backups";
+      const copyFolder=async(sourceBucket:string,folder:string)=>{
+        let offset=0;
+        while(true){
+          const {data:items,error:listError}=await db.storage.from(sourceBucket).list(folder,{limit:1000,offset,sortBy:{column:"name",order:"asc"}});
+          if(listError)throw new Error("Could not list files in storage bucket "+sourceBucket+". Delete operation cancelled.");
+          if(!items?.length)break;
+          for(const item of items){
+            const sourcePath=folder?folder+"/"+item.name:item.name;
+            if(!item.id){await copyFolder(sourceBucket,sourcePath);continue;}
+            const {data:file,error:downloadError}=await db.storage.from(sourceBucket).download(sourcePath);
+            if(downloadError||!file)throw new Error("Could not read storage file "+sourceBucket+"/"+sourcePath+". Delete operation cancelled.");
+            const destination=backupId+"/storage/"+sourceBucket+"/"+sourcePath;
+            const {error:uploadError}=await db.storage.from(backupBucket).upload(destination,file,{contentType:item.metadata?.mimetype||"application/octet-stream",upsert:false});
+            if(uploadError)throw new Error("Could not back up storage file "+sourceBucket+"/"+sourcePath+". Delete operation cancelled.");
+            fileManifest.push({bucket:sourceBucket,path:sourcePath,backupPath:destination,size:file.size,contentType:item.metadata?.mimetype||null});
+          }
+          if(items.length<1000)break;
+          offset+=items.length;
+        }
+      };
+      for(const bucket of buckets||[])if(bucket.name!==backupBucket)await copyFolder(bucket.name,"");
+      const fullBackup={...databaseBackup,backupId,storageFiles:fileManifest,notes:["Database table data and uploaded storage objects are copied to the private richest-system-backups bucket.","The JSON response contains the database snapshot and storage file manifest."]};
+      const {error:saveError}=await db.storage.from(backupBucket).upload(backupId+"/database-backup.json",new Blob([JSON.stringify(fullBackup)],{type:"application/json"}),{contentType:"application/json",upsert:false});
+      if(saveError)throw new Error("Could not save the complete backup in protected storage. Delete operation cancelled.");
+      return {backupId,backup:fullBackup,fileManifest};
+    };
+    if(action==="backup"){
+      try{const saved=await createBackup();return out({ok:true,backup:saved.backup,backupId:saved.backupId,storageFileCount:saved.fileManifest.length,storedSecurely:true});}
+      catch(error){return out({error:error instanceof Error?error.message:"Backup failed."},500);}
+    }
+    const b=await body(req);
+    if(String(b.confirmation||"")!=="DELETE ALL RECORDS")return out({error:"Type DELETE ALL RECORDS exactly to confirm this permanent operation."},400);
+    let saved:any;
+    try{saved=await createBackup();}catch(error){return out({error:error instanceof Error?error.message:"Backup failed. No records were deleted."},500);}
+    const {data:wiped,error:wipeError}=await db.rpc("richest_wipe_public_data",{p_actor_id:user.id});
+    if(wipeError||wiped!==true)return out({error:"Backup "+saved.backupId+" was saved, but the database wipe did not complete. Inspect the backup before retrying."},500);
+    const {data:buckets}=await db.storage.listBuckets();
+    for(const bucket of buckets||[]){
+      if(bucket.name==="richest-system-backups")continue;
+      const paths:string[]=[];
+      const collect=async(folder:string)=>{
+        let offset=0;
+        while(true){
+          const {data:items,error:listError}=await db.storage.from(bucket.name).list(folder,{limit:1000,offset});
+          if(listError)throw new Error("Database was cleared, but some original storage files could not be listed.");
+          if(!items?.length)break;
+          for(const item of items){const path=folder?folder+"/"+item.name:item.name;if(!item.id)await collect(path);else paths.push(path);}
+          if(items.length<1000)break;offset+=items.length;
+        }
+      };
+      await collect("");
+      for(let i=0;i<paths.length;i+=100){const {error:removeError}=await db.storage.from(bucket.name).remove(paths.slice(i,i+100));if(removeError)throw new Error("Database was cleared and backup "+saved.backupId+" exists, but storage cleanup is incomplete.");}
+    }
+    let deletedAuthUsers=0;
+    for(let page=1;page<=20;page++){
+      const {data:users,error:userError}=await db.auth.admin.listUsers({page,perPage:500});
+      if(userError)throw new Error("School records were cleared and backup "+saved.backupId+" exists, but old login cleanup needs administrator review.");
+      const rows=users?.users||[];
+      for(const account of rows){if(account.id===user.id)continue;const {error:deleteError}=await db.auth.admin.deleteUser(account.id);if(!deleteError)deletedAuthUsers++;}
+      if(rows.length<500)break;
+    }
+    return out({ok:true,backupId:saved.backupId,storageFileCount:saved.fileManifest.length,deletedAuthUsers,preservedSuperAdmin:true,message:"School data cleared. The active Super Admin account and protected backup were retained."});
+  }
   const candidateDelete = route.match(/^admin\/candidates\/(.+)$/);
   if (req.method === "DELETE" && candidateDelete) {
     if (forbidden(user, "students")) return out({ error: "You do not have permission to deactivate student records." }, 403);
