@@ -121,3 +121,11 @@ test('Admission letter print view isolates the official letter from the student 
  assert.match(styles,/body:has\(\.student-portal-admission-print\) \.student-portal-content>\*:not\(\.student-portal-admission-print\)/);
  assert.match(styles,/print-color-adjust:exact/);
 });
+
+test('Student Portal uses the combined College C/A and examination result layout',()=>{
+ for(const label of ['C/A (30%)','EXAMS (70%)','TOTAL (100%)','GRADE']) assert.ok(portal.includes('<th>'+label+'</th>'));
+ for(const forbidden of ['<th>CA1</th>','<th>CA2</th>','<th>Classwork</th>']) assert.ok(!portal.includes(forbidden));
+ for(const field of ['r.ca_score','r.ca_max','r.exam_score','r.exam_max','r.total_score','r.grade','r.subject_position']) assert.ok(portal.includes(field));
+ assert.ok(api.includes('ca_score,ca_max,exam_score,exam_max,total_score,grade'));
+ assert.ok(api.includes('.eq("status","Published")'));
+});
