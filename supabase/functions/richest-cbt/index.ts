@@ -415,6 +415,29 @@ Deno.serve(async (req: Request) => {
       return out({error:error instanceof Error?error.message:"Staff registration failed."},400);
     }
   }
+  if(req.method==="POST"&&route==="public/admission-applications"){
+    const b=await body(req),first=String(b.firstName||"").trim(),middle=String(b.middleName||"").trim(),last=String(b.lastName||"").trim(),dob=String(b.dateOfBirth||""),gender=String(b.gender||""),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase(),address=String(b.address||"").trim(),guardian=String(b.guardianName||"").trim(),guardianPhone=String(b.guardianPhone||"").trim(),courseId=String(b.courseId||""),level=String(b.entryLevel||""),qualification=String(b.qualification||""),examType=String(b.examType||""),examNumber=String(b.examNumber||"").trim(),examYear=Number(b.examYear),admissionIntake=String(b.admissionIntake||"").trim(),passport=b.passport||{},result=b.result||{};
+    if(!first||first.length>80||middle.length>80||!last||last.length>80||!/^\d{4}-\d{2}-\d{2}$/.test(dob)||!["Female","Male","Prefer not to say"].includes(gender)||phone.length<7||phone.length>40||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!address||address.length>500||!guardian||guardian.length>160||guardianPhone.length<7||guardianPhone.length>40||!uuid(courseId)||!level||!["WAEC","NECO","NABTEB","Other"].includes(qualification)||!["May/June","Nov/Dec","Internal","Other"].includes(examType)||examNumber.length<3||examNumber.length>40||!/^\d{4}\/\d{4}$/.test(admissionIntake)||!Number.isInteger(examYear)||examYear<1990||examYear>new Date().getFullYear()+1)return out({error:"Complete all required fields with valid details."},400);
+    const {data:course}=await db.from("cbt_courses").select("id,levels").eq("id",courseId).eq("is_active",true).maybeSingle();
+    if(!course||!Array.isArray(course.levels)||!course.levels.includes(level))return out({error:"The selected programme or entry level is not available."},400);
+    const address=req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||"unknown";
+    const fingerprintBytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(address+"|"+(req.headers.get("user-agent")||"browser")));
+    const fingerprint=Array.from(new Uint8Array(fingerprintBytes)).map(x=>x.toString(16).padStart(2,"0")).join("");
+    const since=new Date(Date.now()-24*60*60*1000).toISOString();
+    const {count, error:rateError}=await db.from("cbt_admission_applications").select("id",{count:"exact",head:true}).eq("client_fingerprint",fingerprint).gte("created_at",since);
+    if(rateError)return out({error:"Admission application service is temporarily unavailable."},503);
+    if((count||0)>=2)return out({error:"You have reached the daily application submission limit. Please contact the Admissions Office if you need assistance."},429);
+    const activeSession=await db.from("academic_sessions").select("code").eq("status","ACTIVE").eq("is_current",true).maybeSingle();
+    const decodeUpload=(u:any,allowPdf:boolean)=>{const mime=String(u.mime||""),encoded=String(u.base64||""),allowed=allowPdf?["image/jpeg","image/png","image/webp","application/pdf"]:["image/jpeg","image/png","image/webp"];if(!allowed.includes(mime)||!encoded||encoded.length>2800000)throw new Error("Upload valid JPG, PNG, WebP or PDF files up to 3 MB.");const bytes=Uint8Array.from(atob(encoded),(c)=>c.charCodeAt(0));if(bytes.length>2*1024*1024)throw new Error("Each document must be 3 MB or smaller.");const valid=mime==="image/jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:mime==="image/png"?[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v):mime==="image/webp"?String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP":bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70;if(!valid)throw new Error("The uploaded file content does not match its file type.");return{mime,bytes,ext:mime==="image/jpeg"?"jpg":mime==="image/png"?"png":mime==="image/webp"?"webp":"pdf"};};
+    let p:any,r:any;try{p=decodeUpload(passport,false);r=decodeUpload(result,true);}catch(error){return out({error:error instanceof Error?error.message:"Invalid document upload."},400);}
+    const reference="HRGCHST/APP/"+new Date().getFullYear()+"/"+crypto.randomUUID().slice(0,12).toUpperCase(),folder=crypto.randomUUID(),passportPath=folder+"/passport."+p.ext,resultPath=folder+"/olevel-result."+r.ext;
+    const pUpload=await db.storage.from("cbt-admission-documents").upload(passportPath,p.bytes,{contentType:p.mime,upsert:false});if(pUpload.error)return out({error:"Passport photograph could not be saved securely."},400);
+    const rUpload=await db.storage.from("cbt-admission-documents").upload(resultPath,r.bytes,{contentType:r.mime,upsert:false});if(rUpload.error){await db.storage.from("cbt-admission-documents").remove([passportPath]);return out({error:"O’Level result could not be saved securely."},400);}
+    const {error}=await db.from("cbt_admission_applications").insert({application_reference:reference,client_fingerprint:fingerprint,first_name:first,middle_name:middle,last_name:last,date_of_birth:dob,gender,phone_number:phone,email,residential_address:address,guardian_name:guardian,guardian_phone:guardianPhone,course_id:courseId,entry_level:level,academic_session:activeSession.data?.code||"",admission_intake:admissionIntake,qualification,examination_type:examType,examination_number:examNumber,examination_year:examYear,passport_path:passportPath,result_path:resultPath});
+    if(error){await db.storage.from("cbt-admission-documents").remove([passportPath,resultPath]);return out({error:"Application could not be saved. Please try again."},500);}
+    await db.from("cbt_audit_logs").insert({action:"new_admission_application_submitted",entity_type:"admission_application",metadata:{applicationReference:reference,courseId,entryLevel:level}});
+    return out({ok:true,applicationReference:reference,message:"Your admission application has been received. Keep your application reference for enquiries."},201);
+  }
   if (req.method === "GET" && route === "public/courses") {
     const [courseRes,activeSessionRes]=await Promise.all([
       db.from("cbt_courses").select("id,code,name,levels,faculty_name,department_code,official_programme_code,qualification,duration_years").eq("is_active",true).order("name"),
@@ -1045,6 +1068,22 @@ Deno.serve(async (req: Request) => {
     return out({record:data});
   }
 
+  if(req.method==="GET"&&route==="admin/academic/admission-applications"){
+    if(forbidden(user,"admissions"))return out({error:"You do not have permission to review admission applications."},403);
+    const {data,error}=await db.from("cbt_admission_applications").select("id,application_reference,first_name,middle_name,last_name,date_of_birth,gender,phone_number,email,residential_address,guardian_name,guardian_phone,course_id,entry_level,academic_session,qualification,examination_type,examination_number,examination_year,admission_intake,passport_path,result_path,status,review_note,reviewed_at,created_at,cbt_courses(name,code,department)").order("created_at",{ascending:false}).limit(1000);
+    if(error)return out({error:"Could not load admission applications."},500);
+    const applications=await Promise.all((data||[]).map(async(a:any)=>{const [passport,result]=await Promise.all([db.storage.from("cbt-admission-documents").createSignedUrl(a.passport_path,300),db.storage.from("cbt-admission-documents").createSignedUrl(a.result_path,300)]);return{...a,passport_url:passport.data?.signedUrl||null,result_url:result.data?.signedUrl||null,passport_path:undefined,result_path:undefined};}));
+    return out({applications});
+  }
+  const admissionReviewRoute=route.match(/^admin\/academic\/admission-applications\/([0-9a-f-]+)$/i);
+  if(req.method==="PUT"&&admissionReviewRoute&&uuid(admissionReviewRoute[1])){
+    if(forbidden(user,"admissions"))return out({error:"You do not have permission to review admission applications."},403);
+    const b=await body(req),status=String(b.status||""),note=String(b.reviewNote||"").trim();if(!["under_review","accepted","rejected"].includes(status)||note.length>1000)return out({error:"Choose a valid review status and keep the note under 1,000 characters."},400);
+    const {data,error}=await db.from("cbt_admission_applications").update({status,review_note:note,reviewed_by:user.id,reviewed_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",admissionReviewRoute[1]).select("id,application_reference,status,review_note,reviewed_at").maybeSingle();
+    if(error||!data)return out({error:"Could not update this admission application."},400);
+    await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"new_admission_application_reviewed",entity_type:"admission_application",entity_id:data.id,metadata:{applicationReference:data.application_reference,status}});
+    return out({application:data});
+  }
   if(req.method==="GET"&&route==="admin/academic/student-registrations"){
     if(forbidden(user,"students"))return out({error:"You do not have permission to review registrations."},403);
     const {data,error}=await db.from("cbt_student_registrations").select("id,reg_no,full_name,course_id,level,session,academic_year,semester,phone_number,email,photo_url,selected_subject_ids,status,review_note,reviewed_by,reviewed_at,created_at,updated_at,cbt_courses(name,code)").order("created_at",{ascending:false}).limit(1000);

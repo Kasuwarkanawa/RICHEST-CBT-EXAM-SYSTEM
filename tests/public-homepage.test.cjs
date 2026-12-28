@@ -66,3 +66,27 @@ test('only Super Admin can approve, reject or hide public comments',()=>{
  assert.match(workspace,/Reject/);
  assert.match(workspace,/Hide/);
 });
+
+test('new student admission is separate from returning student registration',()=>{
+ const form=fs.readFileSync(path.join(root,'src','NewStudentAdmission.tsx'),'utf8');
+ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
+ const migration=fs.readFileSync(path.join(root,'supabase','migrations','20261228120000_new_student_admission_applications.sql'),'utf8');
+ assert.match(app,/NewStudentAdmission/);
+ assert.match(form,/Online Admission Application/);
+ assert.match(form,/Returning students must use Returning Student Registration/);
+ assert.match(form,/\/public\/admission-applications/);
+ assert.match(api,/route==="public\/admission-applications"/);
+ assert.match(api,/admin\/academic\/admission-applications/);
+ assert.match(migration,/cbt_admission_applications/);
+ assert.match(migration,/cbt-admission-documents/);
+ assert.match(migration,/enable row level security/i);
+ assert.match(migration,/revoke all on public\.cbt_admission_applications from anon, authenticated/i);
+ assert.match(form,/2 MB/);
+ assert.match(api,/client_fingerprint:fingerprint/);
+ assert.match(api,/bytes\.length>2\*1024\*1024/);
+ assert.match(api,/createSignedUrl/);
+ assert.match(api,/forbidden\(user,"admissions"\)/);
+ assert.match(migration,/client_fingerprint text not null/);
+ assert.match(migration,/public=false/);
+
+});
