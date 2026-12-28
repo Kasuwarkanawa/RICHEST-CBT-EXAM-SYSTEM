@@ -96,6 +96,9 @@ begin
   drop table if exists pg_temp.richest_preserved_super_admins;
   create temporary table richest_preserved_super_admins on commit drop as
     select * from public.cbt_admin_profiles where role = 'super_admin';
+  -- Remove references to course rows that will be purged, while retaining Super Admin identities and permissions.
+  update pg_temp.richest_preserved_super_admins
+    set assigned_course_id = null, assigned_department = '', assigned_levels = array[]::text[];
   select count(*) into preserved_count from pg_temp.richest_preserved_super_admins;
   if preserved_count < 1 then
     raise exception 'No Super Admin account is available to preserve; refusing to delete records.';
