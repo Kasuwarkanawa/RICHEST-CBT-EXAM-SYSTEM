@@ -1547,3 +1547,6 @@ footer{color:#52685a;font-size:12px;line-height:1.6}
 .danger-delete-button:disabled,.danger-action button:disabled{opacity:.55;cursor:not-allowed}
 .danger-zone-status{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:#f3f4f6;color:#374151;font-size:.88rem;overflow-wrap:anywhere}
 @media(max-width:700px){.danger-action{align-items:stretch;flex-direction:column}.danger-action button{width:100%}.danger-zone{padding:14px}}
+
+.danger-backup-ack{display:flex;align-items:flex-start;gap:9px;margin-top:13px;color:#7f1d1d;font-size:.88rem;line-height:1.5}
+.danger-backup-ack input{margin-top:3px;flex:0 0 auto;accent-color:#b91c1c}
