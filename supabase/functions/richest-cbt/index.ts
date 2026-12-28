@@ -1063,11 +1063,12 @@ Deno.serve(async (req: Request) => {
 
   if(req.method==="GET"&&route==="admin/academic/admission-applications"){
     if(forbidden(user,"admissions"))return out({error:"You do not have permission to review admission applications."},403);
-    const {data,error}=await db.from("cbt_admission_applications").select("id,application_reference,first_name,middle_name,last_name,date_of_birth,gender,phone_number,email,residential_address,guardian_name,guardian_phone,course_id,entry_level,academic_session,qualification,examination_type,examination_number,examination_year,status,review_note,reviewed_at,created_at,cbt_courses(name,code,department)").order("created_at",{ascending:false}).limit(1000);
+    const {data,error}=await db.from("cbt_admission_applications").select("id,application_reference,first_name,middle_name,last_name,date_of_birth,gender,phone_number,email,residential_address,guardian_name,guardian_phone,course_id,entry_level,academic_session,qualification,examination_type,examination_number,examination_year,passport_path,result_path,status,review_note,reviewed_at,created_at,cbt_courses(name,code,department)").order("created_at",{ascending:false}).limit(1000);
     if(error)return out({error:"Could not load admission applications."},500);
-    return out({applications:data||[]});
+    const applications=await Promise.all((data||[]).map(async(a:any)=>{const [passport,result]=await Promise.all([db.storage.from("cbt-admission-documents").createSignedUrl(a.passport_path,300),db.storage.from("cbt-admission-documents").createSignedUrl(a.result_path,300)]);return{...a,passport_url:passport.data?.signedUrl||null,result_url:result.data?.signedUrl||null,passport_path:undefined,result_path:undefined};}));
+    return out({applications});
   }
-  const admissionReviewRoute=route.match(/^admin\\/academic\\/admission-applications\\/([0-9a-f-]+)$/i);
+  const admissionReviewRoute=route.match(/^admin\/academic\/admission-applications\/([0-9a-f-]+)$/i);
   if(req.method==="PUT"&&admissionReviewRoute&&uuid(admissionReviewRoute[1])){
     if(forbidden(user,"admissions"))return out({error:"You do not have permission to review admission applications."},403);
     const b=await body(req),status=String(b.status||""),note=String(b.reviewNote||"").trim();if(!["under_review","accepted","rejected"].includes(status)||note.length>1000)return out({error:"Choose a valid review status and keep the note under 1,000 characters."},400);
