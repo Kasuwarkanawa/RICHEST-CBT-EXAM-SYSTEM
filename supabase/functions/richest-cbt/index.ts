@@ -936,9 +936,10 @@ Deno.serve(async (req: Request) => {
    }
    if(req.method==="POST"&&route==="admin/danger-zone/delete-all-records"){
     const b=await body(req);if(b.confirmation!=="DELETE ALL RECORDS"||b.backupConfirmed!==true)return out({error:"A completed backup acknowledgement and exact DELETE ALL RECORDS confirmation are required."},400);
+    let accounts:any[]=[];try{accounts=await listAllAuthUsers();}catch(error){return out({error:error instanceof Error?error.message:"Could not verify Auth accounts. No records were cleared."},500);}
     let storageObjectsDeleted=0;try{storageObjectsDeleted=await removeAllPortalStorageFiles();}catch(error){return out({error:error instanceof Error?error.message:"Storage cleanup failed. Database records were not cleared."},500);}
     const {data:cleared,error:clearError}=await db.rpc("richest_admin_delete_all_records",{p_keep_user_id:user.id});if(clearError)return out({error:"Storage files were cleared, but database records were not cleared: "+clearError.message},500);
-    const accounts=await listAllAuthUsers();const authDeleteErrors:string[]=[];let authUsersDeleted=0;
+    const authDeleteErrors:string[]=[];let authUsersDeleted=0;
     for(const account of accounts){if(account.id===user.id)continue;const {error}=await db.auth.admin.deleteUser(account.id);if(error)authDeleteErrors.push(String(account.email||account.id)+": "+error.message);else authUsersDeleted+=1;}
     return out({ok:true,databaseCleared:true,storageObjectsDeleted,authUsersDeleted,complete:authDeleteErrors.length===0,authDeleteErrors,result:cleared},authDeleteErrors.length?207:200);
    }
