@@ -16,7 +16,7 @@ test('Academic CPanel loads and displays subject-level scores and ranks', () => 
   assert.match(workspace, /assessmentTypeChoice==='Semester Exam'\?70:30/);
   assert.match(workspace, /C\/A 30 combined/);
   assert.match(edge, /const caMax=30/);
-  assert.match(edge, /groupRows\(rows,\"EXAM\",80/);
+  assert.match(edge, /groupRows\(rows,\"EXAM\",70/);
   assert.match(workspace, /subject_position/);
   assert.match(edge, /cbt_subjects\(subject_name,subject_code\)/);
 });
