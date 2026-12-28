@@ -9,7 +9,7 @@ type Props={token:string;category:CpanelSampleCategory;title?:string;fields?:Rec
 const escapeHtml=(value:unknown)=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
 const sizeLabel=(n:number)=>n<1024*1024?(n/1024).toFixed(0)+' KB':(n/1024/1024).toFixed(2)+' MB';
 function safeTemplate(source:string,fields:Record<string,string|number|null|undefined>,tableHtml:string){
- const values={...fields,'results.table':tableHtml};
+ const values:Record<string,string|number|null|undefined>={...fields,'results.table':tableHtml};
  let html=source.replace(/{{\s*([a-zA-Z0-9_.-]+)\s*}}/g,(_match,key:string)=>key==='results.table'?'%%RICHEST_RESULTS_TABLE%%':escapeHtml(values[key]));
  html=html.replace(/%%RICHEST_RESULTS_TABLE%%/g,tableHtml);
  const parsed=new DOMParser().parseFromString(html,'text/html');
@@ -18,10 +18,10 @@ function safeTemplate(source:string,fields:Record<string,string|number|null|unde
   if(!allowed.has(node.tagName)){node.replaceWith(...node.childNodes);return;}
   [...node.attributes].forEach(attr=>{
    const name=attr.name.toLowerCase(),value=attr.value.trim().toLowerCase();
-   if(!['class','style','colspan','rowspan','align','width','height','border','cellpadding','cellspacing'].includes(name)||(name==='style'&&(/url\\s*\\(|expression\\s*\\(|javascript:|@import/i.test(value))))node.removeAttribute(attr.name);
+   if(!['class','style','colspan','rowspan','align','width','height','border','cellpadding','cellspacing'].includes(name)||(name==='style'&&(/url\s*\\(|expression\s*\\(|javascript:|@import/i.test(value))))node.removeAttribute(attr.name);
   });
  });
- parsed.querySelectorAll('style').forEach(node=>{if(/@import|expression\\s*\\(|javascript:|url\\s*\\(/i.test(node.textContent||''))node.remove();});
+ parsed.querySelectorAll('style').forEach(node=>{if(/@import|expression\s*\\(|javascript:|url\s*\\(/i.test(node.textContent||''))node.remove();});
  return '<!doctype html>'+parsed.documentElement.outerHTML;
 }
 export default function CpanelSampleReference({token,category,title,fields={},tableHtml=''}:Props){
