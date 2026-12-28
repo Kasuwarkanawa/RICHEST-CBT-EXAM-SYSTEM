@@ -163,7 +163,7 @@ test('Subject-linked academic score aggregation and single/bulk entry enforce th
   assert.match(edge, /groupRows\(rows,"EXAM",70,"Semester Exam"\)/);
   assert.match(edge, /Combined C\/A allocation cannot exceed 30 marks/);
   assert.match(edge, /subject-linked Semester Exam maximum must be exactly 70/);
-  assert.match(edge, /const cap=isCa\\?30:70/);
+  assert.match(edge, /const cap=isCa\?30:70/);
   assert.match(edge, /\.not\("subject_id","is",null\)/);
   assert.match(edge, /Official RICHEST format: C\/A is one 30-mark budget/);
 });
@@ -189,7 +189,7 @@ test('Official RICHEST scoring is consistently C/A 30 plus Exam 70 across API, S
   assert.match(edge, /examScore > 70/);
   assert.match(edge, /const caMax=30/);
   assert.match(edge, /groupRows\(rows,"EXAM",70,"Semester Exam"\)/);
-  assert.match(edge, /const cap=isCa?30:70/);
+  assert.match(edge, /const cap=isCa\?30:70/);
   assert.match(workspace, /C\.A out of 30%/);
   assert.match(workspace, /EXAMS out of 70%/);
   assert.match(academic, /C\.A \/30/);
