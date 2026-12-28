@@ -531,7 +531,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "POST" && route === "public/comments") {
     const b = await body(req);
     if (String(b.website || "").trim()) return out({ ok: true, message: "Your comment has been received for review." }, 201);
-    const displayName = String(b.name || "").trim().replace(/\\s+/g, " ");
+    const displayName = String(b.name || "").trim().replace(/\s+/g, " ");
     const commentText = String(b.comment || "").trim();
     if (displayName.length < 2 || displayName.length > 60) return out({ error: "Enter a display name between 2 and 60 characters." }, 400);
     if (commentText.length < 10 || commentText.length > 1200) return out({ error: "Comment must be between 10 and 1,200 characters." }, 400);
