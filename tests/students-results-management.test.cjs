@@ -209,8 +209,8 @@ test('Official examination result sheet keeps the approved header and student-co
   const end = workspace.indexOf('</article>', start);
   assert.ok(start >= 0 && end > start, 'Official result sheet markup must exist');
   const sheet = workspace.slice(start, end);
-  assert.match(sheet, /DEPARTMENT:[\\s\\S]*SEMESTER:[\\s\\S]*SESSION:[\\s\\S]*COURSE TITLE:[\\s\\S]*CODE:/);
+  assert.match(sheet, /DEPARTMENT:[\s\S]*SEMESTER:[\s\S]*SESSION:[\s\S]*COURSE TITLE:[\s\S]*CODE:/);
   assert.doesNotMatch(sheet, /LEVEL:/);
-  assert.match(sheet, /S\\/N[\\s\\S]*FULL_NAMES[\\s\\S]*REG_NO[\\s\\S]*C\\.A out of 30%[\\s\\S]*EXAMS out of 70%[\\s\\S]*TOTAL out of 100%[\\s\\s]*GRADE/);
+  assert.match(sheet, /S\/N[\s\S]*FULL_NAMES[\s\S]*REG_NO[\s\S]*C\.A out of 30%[\s\S]*EXAMS out of 70%[\s\S]*TOTAL out of 100%[\s\S]*GRADE/);
   assert.doesNotMatch(sheet, /CA1|CA2|Classwork/);
 });
