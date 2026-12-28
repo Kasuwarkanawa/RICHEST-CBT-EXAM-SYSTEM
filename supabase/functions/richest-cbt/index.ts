@@ -859,7 +859,7 @@ Deno.serve(async (req: Request) => {
     if(cbtResultsResult.error)return out({error:"Your CBT examination results could not be loaded. Contact the Exam Officer."},500);
     const cbtResults=(cbtResultsResult.data||[]).map((x:any)=>({...x,exam:x.cbt_exams||null,cbt_exams:undefined}));
     const {data:studentSampleRows}=await db.from("cbt_admin_samples").select("category,original_filename,content_type,file_size,uploaded_at,storage_path").in("category",["timetable","admission-letter","statement-of-results","students-results"]).order("category");
-    const studentSamples=await Promise.all((studentSampleRows||[]).map(async(sample:any)=>{const {data:signed}=await db.storage.from("cpanel-samples").createSignedUrl(sample.storage_path,3600);return {category:sample.category,original_filename:sample.original_filename,content_type:sample.content_type,file_size:sample.file_size,uploaded_at:sample.uploaded_at,signed_url:signed?.signedUrl||null};}));
+    const studentSamples=await Promise.all((studentSampleRows||[]).map(async(sample:any)=>{const {data:signed}=await db.storage.from("cpanel-samples").createSignedUrl(sample.storage_path,3600,{download:sample.content_type==="text/html"});return {category:sample.category,original_filename:sample.original_filename,content_type:sample.content_type,file_size:sample.file_size,uploaded_at:sample.uploaded_at,signed_url:signed?.signedUrl||null};}));
     return out({accessType,samples:studentSamples,student:studentSummary,enrolledSubjects,scores:cbtResults,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),notices:publishedNotices,finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
   }
 
@@ -887,7 +887,7 @@ Deno.serve(async (req: Request) => {
       const {data,error}=await db.from("cbt_admin_samples").select("category,storage_path,original_filename,content_type,file_size,uploaded_by,uploaded_at").order("category");
       if(error)return out({error:"Could not load uploaded samples."},500);
       const samples=await Promise.all((data||[]).map(async (sample:any)=>{
-        const {data:signed}=await db.storage.from("cpanel-samples").createSignedUrl(sample.storage_path,3600);
+        const {data:signed}=await db.storage.from("cpanel-samples").createSignedUrl(sample.storage_path,3600,{download:sample.content_type==="text/html"});
         return {...sample,signed_url:signed?.signedUrl||null};
       }));
       return out({samples});
@@ -915,7 +915,7 @@ Deno.serve(async (req: Request) => {
         category,storage_path:path,original_filename:filename,content_type:contentType,file_size:bytes.byteLength,uploaded_by:user.id,uploaded_at:new Date().toISOString()
       },{onConflict:"category"}).select("category,storage_path,original_filename,content_type,file_size,uploaded_by,uploaded_at").single();
       if(saveError)return out({error:"File uploaded but the sample register could not be updated. Contact the system administrator."},500);
-      const {data:signed}=await db.storage.from("cpanel-samples").createSignedUrl(path,3600);
+      const {data:signed}=await db.storage.from("cpanel-samples").createSignedUrl(path,3600,{download:contentType==="text/html"});
       await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"cpanel_default_sample_replaced",entity_type:"cpanel_sample",metadata:{category,filename,file_size:bytes.byteLength}});
       return out({sample:{...sample,signed_url:signed?.signedUrl||null}});
     }
