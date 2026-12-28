@@ -34,6 +34,46 @@ begin
 end;
 $$;
 
+
+-- Keep the persisted overall total and grade derived from the official 30/70 components.
+create or replace function public.cbt_set_academic_grade()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+declare
+  pct numeric;
+  bands jsonb;
+  band jsonb;
+  selected_grade text := null;
+begin
+  new.total_score := coalesce(new.ca_score, 0) + coalesce(new.exam_score, 0);
+  pct := new.total_score;
+
+  select value into bands
+  from public.cbt_settings
+  where key = 'grade_bands';
+
+  if jsonb_typeof(bands) = 'array' then
+    for band in
+      select value
+      from jsonb_array_elements(bands) as item(value)
+      where value ? 'grade' and value ? 'minimum'
+      order by (value->>'minimum')::numeric desc
+    loop
+      if pct >= (band->>'minimum')::numeric then
+        selected_grade := band->>'grade';
+        exit;
+      end if;
+    end loop;
+  end if;
+
+  new.grade := selected_grade;
+  new.updated_at := now();
+  return new;
+end;
+$function$;
+
 alter table public.cbt_academic_results
   alter column ca_max set default 30,
   alter column exam_max set default 70;
