@@ -26,3 +26,19 @@
 .richest-highlight-pills span{padding:12px 15px;border:1px solid #ffffff45;background:#ffffff0d;color:#f2e4bd;font-size:9px;font-weight:900;letter-spacing:1.1px;border-radius:5px}
 @media(max-width:850px){.richest-gallery-grid{grid-template-columns:1fr 1fr}.richest-gallery-card:last-child{grid-column:1/-1}.richest-gallery-card>img{height:210px}.richest-highlight-banner{align-items:flex-start;flex-direction:column}.richest-highlight-pills{grid-template-columns:repeat(3,1fr);width:100%}}
 @media(max-width:560px){.richest-gallery-grid{grid-template-columns:1fr}.richest-gallery-card:last-child{grid-column:auto}.richest-gallery-card>img{height:220px}.richest-gallery-card>div{padding:18px}.richest-highlight-banner{padding:42px 22px}.richest-highlight-pills{grid-template-columns:1fr}.richest-gallery-credit{font-size:9px}}
+
+
+/* Desktop-width navigation: prevent the full menu and Apply button from colliding
+   when the site is viewed in a desktop-width viewport around 851–1200px. */
+@media (min-width:851px) and (max-width:1200px){
+  .richest-header{height:82px;padding:0 3vw;gap:14px}
+  .richest-brand img{width:46px;height:46px}
+  .richest-brand b{font-size:20px}
+  .richest-brand small{max-width:155px}
+  .richest-mobile-menu{display:grid;place-items:center;flex:none;margin-left:auto;width:40px;height:40px;border:1px solid #e0e9e2;background:#fff;color:var(--forest);cursor:pointer}
+  .richest-nav{display:none;position:absolute;left:3vw;right:3vw;top:82px;padding:20px 24px;background:#fff;border:1px solid #dfe8e1;box-shadow:0 14px 28px #102f201c;z-index:24}
+  .richest-nav.open{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 24px;justify-content:stretch}
+  .richest-nav a{font-size:12px;padding:5px 0}
+  .richest-header-actions{gap:8px;flex:none}
+}
+.richest-hero-seal{display:none}
