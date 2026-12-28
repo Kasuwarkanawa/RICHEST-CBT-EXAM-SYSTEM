@@ -15,12 +15,6 @@ export default function DashboardNoticeBoard({audience}:{audience:'student'|'sta
  const [content,setContent]=useState<BoardContent>({});
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState('');
- const load=async()=>{
-  setError('');
-  try{const result=await studentRequest('/public/site-content');setContent(result.content||{});}
-  catch(e){setError(e instanceof Error?e.message:'Could not load College notices.');}
-  finally{setLoading(false);}
- };
  useEffect(()=>{
   let active=true;
   const refresh=async()=>{
