@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { getAdminStatus, signInAdmin, cloudRequest, studentRequest, getExamOfficerPreview, signInExamOfficerById, restoreCloudSession } from './cloud';
+import { getAdminStatus, signInAdmin, cloudRequest, studentRequest, getExamOfficerPreview, signInExamOfficerById, restoreCloudSession, getPublicSiteContent } from './cloud';
 const AcademicWorkspace=lazy(()=>import('./AcademicWorkspace'));
 const CmisRegistry=lazy(()=>import('./CmisRegistry'));
 const CmisFinance=lazy(()=>import('./CmisFinance'));
@@ -55,7 +55,7 @@ export default function App(){
  useEffect(()=>{if(!mobileNavOpen)return;const previous=document.body.style.overflow;const onKeyDown=(event:KeyboardEvent)=>{if(event.key==='Escape')setMobileNavOpen(false);};document.body.style.overflow='hidden';window.addEventListener('keydown',onKeyDown);return()=>{document.body.style.overflow=previous;window.removeEventListener('keydown',onKeyDown);};},[mobileNavOpen]);
  const [browserOnline,setBrowserOnline]=useState(()=>typeof navigator==='undefined'?true:navigator.onLine);
  const [siteMaintenance,setSiteMaintenance]=useState<{enabled:boolean;message?:string;until?:string}|null>(null);
- useEffect(()=>{let active=true;void studentRequest('/public/site-content').then(r=>{if(active)setSiteMaintenance(r.content?.maintenance||{enabled:false});}).catch(()=>{if(active)setSiteMaintenance({enabled:false});});return()=>{active=false;};},[]);
+ useEffect(()=>{let active=true;void getPublicSiteContent().then(r=>{if(active)setSiteMaintenance(r.content?.maintenance||{enabled:false});}).catch(()=>{if(active)setSiteMaintenance({enabled:false});});return()=>{active=false;};},[]);
  const [publicView,setPublicView]=useState<'home'|'admin'>('home');
  const [selectedLoginRole,setSelectedLoginRole]=useState('admin');
  const [staffInviteToken]=useState(()=>new URLSearchParams(window.location.search).get('staffInvite')||'');
