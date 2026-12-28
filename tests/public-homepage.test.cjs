@@ -24,3 +24,19 @@ test('public communication UI does not claim unconnected comments or broadcasts 
  assert.match(homepage,/will be published here/);
  assert.match(homepage,/will be enabled through the website communication service/);
 });
+
+test('public homepage loads published broadcast, news and notifications from the secure API',()=>{
+ assert.match(homepage,/studentRequest\('\/public\/site-content'\)/);
+ assert.match(homepage,/content\.broadcast/);
+ assert.match(homepage,/content\.notifications/);
+ assert.match(homepage,/news\.map/);
+});
+test('public website content editing is restricted to the Super Admin API and workspace',()=>{
+ const api=fs.readFileSync(path.join(root,'supabase','functions','richest-cbt','index.ts'),'utf8');
+ const workspace=fs.readFileSync(path.join(root,'src','AcademicWorkspace.tsx'),'utf8');
+ assert.match(api,/route === "admin\/public-site-content" && req\.method === "PUT"/);
+ assert.match(api,/user\.cbtProfile\.role !== "super_admin"/);
+ assert.match(api,/route === "public\/site-content"/);
+ assert.match(workspace,/Public Website Updates/);
+ assert.match(workspace,/Publish Website Updates/);
+});

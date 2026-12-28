@@ -523,6 +523,12 @@ Deno.serve(async (req: Request) => {
     return out({ok:true,status:"pending",message:"Registration submitted. Wait for administrator approval."},201);
   }
 
+  if (req.method === "GET" && route === "public/site-content") {
+    const { data, error } = await db.from("cbt_settings").select("value").eq("key", "public_site_content").maybeSingle();
+    if (error) return out({ error: "Could not load College website updates." }, 500);
+    const value = data?.value && typeof data.value === "object" ? data.value : {};
+    return out({ content: value });
+  }
   if (req.method === "GET" && route === "health") return out({ ok: true, service: "RICHEST CBT Cloud API" });
   if (req.method === "GET" && route === "status") {
     const { count, error } = await db.from("cbt_admin_profiles").select("user_id", { count: "exact", head: true });
@@ -1111,6 +1117,33 @@ Deno.serve(async (req: Request) => {
     });
     const profileRows = await Promise.all(scoped.slice(0,30).map(async (s:any)=>({...publicCandidate(s),id:s.id,isActive:s.is_active,phoneNumber:s.phone_number||"",email:s.email||"",photo:await signedStudentPhoto(s.photo_url),enrolledSubjectIds:enrolmentsByStudent.get(s.id)||[]})));
     return out({ students: profileRows });
+  }
+
+  if (route === "admin/public-site-content" && req.method === "GET") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can manage public website content." }, 403);
+    const { data, error } = await db.from("cbt_settings").select("value").eq("key", "public_site_content").maybeSingle();
+    if (error) return out({ error: "Could not load public website content." }, 500);
+    return out({ content: data?.value || {} });
+  }
+  if (route === "admin/public-site-content" && req.method === "PUT") {
+    if (user.cbtProfile.role !== "super_admin") return out({ error: "Only the Super Admin can publish public website content." }, 403);
+    const b = await body(req);
+    const broadcast = String(b.broadcast || "").trim().slice(0, 500);
+    const news = Array.isArray(b.news) ? b.news.slice(0, 8).map((x:any) => ({
+      tag: String(x.tag || "COLLEGE NEWS").trim().slice(0, 60),
+      title: String(x.title || "").trim().slice(0, 180),
+      body: String(x.body || "").trim().slice(0, 700),
+    })).filter((x:any) => x.title && x.body) : [];
+    const notifications = Array.isArray(b.notifications) ? b.notifications.slice(0, 10).map((x:any) => ({
+      title: String(x.title || "").trim().slice(0, 140),
+      body: String(x.body || "").trim().slice(0, 500),
+      date: String(x.date || new Date().toISOString().slice(0,10)).slice(0, 20),
+    })).filter((x:any) => x.title && x.body) : [];
+    const content = { broadcast, news, notifications, updatedAt: new Date().toISOString() };
+    const { error } = await db.from("cbt_settings").upsert({ key:"public_site_content", value:content, updated_by:user.id, updated_at:content.updatedAt }, { onConflict:"key" });
+    if (error) return out({ error: "Could not save public website content." }, 500);
+    await db.from("cbt_audit_logs").insert({ actor_id:user.id, action:"public_site_content_updated", entity_type:"public_site_content", metadata:{ newsCount:news.length, notificationCount:notifications.length } });
+    return out({ content });
   }
 
   if (req.method === "GET" && route === "admin/academic/bootstrap") {
