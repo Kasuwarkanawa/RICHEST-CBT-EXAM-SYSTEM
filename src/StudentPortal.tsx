@@ -8,13 +8,35 @@ type FinancePayment={id:string;payment_reference:string;amount:number;currency:s
 type StudentData={accessType?:'student_pin'|'scratch_card';enrolledSubjects:Array<any>;student:{regNo:string;name:string;department:string;courseOfStudy:string;level:string;session:string;academicYear:string;photo?:string;phoneNumber?:string;email?:string};letters:Array<any>;results:Array<any>;overallResults:Array<any>;attendance?:Array<any>;timetable?:Array<any>;notices?:Array<any>;scores:Array<any>;finance?:{invoices:FinanceInvoice[];payments:FinancePayment[]}};
 type Props={onBack:()=>void;initialMode?:'dashboard'|'results'|'timetable'};
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO';
+
+// Keep a tab-scoped student dashboard snapshot so mobile browsers can restore
+// the signed-in view after suspending/reloading a backgrounded tab. Never store
+// the student's PIN or credentials. Explicit sign-out clears this snapshot.
+const STUDENT_SESSION_KEY='richest-student-dashboard-session';
+const STUDENT_SESSION_TTL=8*60*60*1000;
+function readStudentDashboardSession():StudentData|null{
+ try{
+  const raw=sessionStorage.getItem(STUDENT_SESSION_KEY);
+  if(!raw)return null;
+  const saved=JSON.parse(raw);
+  if(!saved||saved.accessType!=='student_pin'||!saved.student?.regNo||!saved.savedAt||Date.now()-saved.savedAt>STUDENT_SESSION_TTL){
+   sessionStorage.removeItem(STUDENT_SESSION_KEY);
+   return null;
+  }
+  return saved.data as StudentData;
+ }catch{
+  try{sessionStorage.removeItem(STUDENT_SESSION_KEY);}catch{}
+  return null;
+ }
+}
 export default function StudentPortal({onBack,initialMode='dashboard'}:Props){
- const [registrationNumber,setRegistrationNumber]=useState(''),[pin,setPin]=useState(''),[useScratchCard,setUseScratchCard]=useState(initialMode==='results'),[newPin,setNewPin]=useState(''),[currentPinForChange,setCurrentPinForChange]=useState(''),[replacementPin,setReplacementPin]=useState(''),[pinChangeBusy,setPinChangeBusy]=useState(false),[pinChangeMessage,setPinChangeMessage]=useState(''),[requiresPinSetup,setRequiresPinSetup]=useState(false),[data,setData]=useState<StudentData|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[receiptToPrint,setReceiptToPrint]=useState<FinancePayment|null>(null),[statementToPrint,setStatementToPrint]=useState(false),[selectedAdmissionLetter,setSelectedAdmissionLetter]=useState<any|null>(null);
+ const [registrationNumber,setRegistrationNumber]=useState(''),[pin,setPin]=useState(''),[useScratchCard,setUseScratchCard]=useState(initialMode==='results'),[newPin,setNewPin]=useState(''),[currentPinForChange,setCurrentPinForChange]=useState(''),[replacementPin,setReplacementPin]=useState(''),[pinChangeBusy,setPinChangeBusy]=useState(false),[pinChangeMessage,setPinChangeMessage]=useState(''),[requiresPinSetup,setRequiresPinSetup]=useState(false),[data,setData]=useState<StudentData|null>(()=>readStudentDashboardSession()),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[receiptToPrint,setReceiptToPrint]=useState<FinancePayment|null>(null),[statementToPrint,setStatementToPrint]=useState(false),[selectedAdmissionLetter,setSelectedAdmissionLetter]=useState<any|null>(null);
+ useEffect(()=>{if(!data||data.accessType!=='student_pin')return;try{sessionStorage.setItem(STUDENT_SESSION_KEY,JSON.stringify({accessType:data.accessType,student:data.student,savedAt:Date.now(),data}));}catch{/* Private browsing or storage limits must not block dashboard access. */}},[data]);
  useEffect(()=>{if(!receiptToPrint)return;const timer=window.setTimeout(()=>window.print(),180);const done=()=>setReceiptToPrint(null);window.addEventListener('afterprint',done);return()=>{window.clearTimeout(timer);window.removeEventListener('afterprint',done)};},[receiptToPrint]);
  useEffect(()=>{if(!statementToPrint)return;const timer=window.setTimeout(()=>window.print(),180);const done=()=>setStatementToPrint(false);window.addEventListener('afterprint',done);return()=>{window.clearTimeout(timer);window.removeEventListener('afterprint',done)};},[statementToPrint]);
  const login=async()=>{setBusy(true);setMessage('');try{const result=await studentRequest('/student/portal-login',{registrationNumber:registrationNumber.trim().toUpperCase(),pin});if(result.requiresPinSetup){setRequiresPinSetup(true);setMessage(result.message||'Create your new private 4-digit PIN.');}else setData(result);}catch(e){setMessage(e instanceof Error?e.message:'Unable to open student dashboard.');}finally{setBusy(false);}};
  const createPin=async()=>{if(!/^\d{4}$/.test(newPin)||newPin==='0000'){setMessage('Your new PIN must contain exactly 4 digits and must not be 0000.');return;}setBusy(true);setMessage('');try{await studentRequest('/student/portal-set-pin',{registrationNumber:registrationNumber.trim().toUpperCase(),temporaryPin:pin,newPin});setPin(newPin);setRequiresPinSetup(false);setNewPin('');const result=await studentRequest('/student/portal-login',{registrationNumber:registrationNumber.trim().toUpperCase(),pin:newPin});setData(result);}catch(e){setMessage(e instanceof Error?e.message:'Could not create your PIN.');}finally{setBusy(false);}};
- const logout=()=>{setData(null);setPin('');setNewPin('');setCurrentPinForChange('');setReplacementPin('');setPinChangeMessage('');setRequiresPinSetup(false);setRegistrationNumber('');setMessage('');};
+ const logout=()=>{try{sessionStorage.removeItem(STUDENT_SESSION_KEY);}catch{}setData(null);setPin('');setNewPin('');setCurrentPinForChange('');setReplacementPin('');setPinChangeMessage('');setRequiresPinSetup(false);setRegistrationNumber('');setMessage('');};
  const updateStudentPin=async()=>{if(!/^\d{4}$/.test(currentPinForChange)||!/^\d{4}$/.test(replacementPin)){setPinChangeMessage('Enter both PINs using exactly 4 digits.');return;}if(currentPinForChange===replacementPin){setPinChangeMessage('Choose a new PIN different from your current PIN.');return;}setPinChangeBusy(true);setPinChangeMessage('');try{const result=await studentRequest('/public/student-account/pin-update',{registrationNumber:s?.regNo,currentPin:currentPinForChange,newPin:replacementPin});if(!result.accountUpdated)throw new Error('The student account could not be updated. Contact the Registry.');setCurrentPinForChange('');setReplacementPin('');setPinChangeMessage('Your login PIN has been changed. Your student records and results remain unchanged. Use the new PIN next time you sign in.');}catch(e){setPinChangeMessage(e instanceof Error?e.message:'Could not change your login PIN.');}finally{setPinChangeBusy(false);}};
  const s=data?.student;
  const financeInvoices=data?.finance?.invoices||[];
