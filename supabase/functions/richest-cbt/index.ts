@@ -785,12 +785,27 @@ Deno.serve(async (req: Request) => {
       if(!matchedScratchCard)return out({error:"Scratch card PIN is invalid, expired, already used or not assigned to this student's course/session."},401);
     }
 
-    const [{data:enrolledRows,error:enrolledError},{data:subjectResults,error:subjectResultError},{data:overallResults,error:overallResultError}]=await Promise.all([
-      db.from("cbt_candidate_subjects").select("subject_id,academic_session,semester,cbt_subjects(id,subject_code,subject_name,credit_units,level,subject_type)").eq("candidate_id",student.id).eq("academic_session",student.session),
+    const {data:enrolledRows,error:enrolledError}=await db.from("cbt_candidate_subjects").select("subject_id,academic_session,semester,cbt_subjects(id,subject_code,subject_name,credit_units,level,subject_type)").eq("candidate_id",student.id).eq("academic_session",student.session);
 
-      db.from("cbt_subject_results").select("id,subject_id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,grade_point,credit_units,subject_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_subjects(subject_code,subject_name)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(300),
-      db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).limit(100),
-    ]);
+    // Load the complete published transcript in bounded pages. A fixed .limit()
+    // silently truncated long-running student histories after 300/100 rows.
+    const transcriptPageSize=500;
+    const subjectResults:any[]=[];
+    const overallResults:any[]=[];
+    let subjectResultError:any=null;
+    let overallResultError:any=null;
+    for(let offset=0;;offset+=transcriptPageSize){
+      const page=await db.from("cbt_subject_results").select("id,subject_id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,grade_point,credit_units,subject_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_subjects(subject_code,subject_name)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).order("id",{ascending:true}).range(offset,offset+transcriptPageSize-1);
+      if(page.error){subjectResultError=page.error;break;}
+      subjectResults.push(...(page.data||[]));
+      if((page.data||[]).length<transcriptPageSize)break;
+    }
+    for(let offset=0;;offset+=transcriptPageSize){
+      const page=await db.from("cbt_academic_results").select("id,course_id,level,academic_session,semester,classwork_score,classwork_max,ca1_score,ca1_max,ca2_score,ca2_max,ca_score,ca_max,exam_score,exam_max,total_score,grade,class_position,affective_ratings,psychomotor_ratings,teacher_remarks,principal_remarks,status,published_at,cbt_courses(name,code)").eq("student_id",student.id).eq("status","Published").order("academic_session",{ascending:false}).order("id",{ascending:true}).range(offset,offset+transcriptPageSize-1);
+      if(page.error){overallResultError=page.error;break;}
+      overallResults.push(...(page.data||[]));
+      if((page.data||[]).length<transcriptPageSize)break;
+    }
     if(enrolledError)return out({error:"Registered subject enrolments could not be loaded. Contact the Registry."},500);
     if(subjectResultError||overallResultError)return out({error:"Published result records could not be loaded. Contact the Registry."},500);
     if(accessType==="scratch_card"){
