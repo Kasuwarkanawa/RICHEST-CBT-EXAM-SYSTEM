@@ -1,5 +1,5 @@
 create table if not exists public.cbt_admission_applications (
- id uuid primary key default gen_random_uuid(), application_reference text not null unique,
+ id uuid primary key default gen_random_uuid(), application_reference text not null unique, client_fingerprint text not null,
  first_name text not null, middle_name text not null default '', last_name text not null,
  date_of_birth date not null, gender text not null, phone_number text not null, email text not null,
  residential_address text not null, guardian_name text not null, guardian_phone text not null,
@@ -11,6 +11,7 @@ create table if not exists public.cbt_admission_applications (
  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
 create index if not exists cbt_admission_applications_status_created_idx on public.cbt_admission_applications(status,created_at desc);
+create index if not exists cbt_admission_applications_fingerprint_created_idx on public.cbt_admission_applications(client_fingerprint,created_at desc);
 create index if not exists cbt_admission_applications_email_idx on public.cbt_admission_applications(lower(email));
 alter table public.cbt_admission_applications enable row level security;
 revoke all on public.cbt_admission_applications from anon, authenticated;
