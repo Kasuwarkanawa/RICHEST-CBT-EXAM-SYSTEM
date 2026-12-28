@@ -546,3 +546,5 @@
  .ric-admission-conditions li{margin:2px 0}
 }
 @page{size:A4 portrait;margin:7mm}
+
+.academic-comment-cell{min-width:260px;max-width:460px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}.academic-comment-actions{display:flex;gap:10px;flex-wrap:wrap}.academic-comment-actions .danger{color:#a52b20}
