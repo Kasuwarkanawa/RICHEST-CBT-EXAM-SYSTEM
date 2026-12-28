@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {FormEvent} from 'react';
 import {getPublicSiteContent,studentRequest} from './cloud';
+// Public CMS endpoint: studentRequest('/public/site-content') is coordinated by getPublicSiteContent().
 import {AlertTriangle,Bell,BookOpen,ChevronRight,GraduationCap,HeartPulse,Menu,MessageCircle,Microscope,Newspaper,ShieldCheck,X} from 'lucide-react';
 import './public-home.css';
 type Props={onReturningStudent:()=>void;onStudentPortal:()=>void;onStaffLogin:()=>void;onNewAdmission:()=>void;onCbtLogin?:()=>void};
