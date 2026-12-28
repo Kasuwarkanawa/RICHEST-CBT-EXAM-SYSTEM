@@ -201,3 +201,16 @@ test('Official RICHEST scoring is consistently C/A 30 plus Exam 70 across API, S
   assert.match(migration, /exam_row\.max_marks <> 70/);
   assert.match(migration, /score > 70/);
 });
+
+
+test('Official examination result sheet keeps the approved header and student-column order with 30/70 marks', () => {
+  const workspace = read('src/StudentsResultsManagement.tsx');
+  const start = workspace.indexOf('<article className="srm-notice-board-printable"');
+  const end = workspace.indexOf('</article>', start);
+  assert.ok(start >= 0 && end > start, 'Official result sheet markup must exist');
+  const sheet = workspace.slice(start, end);
+  assert.match(sheet, /DEPARTMENT:[\\s\\S]*SEMESTER:[\\s\\S]*SESSION:[\\s\\S]*COURSE TITLE:[\\s\\S]*CODE:/);
+  assert.doesNotMatch(sheet, /LEVEL:/);
+  assert.match(sheet, /S\\/N[\\s\\S]*FULL_NAMES[\\s\\S]*REG_NO[\\s\\S]*C\\.A out of 30%[\\s\\S]*EXAMS out of 70%[\\s\\S]*TOTAL out of 100%[\\s\\s]*GRADE/);
+  assert.doesNotMatch(sheet, /CA1|CA2|Classwork/);
+});
