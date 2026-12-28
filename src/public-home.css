@@ -146,3 +146,17 @@
 @media(max-width:1080px){.richest-pillars-grid{grid-template-columns:1fr}.richest-pillars{margin-top:-28px}.richest-public .richest-hero-content{width:88%;padding-left:6vw}.richest-public .richest-hero-seal{right:5%;bottom:7%}}
 @media(max-width:768px){.richest-public .richest-topline{font-size:8px;gap:8px}.richest-public .richest-topline span:last-child{display:none}.richest-public .richest-header{min-height:72px;padding:10px 18px}.richest-public .richest-hero{min-height:540px}.richest-public .richest-hero-content{width:100%;padding:64px 22px 115px}.richest-public .richest-hero h1{font-size:clamp(2.15rem,9vw,3.3rem)}.richest-public .richest-hero-seal{width:78px;height:78px;right:20px;bottom:18px;padding:9px}.richest-public .richest-broadcast{margin-top:24px}.richest-pillars{padding:0 14px}.richest-pillars-grid article{padding:19px}.richest-public .richest-about,.richest-public .richest-programmes,.richest-public .richest-gallery-section,.richest-public .richest-news{padding-top:52px;padding-bottom:52px}}
 @media(prefers-reduced-motion:reduce){.richest-public *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* FAQ and guided-help section added from the supplied institutional homepage reference. */
+.richest-public .richest-faq{background:#f4f7f5;padding-top:clamp(52px,6vw,82px);padding-bottom:clamp(52px,6vw,82px)}
+.richest-public .richest-faq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:1240px;margin:28px auto 0}
+.richest-public .richest-faq-grid details{align-self:start;background:#fff;border:1px solid #dce8df;border-radius:14px;padding:18px 20px;box-shadow:0 7px 22px rgba(2,24,14,.045)}
+.richest-public .richest-faq-grid summary{display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer;list-style:none;color:#123c29;font-weight:800;font-size:13px}
+.richest-public .richest-faq-grid summary::-webkit-details-marker{display:none}
+.richest-public .richest-faq-grid summary svg{flex:none;color:#087f5b;transition:transform .18s ease}
+.richest-public .richest-faq-grid details[open] summary svg{transform:rotate(90deg)}
+.richest-public .richest-faq-grid details p{margin:14px 0;color:#5d6e63;font-size:12px;line-height:1.8}
+.richest-public .richest-faq-grid details button,.richest-public .richest-faq-grid details a{display:inline-flex;align-items:center;gap:7px;border:0;background:#e8f6ee;color:#07543d;text-decoration:none;border-radius:8px;padding:10px 12px;font:700 11px inherit;cursor:pointer}
+.richest-public .richest-faq-grid details button:hover,.richest-public .richest-faq-grid details a:hover{background:#d5f0e1}
+@media(max-width:700px){.richest-public .richest-faq-grid{grid-template-columns:1fr}.richest-public .richest-faq-grid details{padding:16px}}
