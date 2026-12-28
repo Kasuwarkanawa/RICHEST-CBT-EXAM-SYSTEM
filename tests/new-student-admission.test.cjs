@@ -107,3 +107,17 @@ test('approved and activated students flow into the existing admission letter of
  assert.match(academic,/Issue the official admission letter here/);
  assert.match(portal,/Issued Admission Letters/);
 });
+
+test('Student Portal supports viewing and printing issued admission letters',()=>{
+ assert.match(portal,/View \/ Print Letter/);
+ assert.match(portal,/selectedAdmissionLetter\.template_data\?\.conditions/);
+ assert.match(portal,/Print \/ Save as PDF/);
+ assert.match(portal,/selectedAdmissionLetter\.signatory_title/);
+ assert.match(portal,/import '\.\/student-admission\.css'/);
+ assert.match(portal,/data\.accessType!=='scratch_card'/);
+});
+test('Admission letter print view isolates the official letter from the student dashboard',()=>{
+ const styles=fs.readFileSync(path.join(root,'src/student-admission.css'),'utf8');
+ assert.match(styles,/body:has\(\.student-portal-admission-print\) \.student-portal-content>\*:not\(\.student-portal-admission-print\)/);
+ assert.match(styles,/print-color-adjust:exact/);
+});
