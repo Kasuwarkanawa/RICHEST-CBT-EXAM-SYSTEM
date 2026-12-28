@@ -81,4 +81,12 @@ test('new student admission is separate from returning student registration',()=
  assert.match(migration,/cbt-admission-documents/);
  assert.match(migration,/enable row level security/i);
  assert.match(migration,/revoke all on public\.cbt_admission_applications from anon, authenticated/i);
+ assert.match(form,/2 MB/);
+ assert.match(api,/client_fingerprint:fingerprint/);
+ assert.match(api,/bytes\.length>2\*1024\*1024/);
+ assert.match(api,/createSignedUrl/);
+ assert.match(api,/forbidden\(user,"admissions"\)/);
+ assert.match(migration,/client_fingerprint text not null/);
+ assert.match(migration,/public=false/);
+
 });
