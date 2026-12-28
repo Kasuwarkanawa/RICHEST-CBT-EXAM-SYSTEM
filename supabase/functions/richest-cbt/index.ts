@@ -895,10 +895,10 @@ Deno.serve(async (req: Request) => {
       if(!sampleCategories.includes(category))return out({error:"Choose a valid sample tab."},400);
       const contentType=(req.headers.get("content-type")||"").toLowerCase().split(";")[0].trim();
       const allowedByCategory:Record<string,string[]> = {
-        timetable:["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/csv","image/png","image/jpeg"],
-        "admission-letter":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","image/png","image/jpeg"],
-        "statement-of-results":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","image/png","image/jpeg"],
-        "students-results":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/csv","image/png","image/jpeg"],
+        timetable:["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/csv","image/png","image/jpeg","text/html"],
+        "admission-letter":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","image/png","image/jpeg","text/html"],
+        "statement-of-results":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","image/png","image/jpeg","text/html"],
+        "students-results":["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/csv","image/png","image/jpeg","text/html"],
       };
       if(!(allowedByCategory[category]||[]).includes(contentType))return out({error:"This file type is not allowed for the selected sample tab."},415);
       const bytes=await req.arrayBuffer();
