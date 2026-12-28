@@ -176,7 +176,7 @@ test('Database result constraints and defaults match the official C/A 30 plus Ex
   assert.match(sql, /drop constraint if exists cbt_academic_results_official_component_max_check/i);
   assert.match(sql, /drop constraint if exists cbt_subject_results_official_component_max_check/i);
   assert.match(sql, /check \(ca_max = 30 and exam_max = 70\)/i);
-  assert.match(sql, /raise exception .*outside the official limits/i);
+  assert.match(sql, /raise exception .*outside the approved limits/i);
 });
 
 
