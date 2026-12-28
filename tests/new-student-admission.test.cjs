@@ -94,3 +94,10 @@ test('registration activation remains scoped and requires an email address',()=>
  assert.match(api,/A valid student email is required before portal access can be activated/);
  assert.match(api,/pin_reset_required:!\(request\.pin_hash&&request\.pin_salt\)/);
 });
+
+test('Admissions approval controls call the existing AcademicWorkspace-relative registration route',()=>{
+ assert.match(academic,/const request=async\(path:string,body\?:unknown,method:'POST'\|'PUT'\|'DELETE'='POST'\)=>cloudRequest\('\/admin\/academic'\+path/);
+ assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"approved"/);
+ assert.match(academic,/request\("\/student-registrations\/"\+r\.id,\{status:"rejected"/);
+ assert.doesNotMatch(academic,/request\("\/admin\/academic\/student-registrations\/"\+r\.id/);
+});
