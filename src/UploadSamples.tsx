@@ -31,13 +31,13 @@ export default function UploadSamples({token,active=true}:{token:string;active?:
  const refresh=useCallback(async()=>{
   if(!token)return;setLoading(true);setError('');
   try{
-   const [sampleData,ops,registry]=await Promise.all([
-    getCpanelSamples(token),cloudRequest('/admin/cmis/operations',token),cloudRequest('/admin/cmis/timetable-uploads',token)
+   const [sampleData,registry]=await Promise.all([
+    getCpanelSamples(token),cloudRequest('/admin/cmis/timetable-uploads',token)
    ]);
-   setSamples(sampleData.samples||[]);setCourses(ops.courses||[]);setSessions(ops.sessions||[]);setUploads(registry.uploads||[]);
-   const currentSession=(ops.sessions||[]).find((x:Session)=>x.is_current)||ops.sessions?.[0];
+   setSamples(sampleData.samples||[]);setCourses(registry.courses||[]);setSessions(registry.sessions||[]);setUploads(registry.uploads||[]);
+   const currentSession=(registry.sessions||[]).find((x:Session)=>x.is_current)||registry.sessions?.[0];
    if(currentSession)setSessionId(v=>v||currentSession.id);
-   const firstCourse=(ops.courses||[])[0];
+   const firstCourse=(registry.courses||[])[0];
    if(firstCourse){setDepartment(v=>v||firstCourse.department||'');setCourseId(v=>v||firstCourse.id);}
   }catch(e){setError(e instanceof Error?e.message:'Could not load timetable and sample records.');}
   finally{setLoading(false);}
