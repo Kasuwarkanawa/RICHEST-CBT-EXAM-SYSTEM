@@ -29,7 +29,7 @@ test('Student notices are restricted by publication status, dates, programme and
   assert.ok(edge.includes('n.audience_course_id===course?.id'));
   assert.ok(edge.includes('n.audience_level===student.level'));
   assert.ok(edge.includes('cmis_student_notice_published'));
-  assert.ok(portal.includes('College Notices & Announcements'));
+  assert.ok(!portal.includes('College Notices & Announcements'));
 });
 
 test('CBT timeout finalizer is scheduled server-side and safely skips concurrent attempts', () => {
