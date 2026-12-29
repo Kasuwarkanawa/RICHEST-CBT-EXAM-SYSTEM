@@ -864,8 +864,8 @@ Deno.serve(async (req: Request) => {
       publishedTimetable=timetableResult.data||[];
       noticesSafeUploadedTimetables=await Promise.all((uploadedTimetableResult.data||[]).map(async(row:any)=>{
         const [preview,download]=await Promise.all([
-          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,3600),
-          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,3600,{download:row.original_filename})
+          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,28800),
+          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,28800,{download:row.original_filename})
         ]);
         return {...row,session:row.academic_sessions?.code||"",academic_sessions:undefined,storage_path:undefined,preview_url:preview.data?.signedUrl||"",download_url:download.data?.signedUrl||""};
       }));
