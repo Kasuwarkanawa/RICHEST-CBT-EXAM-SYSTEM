@@ -843,7 +843,8 @@ Deno.serve(async (req: Request) => {
     if(financeInvoicesResult.error||financePaymentsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
     let attendanceRecords:any[]=[];
     let publishedTimetable:any[]=[];
-    let publishedNotices:any[]=[];\n    let noticesSafeUploadedTimetables:any[]=[];
+    let publishedNotices:any[]=[];
+    let noticesSafeUploadedTimetables:any[];
     if(accessType==="student_pin"){
       const [{data:course,error:courseError},{data:academicSession,error:sessionError}]=await Promise.all([
         db.from("cbt_courses").select("id").eq("name",student.course_of_study).maybeSingle(),
