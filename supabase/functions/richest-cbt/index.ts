@@ -1193,7 +1193,7 @@ Deno.serve(async (req: Request) => {
       if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return out({error:"Choose a file smaller than or equal to 20 MB."},413);
       let filename="sample";
       try{filename=decodeURIComponent(req.headers.get("x-sample-name")||"sample");}catch{filename="sample";}
-      filename=filename.replace(/[\\\\/\\\\\\\\\\\\x00-\\\\x1f]/g,"_").slice(0,180)||"sample";
+      filename=filename.replace(/[\\/\\\\\\x00-\\x1f]/g,"_").slice(0,180)||"sample";
       const path="current/"+category+"/sample";
       const {error:uploadError}=await db.storage.from("cpanel-samples").upload(path,bytes,{contentType,upsert:true,cacheControl:"0"});
       if(uploadError)return out({error:"Could not replace the selected default sample in private storage."},400);
