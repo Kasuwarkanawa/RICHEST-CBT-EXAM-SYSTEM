@@ -209,3 +209,21 @@
   .ed-main-grid > .ed-panel:last-child,
   .ed-lower-grid > .ed-panel:first-child { grid-column: auto; }
 }
+
+
+/* Official admission letter: A4-sized on screen and responsive on small devices */
+.student-admission-result .ric-admission-letter,.student-portal-admission-print .ric-admission-letter{box-sizing:border-box;width:100%;max-width:794px;min-height:0;aspect-ratio:auto;margin:0 auto;padding:28px 32px 24px;font-size:12px;line-height:1.42;}
+.student-admission-result .ric-admission-head,.student-portal-admission-print .ric-admission-head{grid-template-columns:92px minmax(0,1fr);gap:12px;padding:8px 4px 14px;}
+.student-admission-result .ric-admission-head>img,.student-portal-admission-print .ric-admission-head>img{width:86px;height:86px;}
+.student-admission-result .ric-admission-head h2,.student-portal-admission-print .ric-admission-head h2{font-size:17px;}
+.student-admission-result .ric-admission-head h3,.student-portal-admission-print .ric-admission-head h3{font-size:13px;}
+.student-admission-result .ric-admission-head strong,.student-portal-admission-print .ric-admission-head strong{font-size:14px;padding:6px 12px;}
+.student-admission-result .ric-admission-meta,.student-portal-admission-print .ric-admission-meta{margin:12px 0 8px;font-size:11px;}
+.student-admission-result .ric-admission-fields p,.student-portal-admission-print .ric-admission-fields p{min-height:24px;font-size:11px;}
+.student-admission-result .ric-admission-letter>p,.student-portal-admission-print .ric-admission-letter>p{margin:7px 0;}
+.student-admission-result .ric-admission-conditions,.student-portal-admission-print .ric-admission-conditions{margin:4px 0 9px;padding-left:20px;}
+.student-admission-result .ric-admission-conditions li,.student-portal-admission-print .ric-admission-conditions li{margin:2px 0;}
+.student-admission-result .ric-admission-signatures,.student-portal-admission-print .ric-admission-signatures{margin:18px 0 8px;grid-template-columns:1fr 78px 1fr;gap:8px;}
+.student-admission-result .ric-admission-signatures img,.student-portal-admission-print .ric-admission-signatures img{width:70px;height:70px;}
+@media(max-width:650px){.student-admission-result .ric-admission-letter,.student-portal-admission-print .ric-admission-letter{padding:16px 13px;font-size:10px;line-height:1.35}.student-admission-result .ric-admission-head,.student-portal-admission-print .ric-admission-head{grid-template-columns:58px minmax(0,1fr);gap:7px}.student-admission-result .ric-admission-head>img,.student-portal-admission-print .ric-admission-head>img{width:56px;height:56px}.student-admission-result .ric-admission-head h2,.student-portal-admission-print .ric-admission-head h2{font-size:11px}.student-admission-result .ric-admission-head h3,.student-portal-admission-print .ric-admission-head h3{font-size:10px}.student-admission-result .ric-admission-head strong,.student-portal-admission-print .ric-admission-head strong{font-size:10px;padding:5px 7px}.student-admission-result .ric-admission-meta,.student-portal-admission-print .ric-admission-meta{font-size:9px;gap:6px}.student-admission-result .ric-admission-fields p,.student-portal-admission-print .ric-admission-fields p{font-size:9px;flex-wrap:wrap}.student-admission-result .ric-admission-signatures,.student-portal-admission-print .ric-admission-signatures{grid-template-columns:1fr 52px 1fr;gap:5px}.student-admission-result .ric-admission-signatures img,.student-portal-admission-print .ric-admission-signatures img{width:48px;height:48px}}
+@media print{.student-portal-admission-print .ric-admission-letter,.student-admission-result .ric-admission-letter{width:100%;max-width:none;min-height:0;aspect-ratio:auto;margin:0;padding:8mm 9mm 7mm;font-size:10pt;line-height:1.35;break-inside:avoid;}}
