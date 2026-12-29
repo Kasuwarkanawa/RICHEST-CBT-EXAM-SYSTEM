@@ -766,7 +766,7 @@ Deno.serve(async (req: Request) => {
     if(ipLimit.unavailable)return out({error:"Student profile updates are temporarily unavailable. Try again shortly."},503);
     if(ipLimit.blocked)return out({error:"Too many requests from this network. Try again later."},429);
     const b=await body(req),reg=cleanReg(b.registrationNumber),pin=String(b.pin||""),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase();
-    if(!reg||!/^\\d{4}$/.test(pin)||phone.length>40||email.length>254||(email&&!/^\\S+@\\S+\\.\\S+$/.test(email)))return out({error:"Enter a valid registration number, current 4-digit PIN, phone number and email address."},400);
+    if(!reg||!/^\d{4}$/.test(pin)||phone.length>40||email.length>254||(email&&!/^\S+@\S+\.\S+$/.test(email)))return out({error:"Enter a valid registration number, current 4-digit PIN, phone number and email address."},400);
     const {data:student,error}=await db.from("cbt_candidates").select("id,reg_no,password_hash,password_salt,pin_reset_required,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(error)return out({error:"Could not verify the student account."},500);
     if(!student||!student.is_active||student.pin_reset_required||(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now()))return out({error:"Registration Number or PIN is incorrect."},401);
