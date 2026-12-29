@@ -844,7 +844,7 @@ Deno.serve(async (req: Request) => {
     let attendanceRecords:any[]=[];
     let publishedTimetable:any[]=[];
     let publishedNotices:any[]=[];
-    let noticesSafeUploadedTimetables:any[];
+    let noticesSafeUploadedTimetables:any[]=[];
     if(accessType==="student_pin"){
       const [{data:course,error:courseError},{data:academicSession,error:sessionError}]=await Promise.all([
         db.from("cbt_courses").select("id").eq("name",student.course_of_study).maybeSingle(),
