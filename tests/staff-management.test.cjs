@@ -22,4 +22,5 @@ test('staff self-registration generates a unique institutional Staff ID when omi
   assert.match(api, /const generatedStaffId=staffId\|\|\("RICHEST\/"/);
   assert.match(api, /staff_id:generatedStaffId/);
   assert.match(api, /staffId:generatedStaffId/);
+  assert.match(api, /patch\.status===\"active\"&&!targetProfile\.staff_id/);
 });
