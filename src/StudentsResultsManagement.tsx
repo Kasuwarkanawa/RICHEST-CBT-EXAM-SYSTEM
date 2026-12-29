@@ -162,10 +162,10 @@ export default function StudentsResultsManagement({token,active=true}:{token:str
     cloudRequest('/admin/academic/teachers',token).catch(()=>({teachers:[]}))
    ]);
    setData(academic);setSubjects(subjectData.subjects||[]);setTeachers(teacherData.teachers||[]);
-   if(!courseId&&academic.courses?.length)setCourseId(academic.courses[0].id);if(!pinCourseId&&academic.courses?.length)setPinCourseId(academic.courses[0].id);
+   if(academic.courses?.length){setCourseId(current=>current||academic.courses[0].id);setPinCourseId(current=>current||academic.courses[0].id);}
   }catch(e){setNotice(e instanceof Error?e.message:'Could not load Results Management records.');}
   finally{setLoading(false);}
- },[token,courseId,pinCourseId]);
+ },[token]);
  useEffect(()=>{if(active)void loadData();},[active,loadData]);
  useEffect(()=>{const current=data.activeAcademicSession;if(!current)return;setSession(v=>v==='2025/2026'?current:v);setStatementSession(v=>v==='2025/2026'?current:v);setNoticeSession(v=>v==='2025/2026'?current:v);setPinSession(v=>v==='2025/2026'?current:v);},[data.activeAcademicSession]);
  const students:AnyRow[]=data.students||[],courses:AnyRow[]=data.courses||[],assessments:AnyRow[]=data.assessments||[],results:AnyRow[]=data.academicResults||[],subjectResults:AnyRow[]=data.subjectResults||[],allocations:AnyRow[]=data.teacherAllocations||[];
