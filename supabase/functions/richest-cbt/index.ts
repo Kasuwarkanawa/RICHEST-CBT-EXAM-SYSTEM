@@ -856,18 +856,18 @@ Deno.serve(async (req: Request) => {
           ? db.from("cmis_timetable_entries").select("id,day_of_week,starts_at,ends_at,semester,effective_from,effective_to,cbt_subjects(subject_code,subject_name),cmis_venues(code,name)").eq("course_id",course.id).eq("level",student.level).eq("academic_session_id",academicSession.id).eq("status","PUBLISHED").lte("effective_from",new Date().toISOString().slice(0,10)).or("effective_to.is.null,effective_to.gte."+new Date().toISOString().slice(0,10)).order("day_of_week").order("starts_at").limit(100)
           : Promise.resolve({data:[],error:null}),
         course&&academicSession
-          ? db.from("cmis_timetable_uploads").select("id,department,course_id,levels,original_filename,content_type,file_size,issued_at,academic_sessions(code)").eq("department",student.department).eq("course_id",course.id).contains("levels",[student.level]).eq("academic_session_id",academicSession.id).eq("status","ISSUED").order("issued_at",{ascending:false}).limit(20)
+          ? db.from("cmis_timetable_uploads").select("id,department,course_id,levels,original_filename,content_type,file_size,issued_at,storage_path,academic_sessions(code)").eq("department",student.department).eq("course_id",course.id).contains("levels",[student.level]).eq("academic_session_id",academicSession.id).eq("status","ISSUED").order("issued_at",{ascending:false}).limit(20)
           : Promise.resolve({data:[],error:null})
       ]);
       if(attendanceResult.error||timetableResult.error||uploadedTimetableResult.error)return out({error:"Your attendance or teaching timetable could not be loaded. Contact the Registry."},500);
       attendanceRecords=attendanceResult.data||[];
       publishedTimetable=timetableResult.data||[];
-      const uploadedTimetables=await Promise.all((uploadedTimetableResult.data||[]).map(async(row:any)=>{
+      noticesSafeUploadedTimetables=await Promise.all((uploadedTimetableResult.data||[]).map(async(row:any)=>{
         const [preview,download]=await Promise.all([
-          db.storage.from("cmis-timetables").createSignedUrl((await db.from("cmis_timetable_uploads").select("storage_path").eq("id",row.id).single()).data?.storage_path||"",3600),
-          db.storage.from("cmis-timetables").createSignedUrl((await db.from("cmis_timetable_uploads").select("storage_path").eq("id",row.id).single()).data?.storage_path||"",3600,{download:row.original_filename})
+          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,3600),
+          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,3600,{download:row.original_filename})
         ]);
-        return {...row,session:row.academic_sessions?.code||"",academic_sessions:undefined,preview_url:preview.data?.signedUrl||"",download_url:download.data?.signedUrl||""};
+        return {...row,session:row.academic_sessions?.code||"",academic_sessions:undefined,storage_path:undefined,preview_url:preview.data?.signedUrl||"",download_url:download.data?.signedUrl||""};
       }));
       const nowIso=new Date().toISOString();
       const {data:notices,error:noticeError}=await db.from("cmis_student_notices").select("id,title,body,audience_course_id,audience_level,starts_at,ends_at,created_at").eq("status","PUBLISHED").lte("starts_at",nowIso).or("ends_at.is.null,ends_at.gt."+nowIso).order("starts_at",{ascending:false}).limit(100);
