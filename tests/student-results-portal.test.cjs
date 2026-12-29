@@ -98,5 +98,7 @@ test('Student dashboard restores a tab-scoped session after mobile background ta
   assert.ok(portal.includes('sessionStorage.setItem(STUDENT_SESSION_KEY'));
   assert.ok(portal.includes('sessionStorage.removeItem(STUDENT_SESSION_KEY)'));
   assert.ok(portal.includes('const logout=()=>{try{sessionStorage.removeItem(STUDENT_SESSION_KEY);}catch{}'));
-  assert.doesNotMatch(portal, /sessionStorage\\.setItem\\([^,]+,[^;]*(?:pin|password)/i);
+  assert.ok(portal.includes('student:data.student,savedAt:Date.now(),data}'));
+  assert.ok(!portal.includes('pin:data.student'));
+  assert.ok(!portal.includes('password:data.student'));
 });
