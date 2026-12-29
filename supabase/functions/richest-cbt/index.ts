@@ -2358,6 +2358,10 @@ Deno.serve(async (req: Request) => {
     const { data: targetProfile } = await db.from("cbt_admin_profiles").select("role,staff_id,phone,assigned_levels").eq("user_id",targetId).maybeSingle();
     if (!targetProfile) return out({ error: "Administrator account was not found." }, 404);
     const proposedRole=patch.role||targetProfile.role;
+    if(patch.status==="active"&&!targetProfile.staff_id&&!patch.staff_id){
+      const roleCode:Record<string,string>={admin:"ADM",exam_officer:"EXO",cbt_coordinator:"CBC",admissions_officer:"ADO",lecturer:"LEC",department_admin:"DPA",provost:"PRV"};
+      patch.staff_id="RICHEST/"+(roleCode[proposedRole]||"STF")+"/"+new Date().getFullYear()+"/"+targetId.replace(/-/g,"").slice(0,8).toUpperCase();
+    }
     const proposedAssignments=Array.isArray(b.assignments)?b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)):null;
     const {data:existingAssignments}=proposedAssignments===null?await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",targetId):{data:[]};
     const officerStaffId=patch.staff_id!==undefined?patch.staff_id:targetProfile.staff_id;
