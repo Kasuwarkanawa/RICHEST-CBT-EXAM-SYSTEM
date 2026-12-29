@@ -102,3 +102,24 @@ test('Student dashboard restores a tab-scoped session after mobile background ta
   assert.ok(!portal.includes('pin:data.student'));
   assert.ok(!portal.includes('password:data.student'));
 });
+
+
+test('Student dashboard shows the official programme when no subjects are enrolled and exposes secure Edit Profile', () => {
+  const portal = read('src/StudentPortal.tsx');
+  const edge = read('supabase/functions/richest-cbt/index.ts');
+  assert.ok(portal.includes('OFFICIAL PROGRAMME'));
+  assert.ok(portal.includes('COURSE OF STUDY ON COLLEGE RECORD'));
+  assert.ok(portal.includes('No approved subjects linked yet'));
+  assert.ok(portal.includes('Edit Profile'));
+  assert.ok(portal.includes('Save Profile Changes'));
+  assert.ok(portal.includes('/student/portal-profile-update'));
+  assert.ok(edge.includes('route==="student/portal-profile-update"'));
+  assert.ok(edge.includes('verifyStudentPassword(student,pin)'));
+  assert.ok(edge.includes('phone_number:phone||null,email:email||null'));
+  assert.ok(edge.includes('student_portal_contact_profile_updated'));
+  assert.ok(edge.includes('Registration Number or PIN is incorrect.'));
+  const routeStart = edge.indexOf('route===\"student/portal-profile-update\"');
+  const routeEnd = edge.indexOf('route===\"student/portal-login\"', routeStart);
+  const profileRoute = edge.slice(routeStart, routeEnd);
+  assert.ok(!profileRoute.includes('full_name:'));
+});

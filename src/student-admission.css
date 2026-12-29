@@ -229,3 +229,21 @@
 @media print{.student-portal-admission-print .ric-admission-letter,.student-admission-result .ric-admission-letter{width:100%;max-width:none;min-height:0;aspect-ratio:auto;margin:0;padding:8mm 9mm 7mm;font-size:10pt;line-height:1.35;break-inside:avoid;}}
 
 .student-timetable-files{display:grid;gap:12px;margin:18px 0 22px;padding:16px;border:1px solid #dce8df;border-radius:10px;background:#f8fbf8}.student-timetable-files h3{margin:0;color:#123d2d;font-size:16px}.student-timetable-files article{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px;background:#fff;border:1px solid #e2eae4;border-radius:8px}.student-timetable-files article>div:first-child{display:grid;gap:5px;min-width:0}.student-timetable-files article b{color:#183e2d;overflow-wrap:anywhere}.student-timetable-files article small{color:#6c7b71;font-size:12px}.student-timetable-file-actions{display:flex;gap:8px;flex-wrap:wrap}.student-timetable-file-actions a{display:inline-flex;align-items:center;justify-content:center;padding:9px 12px;border-radius:6px;background:#0d472e;color:#fff;text-decoration:none;font-size:12px;font-weight:800;white-space:nowrap}.student-timetable-file-actions a+ a{background:#eaf2ec;color:#17442f;border:1px solid #d7e3da}@media(max-width:620px){.student-timetable-files article{align-items:flex-start;flex-direction:column}.student-timetable-file-actions{width:100%}.student-timetable-file-actions a{flex:1}}
+
+
+/* Student dashboard course summary and editable contact profile */
+.et-programme-value{display:block!important;font-size:clamp(13px,1.2vw,17px)!important;line-height:1.35;overflow-wrap:anywhere;}
+.ed-programme-summary{display:grid;gap:6px;margin:14px 0 16px;padding:15px 16px;border:1px solid #dbe7df;border-left:4px solid #0f5132;border-radius:12px;background:#f7faf8;}
+.ed-programme-summary small{font-size:10px;font-weight:800;letter-spacing:.08em;color:#64748b;}
+.ed-programme-summary b{font-size:15px;color:#102a1b;}
+.ed-programme-summary span{font-size:12px;color:#52645a;}
+.ed-programme-summary em{font-size:12px;font-style:normal;font-weight:650;color:#8a5a13;}
+.student-profile-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.student-profile-heading h2{margin:0;}
+.student-profile-edit-form{display:grid;gap:12px;margin-top:18px;padding:16px;border:1px solid #dbe7df;border-radius:12px;background:#f8faf9;}
+.student-profile-edit-form h3,.student-profile-edit-form p{margin:0;}
+.student-profile-edit-form p{font-size:13px;line-height:1.55;color:#64748b;}
+.student-profile-edit-form label{display:grid;gap:6px;font-size:13px;font-weight:650;color:#334155;}
+.student-profile-edit-form input{width:100%;min-height:42px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;}
+.student-profile-edit-form input:focus{outline:2px solid #0f5132;outline-offset:1px;}
+@media(max-width:640px){.student-profile-edit-form{padding:12px;}.student-profile-heading{align-items:flex-start;}}
