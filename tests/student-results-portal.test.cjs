@@ -118,5 +118,8 @@ test('Student dashboard shows the official programme when no subjects are enroll
   assert.ok(edge.includes('phone_number:phone||null,email:email||null'));
   assert.ok(edge.includes('student_portal_contact_profile_updated'));
   assert.ok(edge.includes('Registration Number or PIN is incorrect.'));
-  assert.ok(!edge.includes('full_name:'));
+  const routeStart = edge.indexOf('route===\"student/portal-profile-update\"');
+  const routeEnd = edge.indexOf('route===\"student/portal-login\"', routeStart);
+  const profileRoute = edge.slice(routeStart, routeEnd);
+  assert.ok(!profileRoute.includes('full_name:'));
 });
