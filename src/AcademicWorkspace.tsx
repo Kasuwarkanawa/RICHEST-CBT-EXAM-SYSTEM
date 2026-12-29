@@ -679,10 +679,23 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
       <span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status==='active'?'ACTIVE':a.status==='pending'?'PENDING APPROVAL':a.status==='rejected'?'REJECTED':'SUSPENDED'}</span>
       <div className="academic-admin-scope"><b>{a.phone||'Phone not set'}</b><br/>{(a.assignments||[]).map(x=>(courseFor(x.course_id)?.code||'Course')+' '+x.level).join(' · ')||a.assigned_department||'No course assignment'}<br/>Levels: {(a.assigned_levels||[]).join(', ')||'100L–300L'}</div>
       <div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>
-      <button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button>
+      <button className="academic-secondary-button" type="button" onClick={()=>beginAdminEdit(a)}>Edit access</button>
       <button className="academic-secondary-button" onClick={()=>void viewOfficerAudit(a)}>View activity audit</button>
       <button type="button" className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={busy||a.user_id===data.profile?.userId} onClick={()=>a.status==='pending'?void reviewStaffAccount(a,'active'):void toggleAdmin(a)}>{a.status==='pending'?'Approve Staff':a.status==='active'?'Suspend Staff':'Reinstate Staff'}</button>{a.status==='pending'&&<button type="button" className="academic-danger-button" disabled={busy} onClick={()=>void reviewStaffAccount(a,'rejected')}>Reject Application</button>}
      </article>)}</div>
+      {editingAdmin&&<div className="academic-staff-inline-editor">
+     {editingAdmin&&<div className="academic-form-panel"><div className="academic-form-title"><h3>Edit administrator access — {editingAdmin.email}</h3><button onClick={()=>setEditingAdmin(null)} type="button"><X size={17}/></button></div><form className="academic-form-grid" onSubmit={saveAdminEdit}>
+      <Field label="Administrator Name"><input name="displayName" defaultValue={editingAdmin.display_name}/></Field>
+      {editingAdmin.role==='exam_officer'&&<><Field label="Staff / Officer ID"><input name="staffId" defaultValue={editingAdmin.staff_id||''}/></Field><Field label="Phone Number"><input name="phone" defaultValue={editingAdmin.phone||''}/></Field></>}
+      <Field label="Role"><select value={adminEditRole} onChange={e=>{setAdminEditRole(e.target.value);setAdminEditPermissions(ROLE_DEFAULTS[e.target.value]||[]);}}><option value="admin">Admin</option><option value="exam_officer">Exam Officer</option><option value="cbt_coordinator">CBT Coordinator</option><option value="admissions_officer">Admissions Officer</option><option value="lecturer">Lecturer</option><option value="department_admin">Department Admin</option><option value="provost">Provost</option></select></Field>
+      <Field label="Assigned Department"><input name="assignedDepartment" defaultValue={editingAdmin.assigned_department}/></Field>
+      <Field label="Assigned Course"><select name="assignedCourseId" defaultValue={editingAdmin.assigned_course_id||''}><option value="">All / no specific course</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+      <Field label="Account Status"><select name="status" defaultValue={editingAdmin.status}><option value="pending">Pending approval</option><option value="active">Active</option><option value="suspended">Suspended</option></select></Field>
+      {editingAdmin.role==='exam_officer'&&<><div className="officer-assignment-box"><b>Assigned courses</b><div className="officer-choice-grid">{courses.map(c=><label key={c.id}><input type="checkbox" checked={adminEditCourseIds.includes(c.id)} onChange={e=>setAdminEditCourseIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/><span>{c.name}</span></label>)}</div></div><div className="officer-assignment-box"><b>Assigned levels</b><div className="officer-level-choice">{LEVELS.map(level=><label key={level}><input type="checkbox" checked={adminEditLevels.includes(level)} onChange={e=>setAdminEditLevels(old=>e.target.checked?[...old,level]:old.filter(x=>x!==level))}/>{level}</label>)}</div></div></>}
+      <div className="academic-permissions"><b>Permissions</b><div>{PERMISSIONS.map(p=><label key={p}><input type="checkbox" checked={adminEditPermissions.includes(p)} onChange={e=>setAdminEditPermissions(old=>e.target.checked?[...old,p]:old.filter(x=>x!==p))}/>{p.replace(/_/g,' ')}</label>)}</div></div>
+      <button className="academic-primary" disabled={busy}><CheckCircle2 size={15}/> Save Access</button><button type="button" className="academic-secondary-button" onClick={()=>setEditingAdmin(null)}>Cancel</button>
+     </form></div>}
+      </div>}
     </>}
    </div>}
    {section==='admins'&&<div className="academic-content">
