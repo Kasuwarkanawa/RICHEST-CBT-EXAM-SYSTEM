@@ -5,6 +5,22 @@ import './styles.css';
 import './contrast.css';
 import './design-system.css';
 
+// Recover automatically when a cached GitHub Pages document references an old Vite chunk.
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  const recoveryKey = 'richest-vite-chunk-recovery';
+  const lastRecovery = Number(sessionStorage.getItem(recoveryKey) || 0);
+  // Retry once per minute to avoid reload loops if the deployment is genuinely broken.
+  if (Date.now() - lastRecovery > 60_000) {
+    sessionStorage.setItem(recoveryKey, String(Date.now()));
+    const refreshedUrl = new URL(window.location.href);
+    refreshedUrl.searchParams.set('_richest_refresh', String(Date.now()));
+    window.location.replace(refreshedUrl.toString());
+  } else {
+    console.error('RICHEST could not load a dashboard module after automatic cache recovery.');
+  }
+});
+
 // Force a genuine touch-first layout on phones, including Android Chrome when
 // "Desktop site" is enabled and reports a wide CSS viewport.
 const richestTouchDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
