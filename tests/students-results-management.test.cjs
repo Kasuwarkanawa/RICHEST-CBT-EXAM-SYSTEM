@@ -222,3 +222,13 @@ test('Official 30/70 aggregate persists the overall total before grade calculati
   assert.match(migration, /new\.total_score := coalesce\(new\.ca_score, 0\) \+ coalesce\(new\.exam_score, 0\)/);
   assert.match(migration, /pct := new\.total_score/);
 });
+
+
+test('Subject Allocation course and subject filters do not trigger a full Results Management reload', () => {
+  const workspace = read('src/StudentsResultsManagement.tsx');
+  assert.match(workspace, /const loadData=useCallback\(async\(\)=>\{/);
+  assert.match(workspace, /setCourseId\(current=>current\|\|academic\.courses\[0\]\.id\)/);
+  assert.match(workspace, /setPinCourseId\(current=>current\|\|academic\.courses\[0\]\.id\)/);
+  assert.match(workspace, /\},\[token\]\);\s*useEffect\(\(\)=>\{if\(active\)void loadData\(\);\},\[active,loadData\]\)/);
+  assert.doesNotMatch(workspace, /\},\[token,courseId,pinCourseId\]\)/);
+});
