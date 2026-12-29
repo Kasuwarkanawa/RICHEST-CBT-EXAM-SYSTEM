@@ -7,7 +7,7 @@ const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-cbt-access, x-sample-name",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-cbt-access, x-sample-name, x-timetable-department, x-timetable-course, x-timetable-levels, x-timetable-session, x-timetable-name",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
 };
 const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
@@ -1131,7 +1131,7 @@ Deno.serve(async (req: Request) => {
       if(!allowed.includes(contentType))return out({error:"Upload a PDF, Word, Excel, CSV, PNG or JPG timetable file."},415);
       const bytes=await req.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return out({error:"Timetable file must be between 1 byte and 20 MB."},413);
       let filename="timetable";try{filename=decodeURIComponent(req.headers.get("x-timetable-name")||"timetable");}catch{}
-      filename=filename.replace(/[\/\\\\\\x00-\\x1f]/g,"_").slice(0,180)||"timetable";
+      filename=filename.replace(/[\/\\\u0000-\u001f]/g,"_").slice(0,180)||"timetable";
       const path=crypto.randomUUID()+"/"+filename;
       const {error:storageError}=await db.storage.from("cmis-timetables").upload(path,bytes,{contentType,upsert:false,cacheControl:"0"});
       if(storageError)return out({error:"Could not securely store the timetable file."},500);
