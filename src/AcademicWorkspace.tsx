@@ -677,7 +677,7 @@ export default function AcademicWorkspace({token,localAdminMode=false,initialSec
       <span className={'academic-status '+(a.status==='active'?'good':'muted-status')}>{a.status==='active'?'ACTIVE':a.status==='pending'?'PENDING APPROVAL':a.status==='rejected'?'REJECTED':'SUSPENDED'}</span>
       <div className="academic-admin-scope"><b>{a.phone||'Phone not set'}</b><br/>{(a.assignments||[]).map(x=>(courseFor(x.course_id)?.code||'Course')+' '+x.level).join(' · ')||a.assigned_department||'No course assignment'}<br/>Levels: {(a.assigned_levels||[]).join(', ')||'100L–300L'}</div>
       <div className="academic-admin-perms">{PERMISSIONS.filter(p=>a.permissions?.[p]).map(p=><small key={p}>{p}</small>)}</div>
-      <button className="academic-secondary-button" onClick={()=>beginAdminEdit(a)}>Edit access</button>
+      <button type="button" className="academic-secondary-button" onClick={()=>{beginAdminEdit(a);setSection("admins");setOpenMenu("administration");}}>Edit access</button>
       <button className="academic-secondary-button" onClick={()=>void viewOfficerAudit(a)}>View activity audit</button>
       <button type="button" className={a.status==='active'?'academic-danger-button':'academic-secondary-button'} disabled={busy||a.user_id===data.profile?.userId} onClick={()=>a.status==='pending'?void reviewStaffAccount(a,'active'):void toggleAdmin(a)}>{a.status==='pending'?'Approve Staff':a.status==='active'?'Suspend Staff':'Reinstate Staff'}</button>{a.status==='pending'&&<button type="button" className="academic-danger-button" disabled={busy} onClick={()=>void reviewStaffAccount(a,'rejected')}>Reject Application</button>}
      </article>)}</div>
