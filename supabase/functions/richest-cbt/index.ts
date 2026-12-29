@@ -741,6 +741,27 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if(req.method==="POST"&&route==="student/portal-update-profile"){
+    const ipLimit=await enforceStudentPortalIpLimit(req);
+    if(ipLimit.unavailable)return out({error:"Student profile updates are temporarily unavailable. Try again shortly."},503);
+    if(ipLimit.blocked)return out({error:"Too many requests from this network. Try again later."},429);
+    const b=await body(req),reg=cleanReg(b.registrationNumber),currentPin=String(b.currentPin||""),phone=String(b.phoneNumber||"").trim(),email=String(b.email||"").trim().toLowerCase();
+    if(!reg||!/^\d{4}$/.test(currentPin)||phone.length<7||phone.length>40||email.length>254||!/^\S+@\S+\.\S+$/.test(email))return out({error:"Enter a valid phone number, email address and current 4-digit PIN."},400);
+    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,password_hash,password_salt,pin_failed_attempts,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
+    if(studentError)return out({error:"Could not verify your student profile."},500);
+    if(!student||!student.is_active||(student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now()))return out({error:"Your student account could not be verified. Contact the Registry."},401);
+    if(!await verifyStudentPassword(student,currentPin)){
+      const failure=await recordStudentPinFailure(student.id);
+      if(!failure)return out({error:"PIN verification is temporarily unavailable. Try again shortly."},503);
+      return out({error:"Your current Student Portal PIN is incorrect."},401);
+    }
+    if(!await resetStudentPinFailures(student.id))return out({error:"Profile update is temporarily unavailable. Try again shortly."},503);
+    const {data:updated,error:updateError}=await db.from("cbt_candidates").update({phone_number:phone,email,updated_at:new Date().toISOString()}).eq("id",student.id).eq("is_active",true).select("id").maybeSingle();
+    if(updateError||!updated)return out({error:"Could not save your contact details. No academic records were changed."},500);
+    await db.from("cbt_audit_logs").insert({action:"student_portal_profile_updated",entity_type:"student",entity_id:student.id,metadata:{regNo:reg,fields:["phone_number","email"]}});
+    return out({profileUpdated:true,message:"Student contact details updated successfully."});
+  }
+
   if(req.method==="POST"&&route==="student/portal-set-pin"){
     const ipLimit=await enforceStudentPortalIpLimit(req);
     if(ipLimit.unavailable)return out({error:"Student portal sign-in is temporarily unavailable. Try again shortly."},503);
