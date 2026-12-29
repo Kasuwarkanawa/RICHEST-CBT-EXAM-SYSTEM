@@ -2,10 +2,9 @@ import { useEffect,useState } from 'react';
 import {Printer} from 'lucide-react';
 import './student-admission.css';
 import { studentRequest } from './cloud';
-import DashboardNoticeBoard from './DashboardNoticeBoard';
 type FinanceInvoice={id:string;invoice_number:string;academic_session_id:string;currency:string;subtotal:number;discount_total:number;total_due:number;status:string;issued_at:string;due_date:string|null;cmis_student_invoice_items:Array<{item_code:string;item_name:string;quantity:number;unit_amount:number;line_total:number}>;cmis_payment_allocations:Array<{amount:number;reversed_amount:number;payment_id:string}>};
 type FinancePayment={id:string;payment_reference:string;amount:number;currency:string;payment_method:string;status:string;paid_at:string|null;confirmed_at:string|null;cmis_payment_allocations:Array<{amount:number;reversed_amount:number;invoice_id:string;cmis_student_invoices?:{invoice_number:string}}>};
-type StudentData={accessType?:'student_pin'|'scratch_card';enrolledSubjects:Array<any>;student:{regNo:string;name:string;department:string;courseOfStudy:string;level:string;session:string;academicYear:string;photo?:string;phoneNumber?:string;email?:string};letters:Array<any>;results:Array<any>;overallResults:Array<any>;attendance?:Array<any>;timetable?:Array<any>;notices?:Array<any>;scores:Array<any>;finance?:{invoices:FinanceInvoice[];payments:FinancePayment[]}};
+type StudentData={accessType?:'student_pin'|'scratch_card';enrolledSubjects:Array<any>;student:{regNo:string;name:string;department:string;courseOfStudy:string;level:string;session:string;academicYear:string;photo?:string;phoneNumber?:string;email?:string};letters:Array<any>;results:Array<any>;overallResults:Array<any>;attendance?:Array<any>;timetable?:Array<any>;scores:Array<any>;finance?:{invoices:FinanceInvoice[];payments:FinancePayment[]}};
 type Props={onBack:()=>void;initialMode?:'dashboard'|'results'|'timetable'};
 const SCHOOL='HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE AND TECHNOLOGY, KANO';
 
@@ -91,7 +90,7 @@ export default function StudentPortal({onBack,initialMode='dashboard'}:Props){
    <article className="ed-panel"><header><div><h3>My Teaching Timetable</h3><p>Published class schedule</p></div><a href="#timetable">View calendar →</a></header>
     {data.timetable?.length?data.timetable.slice(0,5).map((x:any,i:number)=><div className="ed-timeline-row" key={x.id||i}><span className="ed-time-dot"/><div><small>{['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][Number(x.day_of_week)]||'Scheduled class'} · {x.starts_at?.slice(0,5)||'—'}–{x.ends_at?.slice(0,5)||'—'}</small><b>{x.subject?.subject_code||'Class'} · {x.subject?.subject_name||'Teaching session'}</b><em>{x.venue?.name||x.venue?.code||'Venue not specified'}</em></div></div>):<p className="ed-empty">No published timetable is available for your class yet.</p>}
    </article>
-   <article className="ed-panel"><header><div><h3>Upcoming Assignments &amp; Exams</h3><p>Academic tasks and examination notices</p></div></header><div className="ed-empty-box"><span>▤</span><b>Assignment schedule</b><p>There is no assignment feed connected to the student portal yet. Check your department for published deadlines.</p></div></article>
+   <article className="ed-panel"><header><div><h3>Upcoming Assignments &amp; Exams</h3><p>Academic tasks and exam schedule</p></div></header><div className="ed-empty-box"><span>▤</span><b>Assignment schedule</b><p>There is no assignment feed connected to the student portal yet. Check your department for published deadlines.</p></div></article>
   </div>
   <div className="ed-lower-grid">
    <article className="ed-panel"><header><div><h3>Academic Performance</h3><p>Published result records only</p></div><a href="#grades">View grades →</a></header><div className="ed-performance"><div className="ed-performance-number"><b>{publishedResultCount}</b><small>Published result records</small></div><div className="ed-performance-note">CGPA and study-hour analytics will appear here when the College publishes the required cumulative academic data.</div></div></article>
