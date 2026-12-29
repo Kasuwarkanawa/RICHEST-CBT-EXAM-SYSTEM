@@ -1091,14 +1091,18 @@ Deno.serve(async (req: Request) => {
   }
 
   // Department / course / level scoped timetable document workflow.
-  const timetableUploadRoute=route.match(/^admin\\/cmis\\/timetable-uploads(?:\\/([0-9a-f-]+)\\/(approve|reject|issue))?$/i);
+  const timetableUploadRoute=route.match(/^admin\/cmis\/timetable-uploads(?:\/([0-9a-f-]+)\/(approve|reject|issue))?$/i);
   if(timetableUploadRoute){
     const role=user.cbtProfile.role;
     if(!["super_admin","admin","exam_officer"].includes(role))return out({error:"You do not have permission to manage timetable uploads."},403);
     const uploadId=timetableUploadRoute[1],action=timetableUploadRoute[2];
     if(req.method==="GET"&&!uploadId){
-      const {data,error}=await db.from("cmis_timetable_uploads").select("id,department,course_id,levels,academic_session_id,storage_path,original_filename,content_type,file_size,status,uploaded_at,review_note,cbt_courses(name,code),academic_sessions(code,label)").order("uploaded_at",{ascending:false}).limit(200);
-      if(error)return out({error:"Could not load timetable upload dashboard."},500);
+      const [{data,error},{data:courses,error:courseError},{data:sessions,error:sessionError}]=await Promise.all([
+        db.from("cmis_timetable_uploads").select("id,department,course_id,levels,academic_session_id,storage_path,original_filename,content_type,file_size,status,uploaded_at,review_note,cbt_courses(name,code),academic_sessions(code,label)").order("uploaded_at",{ascending:false}).limit(200),
+        db.from("cbt_courses").select("id,code,name,department,levels,is_active").eq("is_active",true).order("name"),
+        db.from("academic_sessions").select("id,code,label,status,is_current").order("code",{ascending:false})
+      ]);
+      if(error||courseError||sessionError)return out({error:"Could not load timetable upload dashboard and academic selections."},500);
       const uploads=await Promise.all((data||[]).map(async(row:any)=>{
         const [preview,download]=await Promise.all([
           db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,3600),
@@ -1106,7 +1110,7 @@ Deno.serve(async (req: Request) => {
         ]);
         return {...row,course:row.cbt_courses||null,session:row.academic_sessions||null,cbt_courses:undefined,academic_sessions:undefined,storage_path:undefined,preview_url:preview.data?.signedUrl||"",download_url:download.data?.signedUrl||""};
       }));
-      return out({uploads});
+      return out({uploads,courses:courses||[],sessions:sessions||[]});
     }
     if(req.method==="POST"&&!uploadId){
       const department=decodeURIComponent(req.headers.get("x-timetable-department")||"").trim();
@@ -1127,7 +1131,7 @@ Deno.serve(async (req: Request) => {
       if(!allowed.includes(contentType))return out({error:"Upload a PDF, Word, Excel, CSV, PNG or JPG timetable file."},415);
       const bytes=await req.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return out({error:"Timetable file must be between 1 byte and 20 MB."},413);
       let filename="timetable";try{filename=decodeURIComponent(req.headers.get("x-timetable-name")||"timetable");}catch{}
-      filename=filename.replace(/[\\/\\\\\\x00-\\x1f]/g,"_").slice(0,180)||"timetable";
+      filename=filename.replace(/[\/\\\\\\x00-\\x1f]/g,"_").slice(0,180)||"timetable";
       const path=crypto.randomUUID()+"/"+filename;
       const {error:storageError}=await db.storage.from("cmis-timetables").upload(path,bytes,{contentType,upsert:false,cacheControl:"0"});
       if(storageError)return out({error:"Could not securely store the timetable file."},500);
@@ -1189,7 +1193,7 @@ Deno.serve(async (req: Request) => {
       if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return out({error:"Choose a file smaller than or equal to 20 MB."},413);
       let filename="sample";
       try{filename=decodeURIComponent(req.headers.get("x-sample-name")||"sample");}catch{filename="sample";}
-      filename=filename.replace(/[\\/\\\\\\x00-\\x1f]/g,"_").slice(0,180)||"sample";
+      filename=filename.replace(/[\/\\\\\\x00-\\x1f]/g,"_").slice(0,180)||"sample";
       const path="current/"+category+"/sample";
       const {error:uploadError}=await db.storage.from("cpanel-samples").upload(path,bytes,{contentType,upsert:true,cacheControl:"0"});
       if(uploadError)return out({error:"Could not replace the selected default sample in private storage."},400);
@@ -2652,7 +2656,7 @@ Deno.serve(async (req: Request) => {
     const [venues,sessions,courses,attendance,timetable,allocationCount,enrolmentCount,teachers,subjects,teacherAllocations,notices]=await Promise.all([
       db.from("cmis_venues").select("*").order("name"),
       db.from("academic_sessions").select("id,code,label,status,is_current").order("code",{ascending:false}),
-      db.from("cbt_courses").select("id,code,name,levels,is_active").eq("is_active",true).order("name"),
+      db.from("cbt_courses").select("id,code,name,department,levels,is_active").eq("is_active",true).order("name"),
       db.from("cmis_attendance_sessions").select("id,academic_session_id,course_id,level,semester,roster_type,subject_id,attendance_date,starts_at,ends_at,status,created_at").order("attendance_date",{ascending:false}).limit(100),
       db.from("cmis_timetable_entries").select("id,academic_session_id,course_id,level,semester,subject_id,teacher_allocation_id,venue_id,day_of_week,starts_at,ends_at,effective_from,effective_to,status").order("day_of_week").limit(200),
       db.from("cbt_subject_teacher_allocations").select("id",{count:"exact",head:true}).eq("is_active",true),
