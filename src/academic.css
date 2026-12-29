@@ -556,3 +556,16 @@
 .academic-registration-decision .academic-row-actions{display:flex;flex-wrap:wrap;gap:6px;}
 .academic-registration-decision button{white-space:nowrap;}
 @media(max-width:760px){.academic-registration-decision{min-width:190px}.academic-registration-decision .academic-row-actions{display:grid;grid-template-columns:1fr 1fr}.academic-registration-decision button{font-size:12px;padding:8px 9px}}
+
+
+/* Staff management: keep approval controls readable and tappable on narrow screens. */
+.officer-admin-card{grid-template-columns:58px minmax(0,1fr);gap:12px;align-items:start}
+.officer-admin-card>.academic-status{grid-column:1/-1;justify-self:start;display:inline-flex;width:max-content;max-width:100%;white-space:nowrap;word-break:normal;overflow-wrap:normal;line-height:1.35;padding:7px 10px;font-size:11px;letter-spacing:.35px}
+.officer-admin-card>.academic-admin-scope,.officer-admin-card>.academic-admin-perms,.officer-admin-card>button{grid-column:1/-1}
+.officer-admin-card>button{width:100%;min-height:44px;font-size:14px;white-space:normal}
+.officer-admin-card .academic-admin-main{min-width:0;overflow-wrap:anywhere}
+.officer-admin-card .academic-admin-main h3{font-size:16px;line-height:1.35}
+.officer-admin-card .academic-admin-main p{font-size:13px;line-height:1.45}
+.officer-admin-card .academic-admin-main span{font-size:10px;line-height:1.45}
+@media(min-width:901px){.officer-admin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.officer-admin-card{grid-template-columns:50px minmax(0,1fr);padding:14px}.officer-avatar{width:50px;height:50px}.officer-admin-card>.academic-status{font-size:11px}}

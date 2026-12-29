@@ -385,6 +385,8 @@ Deno.serve(async (req: Request) => {
     if(!roles.includes(invite.role))return out({error:"This registration role is not allowed."},400);
     const {data:created,error:createError}=await db.auth.admin.createUser({email,password,email_confirm:true});
     if(createError||!created.user)return out({error:createError?.message||"Could not create the staff login."},400);
+    const roleCode:Record<string,string>={cbt_coordinator:"CBC",admissions_officer:"ADM",lecturer:"LEC",department_admin:"DPA",provost:"PRV"};
+    const generatedStaffId=staffId||("RICHEST/"+(roleCode[invite.role]||"STF")+"/"+new Date().getFullYear()+"/"+created.user.id.replace(/-/g,"").slice(0,8).toUpperCase());
     let photoPath:string|null=null;
     try{
       const mime=String(b.photoMime||""),encoded=String(b.photoBase64||"");
@@ -402,13 +404,13 @@ Deno.serve(async (req: Request) => {
         user_id:created.user.id,role:invite.role,status:"pending",display_name:displayName,
         assigned_department:invite.assigned_department||"",assigned_course_id:invite.assigned_course_id,
         assigned_levels:invite.assigned_levels||["100L","200L","300L"],permissions,
-        staff_id:staffId||null,phone:phone.slice(0,40),photo_path:photoPath
+        staff_id:generatedStaffId,phone:phone.slice(0,40),photo_path:photoPath
       });
       if(profileError)throw new Error(profileError.code==="23505"?"This staff ID or email is already registered.":"Staff registration could not be saved.");
       const {data:claimedInvite,error:usedError}=await db.from("cbt_staff_invites").update({used_at:new Date().toISOString()}).eq("id",invite.id).is("used_at",null).select("id").maybeSingle();
       if(usedError||!claimedInvite)throw new Error("This registration link has already been used. Contact the Super Admin for a new link.");
-      await db.from("cbt_audit_logs").insert({actor_id:created.user.id,action:"staff_self_registration_submitted",entity_type:"staff_profile",metadata:{role:invite.role,staffId:staffId||null}});
-      return out({ok:true,status:"pending",message:"Your staff registration has been submitted. You can log in after the Super Admin approves your account."},201);
+      await db.from("cbt_audit_logs").insert({actor_id:created.user.id,action:"staff_self_registration_submitted",entity_type:"staff_profile",metadata:{role:invite.role,staffId:generatedStaffId}});
+      return out({ok:true,status:"pending",staffId:generatedStaffId,message:"Your staff registration has been submitted. Your generated Staff ID is "+generatedStaffId+". You can log in after the Super Admin approves your account."},201);
     }catch(error){
       // Roll back every resource created during an incomplete registration.
       await db.from("cbt_admin_profiles").delete().eq("user_id",created.user.id);
@@ -2356,6 +2358,10 @@ Deno.serve(async (req: Request) => {
     const { data: targetProfile } = await db.from("cbt_admin_profiles").select("role,staff_id,phone,assigned_levels").eq("user_id",targetId).maybeSingle();
     if (!targetProfile) return out({ error: "Administrator account was not found." }, 404);
     const proposedRole=patch.role||targetProfile.role;
+    if(patch.status==="active"&&!targetProfile.staff_id&&!patch.staff_id){
+      const roleCode:Record<string,string>={admin:"ADM",exam_officer:"EXO",cbt_coordinator:"CBC",admissions_officer:"ADO",lecturer:"LEC",department_admin:"DPA",provost:"PRV"};
+      patch.staff_id="RICHEST/"+(roleCode[proposedRole]||"STF")+"/"+new Date().getFullYear()+"/"+targetId.replace(/-/g,"").slice(0,8).toUpperCase();
+    }
     const proposedAssignments=Array.isArray(b.assignments)?b.assignments.filter((x:any)=>uuid(x.courseId)&&["100L","200L","300L"].includes(x.level)):null;
     const {data:existingAssignments}=proposedAssignments===null?await db.from("cbt_exam_officer_assignments").select("course_id,level").eq("user_id",targetId):{data:[]};
     const officerStaffId=patch.staff_id!==undefined?patch.staff_id:targetProfile.staff_id;
