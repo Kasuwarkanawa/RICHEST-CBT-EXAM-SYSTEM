@@ -163,3 +163,15 @@ test('Bulk PIN issue is restricted to active students awaiting initial activatio
  assert.match(api,/student_portal_bulk_pin_issued/);
  assert.match(api,/inStudentScope\(user,student\)/);
 });
+
+test('issuing an admission letter refreshes and shows the issued-letter register without opening a blocking preview',()=>{
+ assert.match(academic,/await loadData\(\);announce\('Admission letter issued:/);
+ assert.match(academic,/Issued Admission Letters/);
+ assert.match(academic,/data\.admissionLetters\.map\(l=>/);
+});
+test('admission letter screen preview is compact and A4 print layout remains responsive',()=>{
+ const styles=fs.readFileSync(path.join(root,'src/student-admission.css'),'utf8');
+ assert.match(styles,/max-width:794px/);
+ assert.match(styles,/min-height:0/);
+ assert.match(styles,/@media print/);
+});
