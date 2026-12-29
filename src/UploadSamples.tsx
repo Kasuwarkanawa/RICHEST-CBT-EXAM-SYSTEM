@@ -79,7 +79,7 @@ export default function UploadSamples({token,active=true}:{token:string;active?:
  const upload=async(file?:File)=>{
   if(!file)return;if(file.size>20*1024*1024){setError('File size must not exceed 20 MB.');return;}
   setBusy(true);setError('');setNotice('');
-  try{const r=await uploadCpanelSample(tab,file,token);setSamples(old=>[...old.filter(x=>x.category!==tab),r.sample]);setNotice(selected.label+' uploaded.');}
+  try{const r=await uploadCpanelSample(tab,file,token);setSamples(old=>[...old.filter(x=>x.category!==tab),r.sample]);setNotice(selected.label+' uploaded. The previous default sample has been replaced.');}
   catch(e){setError(e instanceof Error?e.message:'Upload failed.');}finally{setBusy(false);}
  };
  const visibleUploads=uploads.filter(x=>filter==='ALL'||x.status===filter);
