@@ -7,7 +7,7 @@ const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-cbt-access, x-sample-name",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-cbt-access, x-sample-name, x-timetable-department, x-timetable-course, x-timetable-levels, x-timetable-session, x-timetable-name",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
 };
 const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
@@ -843,22 +843,32 @@ Deno.serve(async (req: Request) => {
     if(financeInvoicesResult.error||financePaymentsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
     let attendanceRecords:any[]=[];
     let publishedTimetable:any[]=[];
-    let publishedNotices:any[]=[];
+    let publishedNotices:any[]=[];\n    let noticesSafeUploadedTimetables:any[]=[];
     if(accessType==="student_pin"){
       const [{data:course,error:courseError},{data:academicSession,error:sessionError}]=await Promise.all([
         db.from("cbt_courses").select("id").eq("name",student.course_of_study).maybeSingle(),
         db.from("academic_sessions").select("id").eq("code",student.session).maybeSingle()
       ]);
       if(courseError||sessionError)return out({error:"Your academic programme or session could not be verified. Contact the Registry."},500);
-      const [attendanceResult,timetableResult]=await Promise.all([
+      const [attendanceResult,timetableResult,uploadedTimetableResult]=await Promise.all([
         db.from("cmis_attendance_records").select("id,attendance_status,marked_at,cmis_attendance_sessions!inner(attendance_date,starts_at,ends_at,semester,status,academic_sessions(code))").eq("candidate_id",student.id).in("cmis_attendance_sessions.status",["APPROVED","LOCKED"]).order("marked_at",{ascending:false}).limit(500),
         course&&academicSession
           ? db.from("cmis_timetable_entries").select("id,day_of_week,starts_at,ends_at,semester,effective_from,effective_to,cbt_subjects(subject_code,subject_name),cmis_venues(code,name)").eq("course_id",course.id).eq("level",student.level).eq("academic_session_id",academicSession.id).eq("status","PUBLISHED").lte("effective_from",new Date().toISOString().slice(0,10)).or("effective_to.is.null,effective_to.gte."+new Date().toISOString().slice(0,10)).order("day_of_week").order("starts_at").limit(100)
+          : Promise.resolve({data:[],error:null}),
+        course&&academicSession
+          ? db.from("cmis_timetable_uploads").select("id,department,course_id,levels,original_filename,content_type,file_size,issued_at,storage_path,academic_sessions(code)").eq("department",student.department).eq("course_id",course.id).contains("levels",[student.level]).eq("academic_session_id",academicSession.id).eq("status","ISSUED").order("issued_at",{ascending:false}).limit(20)
           : Promise.resolve({data:[],error:null})
       ]);
-      if(attendanceResult.error||timetableResult.error)return out({error:"Your attendance or teaching timetable could not be loaded. Contact the Registry."},500);
+      if(attendanceResult.error||timetableResult.error||uploadedTimetableResult.error)return out({error:"Your attendance or teaching timetable could not be loaded. Contact the Registry."},500);
       attendanceRecords=attendanceResult.data||[];
       publishedTimetable=timetableResult.data||[];
+      noticesSafeUploadedTimetables=await Promise.all((uploadedTimetableResult.data||[]).map(async(row:any)=>{
+        const [preview,download]=await Promise.all([
+          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,28800),
+          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,28800,{download:row.original_filename})
+        ]);
+        return {...row,session:row.academic_sessions?.code||"",academic_sessions:undefined,storage_path:undefined,preview_url:preview.data?.signedUrl||"",download_url:download.data?.signedUrl||""};
+      }));
       const nowIso=new Date().toISOString();
       const {data:notices,error:noticeError}=await db.from("cmis_student_notices").select("id,title,body,audience_course_id,audience_level,starts_at,ends_at,created_at").eq("status","PUBLISHED").lte("starts_at",nowIso).or("ends_at.is.null,ends_at.gt."+nowIso).order("starts_at",{ascending:false}).limit(100);
       if(noticeError)return out({error:"Student notices could not be loaded. Contact the Registry."},500);
@@ -875,7 +885,7 @@ Deno.serve(async (req: Request) => {
       : {data:[],error:null};
     if(cbtResultsResult.error)return out({error:"Your CBT examination results could not be loaded. Contact the Exam Officer."},500);
     const cbtResults=(cbtResultsResult.data||[]).map((x:any)=>({...x,exam:x.cbt_exams||null,cbt_exams:undefined}));
-    return out({accessType,student:studentSummary,enrolledSubjects,scores:cbtResults,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),notices:publishedNotices,finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
+    return out({accessType,student:studentSummary,enrolledSubjects,scores:cbtResults,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),uploadedTimetables:noticesSafeUploadedTimetables,notices:publishedNotices,finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
   }
 
   if(req.method==="GET"&&route==="student/admission-letter"){
@@ -1078,6 +1088,81 @@ Deno.serve(async (req: Request) => {
       });
     }
     return out({ error: "Unknown Danger Zone action." }, 404);
+  }
+
+  // Department / course / level scoped timetable document workflow.
+  const timetableUploadRoute=route.match(/^admin\/cmis\/timetable-uploads(?:\/([0-9a-f-]+)\/(approve|reject|issue))?$/i);
+  if(timetableUploadRoute){
+    const role=user.cbtProfile.role;
+    if(!["super_admin","admin","exam_officer"].includes(role))return out({error:"You do not have permission to manage timetable uploads."},403);
+    const uploadId=timetableUploadRoute[1],action=timetableUploadRoute[2];
+    if(req.method==="GET"&&!uploadId){
+      const [{data,error},{data:courses,error:courseError},{data:sessions,error:sessionError}]=await Promise.all([
+        db.from("cmis_timetable_uploads").select("id,department,course_id,levels,academic_session_id,storage_path,original_filename,content_type,file_size,status,uploaded_at,review_note,cbt_courses(name,code),academic_sessions(code,label)").order("uploaded_at",{ascending:false}).limit(200),
+        db.from("cbt_courses").select("id,code,name,department,levels,is_active").eq("is_active",true).order("name"),
+        db.from("academic_sessions").select("id,code,label,status,is_current").order("code",{ascending:false})
+      ]);
+      if(error||courseError||sessionError)return out({error:"Could not load timetable upload dashboard and academic selections."},500);
+      const uploads=await Promise.all((data||[]).map(async(row:any)=>{
+        const [preview,download]=await Promise.all([
+          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,3600),
+          db.storage.from("cmis-timetables").createSignedUrl(row.storage_path,3600,{download:row.original_filename})
+        ]);
+        return {...row,course:row.cbt_courses||null,session:row.academic_sessions||null,cbt_courses:undefined,academic_sessions:undefined,storage_path:undefined,preview_url:preview.data?.signedUrl||"",download_url:download.data?.signedUrl||""};
+      }));
+      return out({uploads,courses:courses||[],sessions:sessions||[]});
+    }
+    if(req.method==="POST"&&!uploadId){
+      const department=decodeURIComponent(req.headers.get("x-timetable-department")||"").trim();
+      const courseId=req.headers.get("x-timetable-course")||"";
+      const sessionId=req.headers.get("x-timetable-session")||"";
+      let levels:string[]=[];try{levels=JSON.parse(decodeURIComponent(req.headers.get("x-timetable-levels")||"[]"));}catch{}
+      if(!department||department.length>160||!uuid(courseId)||!uuid(sessionId)||!Array.isArray(levels)||!levels.length||levels.some((x:string)=>!["100L","200L","300L"].includes(x)))return out({error:"Select a valid Department, Course, Academic Session and at least one Level."},400);
+      const [{data:course,error:courseError},{data:session,error:sessionError}]=await Promise.all([
+        db.from("cbt_courses").select("id,name,code,department,levels,is_active").eq("id",courseId).maybeSingle(),
+        db.from("academic_sessions").select("id,code").eq("id",sessionId).maybeSingle()
+      ]);
+      if(courseError||sessionError)return out({error:"Could not verify the selected course and academic session."},500);
+      if(!course||course.is_active!==true||course.department!==department)return out({error:"The selected course does not belong to the selected Department or is inactive."},400);
+      const allowedLevels=Array.isArray(course.levels)&&course.levels.length?course.levels:["100L","200L","300L"];
+      if(levels.some((level:string)=>!allowedLevels.includes(level)))return out({error:"One or more selected Levels do not belong to this Course."},400);
+      const contentType=(req.headers.get("content-type")||"").toLowerCase().split(";")[0].trim();
+      const allowed=["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/csv","image/png","image/jpeg"];
+      if(!allowed.includes(contentType))return out({error:"Upload a PDF, Word, Excel, CSV, PNG or JPG timetable file."},415);
+      const bytes=await req.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return out({error:"Timetable file must be between 1 byte and 20 MB."},413);
+      let filename="timetable";try{filename=decodeURIComponent(req.headers.get("x-timetable-name")||"timetable");}catch{}
+      filename=filename.replace(/[\/\\]/g,"_").replace(/[\u0000-\u001f]/g,"_").slice(0,180)||"timetable";
+      const path=crypto.randomUUID()+"/"+filename;
+      const {error:storageError}=await db.storage.from("cmis-timetables").upload(path,bytes,{contentType,upsert:false,cacheControl:"0"});
+      if(storageError)return out({error:"Could not securely store the timetable file."},500);
+      const {data:record,error:insertError}=await db.from("cmis_timetable_uploads").insert({department,course_id:courseId,levels,academic_session_id:sessionId,storage_path:path,original_filename:filename,content_type:contentType,file_size:bytes.byteLength,status:"PENDING",uploaded_by:user.id}).select("id,status,department,course_id,levels,original_filename,uploaded_at").single();
+      if(insertError){await db.storage.from("cmis-timetables").remove([path]);return out({error:"Timetable upload could not be registered. Please retry."},500);}
+      await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"cmis_timetable_file_uploaded",entity_type:"timetable_upload",entity_id:record.id,metadata:{department,courseId,levels,sessionId,filename}});
+      return out({upload:record,message:"Timetable uploaded and submitted for approval."},201);
+    }
+    if(uploadId&&uuid(uploadId)&&action&&req.method==="POST"){
+      if(role!=="super_admin")return out({error:"Only the Super Admin can approve, reject or issue official timetables."},403);
+      const {data:record,error:readError}=await db.from("cmis_timetable_uploads").select("id,status,department,course_id,levels,original_filename").eq("id",uploadId).maybeSingle();
+      if(readError||!record)return out({error:"Timetable upload was not found."},404);
+      const b=await body(req),now=new Date().toISOString();
+      if(action==="approve"){
+        if(record.status!=="PENDING")return out({error:"Only a pending timetable can be approved."},409);
+        const {data,error}=await db.from("cmis_timetable_uploads").update({status:"APPROVED",approved_by:user.id,approved_at:now,review_note:null,updated_at:now}).eq("id",uploadId).eq("status","PENDING").select("id,status").maybeSingle();
+        if(error)return out({error:"Could not approve timetable."},500);if(!data)return out({error:"Timetable status changed. Refresh and retry."},409);
+      }else if(action==="reject"){
+        if(record.status!=="PENDING")return out({error:"Only a pending timetable can be rejected."},409);
+        const note=String(b.reviewNote||"").trim().slice(0,1000);if(note.length<5)return out({error:"Enter a rejection reason of at least five characters."},400);
+        const {data,error}=await db.from("cmis_timetable_uploads").update({status:"REJECTED",review_note:note,updated_at:now}).eq("id",uploadId).eq("status","PENDING").select("id,status").maybeSingle();
+        if(error)return out({error:"Could not reject timetable."},500);if(!data)return out({error:"Timetable status changed. Refresh and retry."},409);
+      }else if(action==="issue"){
+        if(record.status!=="APPROVED")return out({error:"Approve the timetable before issuing it to students."},409);
+        const {data,error}=await db.from("cmis_timetable_uploads").update({status:"ISSUED",issued_by:user.id,issued_at:now,updated_at:now}).eq("id",uploadId).eq("status","APPROVED").select("id,status").maybeSingle();
+        if(error)return out({error:"Could not issue timetable."},500);if(!data)return out({error:"Timetable status changed. Refresh and retry."},409);
+      }
+      await db.from("cbt_audit_logs").insert({actor_id:user.id,action:"cmis_timetable_file_"+action,entity_type:"timetable_upload",entity_id:uploadId,metadata:{department:record.department,courseId:record.course_id,levels:record.levels,filename:record.original_filename}});
+      return out({ok:true,status:action==="approve"?"APPROVED":action==="reject"?"REJECTED":"ISSUED"});
+    }
+    return out({error:"Unsupported timetable upload operation."},405);
   }
 
   const sampleCategories = ["timetable","admission-letter","statement-of-results","students-results"];
@@ -2571,7 +2656,7 @@ Deno.serve(async (req: Request) => {
     const [venues,sessions,courses,attendance,timetable,allocationCount,enrolmentCount,teachers,subjects,teacherAllocations,notices]=await Promise.all([
       db.from("cmis_venues").select("*").order("name"),
       db.from("academic_sessions").select("id,code,label,status,is_current").order("code",{ascending:false}),
-      db.from("cbt_courses").select("id,code,name,levels,is_active").eq("is_active",true).order("name"),
+      db.from("cbt_courses").select("id,code,name,department,levels,is_active").eq("is_active",true).order("name"),
       db.from("cmis_attendance_sessions").select("id,academic_session_id,course_id,level,semester,roster_type,subject_id,attendance_date,starts_at,ends_at,status,created_at").order("attendance_date",{ascending:false}).limit(100),
       db.from("cmis_timetable_entries").select("id,academic_session_id,course_id,level,semester,subject_id,teacher_allocation_id,venue_id,day_of_week,starts_at,ends_at,effective_from,effective_to,status").order("day_of_week").limit(200),
       db.from("cbt_subject_teacher_allocations").select("id",{count:"exact",head:true}).eq("is_active",true),
