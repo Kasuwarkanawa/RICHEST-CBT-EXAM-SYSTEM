@@ -384,7 +384,7 @@ Deno.serve(async (req: Request) => {
     if(token.length<32||token.length>160||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||displayName.length<3||displayName.length>160)return out({error:"Enter your full name, valid email and a password of at least 12 characters."},400);
     const {data:invite}=await db.from("cbt_staff_invites").select("*").eq("token_hash",await hashAccessToken(token)).maybeSingle();
     if(!invite||invite.used_at||invite.revoked_at||new Date(invite.expires_at).getTime()<=Date.now())return out({error:"This staff registration link is invalid, expired, or already used."},410);
-    const roles=["cbt_coordinator","admissions_officer","lecturer","department_admin","provost"];
+    const roles=["cbt_coordinator","admissions_officer","finance_officer","lecturer","department_admin","provost"];
     if(!roles.includes(invite.role))return out({error:"This registration role is not allowed."},400);
     const {data:created,error:createError}=await db.auth.admin.createUser({email,password,email_confirm:true});
     if(createError||!created.user)return out({error:createError?.message||"Could not create the staff login."},400);
@@ -1518,7 +1518,7 @@ Deno.serve(async (req: Request) => {
     if(!roles.includes(role))return out({error:"Choose a valid staff role."},400);
     const token=newAccessToken(),days=Math.min(30,Math.max(1,Number(b.validDays)||7));
     const levels=Array.isArray(b.assignedLevels)?[...new Set(b.assignedLevels.filter((x:string)=>["100L","200L","300L"].includes(x)))]:["100L","200L","300L"];
-    const permissions=Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt"].map(k=>[k,(ROLE_PERMISSIONS[role]||[]).includes(k)]));
+    const permissions=Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt","finance"].map(k=>[k,(ROLE_PERMISSIONS[role]||[]).includes(k)]));
     const {data,error}=await db.from("cbt_staff_invites").insert({token_hash:await hashAccessToken(token),role,assigned_department:String(b.assignedDepartment||"").slice(0,160),assigned_course_id:uuid(b.assignedCourseId)?b.assignedCourseId:null,assigned_levels:levels,permissions,created_by:actor.id,expires_at:new Date(Date.now()+days*86400000).toISOString()}).select("id,role,expires_at").single();
     if(error)return out({error:"Could not create the staff registration link."},500);
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"staff_invite_created",entity_type:"staff_invite",entity_id:data.id,metadata:{role,expiresAt:data.expires_at}});
