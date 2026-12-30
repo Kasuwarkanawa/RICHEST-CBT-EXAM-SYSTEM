@@ -284,9 +284,10 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: ["students", "courses", "assessments", "results", "admissions", "cbt"],
   exam_officer: ["students", "assessments", "results", "cbt"],
   cbt_coordinator: ["students", "assessments", "results", "cbt"],
-  admissions_officer: ["students", "admissions"],
+  admissions_officer: ["students", "admissions", "finance_view"],
   lecturer: ["students", "assessments", "results"],
   department_admin: ["students", "courses", "assessments", "results", "admissions"],
+  finance_officer: ["students", "finance"],
   provost: ["students","courses","assessments","results","admissions"],
 };
 const can = (user: any, permission: string) => {
@@ -296,6 +297,8 @@ const can = (user: any, permission: string) => {
   return (ROLE_PERMISSIONS[user?.cbtProfile?.role] || []).includes(permission);
 };
 const forbidden = (user: any, permission: string) => !can(user, permission);
+const canManageFinance = (user:any) => Boolean(user?.cbtProfile?.role === "super_admin" || user?.cbtProfile?.role === "finance_officer" || user?.cbtProfile?.permissions?.finance === true);
+const canViewFinance = (user:any) => canManageFinance(user) || Boolean(user?.cbtProfile?.role === "admissions_officer" && can(user,"admissions"));
 async function inCourseScope(user: any, courseText: string) {
   const p = user.cbtProfile || {};
   if (p.role === "super_admin") return true;
@@ -381,7 +384,7 @@ Deno.serve(async (req: Request) => {
     if(token.length<32||token.length>160||!/^\S+@\S+\.\S+$/.test(email)||password.length<12||displayName.length<3||displayName.length>160)return out({error:"Enter your full name, valid email and a password of at least 12 characters."},400);
     const {data:invite}=await db.from("cbt_staff_invites").select("*").eq("token_hash",await hashAccessToken(token)).maybeSingle();
     if(!invite||invite.used_at||invite.revoked_at||new Date(invite.expires_at).getTime()<=Date.now())return out({error:"This staff registration link is invalid, expired, or already used."},410);
-    const roles=["cbt_coordinator","admissions_officer","lecturer","department_admin","provost"];
+    const roles=["cbt_coordinator","admissions_officer","finance_officer","lecturer","department_admin","provost"];
     if(!roles.includes(invite.role))return out({error:"This registration role is not allowed."},400);
     const {data:created,error:createError}=await db.auth.admin.createUser({email,password,email_confirm:true});
     if(createError||!created.user)return out({error:createError?.message||"Could not create the staff login."},400);
@@ -856,11 +859,12 @@ Deno.serve(async (req: Request) => {
       : {data:[],error:null};
     if(lettersResult.error)return out({error:"Student dashboard records could not be loaded. Contact the Registry."},500);
     const photo=accessType==="student_pin"?await signedStudentPhoto(student.photo_url):"";
-    const [financeInvoicesResult,financePaymentsResult]=accessType==="student_pin"?await Promise.all([
+    const [financeInvoicesResult,financePaymentsResult,financeBankAccountsResult]=accessType==="student_pin"?await Promise.all([
       db.from("cmis_student_invoices").select("id,invoice_number,academic_session_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,cmis_student_invoice_items(item_code,item_name,quantity,unit_amount,line_total),cmis_payment_allocations(amount,reversed_amount,payment_id)").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100),
-      db.from("cmis_finance_payments").select("id,payment_reference,amount,currency,payment_method,status,paid_at,confirmed_at,cmis_payment_allocations(amount,reversed_amount,invoice_id,cmis_student_invoices(invoice_number))").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100)
-    ]):[{data:[],error:null},{data:[],error:null}];
-    if(financeInvoicesResult.error||financePaymentsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
+      db.from("cmis_finance_payments").select("id,payment_reference,amount,currency,payment_method,status,paid_at,confirmed_at,receipt_file_name,rejection_reason,cmis_payment_allocations(amount,reversed_amount,invoice_id,cmis_student_invoices(invoice_number))").eq("student_id",student.id).order("created_at",{ascending:false}).limit(100),
+      db.from("cmis_finance_bank_accounts").select("id,bank_name,account_name,account_number,bank_code,is_active").eq("is_active",true).order("created_at",{ascending:false})
+    ]):[{data:[],error:null},{data:[],error:null},{data:[],error:null}];
+    if(financeInvoicesResult.error||financePaymentsResult.error||financeBankAccountsResult.error)return out({error:"Your financial account could not be loaded. Contact the Bursary."},500);
     let attendanceRecords:any[]=[];
     let publishedTimetable:any[]=[];
     let publishedNotices:any[]=[];
@@ -906,9 +910,46 @@ Deno.serve(async (req: Request) => {
       : {data:[],error:null};
     if(cbtResultsResult.error)return out({error:"Your CBT examination results could not be loaded. Contact the Exam Officer."},500);
     const cbtResults=(cbtResultsResult.data||[]).map((x:any)=>({...x,exam:x.cbt_exams||null,cbt_exams:undefined}));
-    return out({accessType,student:studentSummary,enrolledSubjects,scores:cbtResults,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),uploadedTimetables:noticesSafeUploadedTimetables,notices:publishedNotices,finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[]}});
+    return out({accessType,student:studentSummary,enrolledSubjects,scores:cbtResults,letters:(lettersResult.data||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),results:(subjectResults||[]).map((x:any)=>({...x,subject:x.cbt_subjects||null,cbt_subjects:undefined})),overallResults:(overallResults||[]).map((x:any)=>({...x,course:x.cbt_courses||null,cbt_courses:undefined})),attendance:attendanceRecords.map((x:any)=>({...x,session:x.cmis_attendance_sessions||null,cmis_attendance_sessions:undefined})),timetable:publishedTimetable.map((x:any)=>({...x,subject:x.cbt_subjects||null,venue:x.cmis_venues||null,cbt_subjects:undefined,cmis_venues:undefined})),uploadedTimetables:noticesSafeUploadedTimetables,notices:publishedNotices,finance:{invoices:financeInvoicesResult.data||[],payments:financePaymentsResult.data||[],bankAccounts:financeBankAccountsResult.data||[]}});
   }
 
+  if(req.method==="POST"&&route==="student/finance/payment-submit"){
+    let form:FormData;
+    try{form=await req.formData();}catch{return out({error:"Invalid payment submission."},400);}
+    const reg=cleanReg(form.get("registrationNumber")),pin=String(form.get("pin")||""),invoiceId=String(form.get("invoiceId")||""),amount=Number(form.get("amount")),externalReference=String(form.get("externalReference")||"").trim().slice(0,100),file=form.get("receipt");
+    if(!reg||!/^[0-9]{4}$/.test(pin)||!uuid(invoiceId)||!Number.isFinite(amount)||amount<=0||amount>100000000||Math.round(amount*100)!==amount*100||!(file instanceof File))return out({error:"Enter a valid invoice, payment amount, PIN and upload your transfer receipt."},400);
+    if(file.size<1||file.size>5242880||!["application/pdf","image/jpeg","image/png"].includes(file.type))return out({error:"Receipt must be a PDF, JPG or PNG file not larger than 5 MB."},400);
+    const signature=new Uint8Array(await file.slice(0,8).arrayBuffer());
+    const validPdf=file.type==="application/pdf"&&new TextDecoder().decode(signature.slice(0,5))==="%PDF-";
+    const validJpeg=file.type==="image/jpeg"&&signature[0]===0xff&&signature[1]===0xd8&&signature[2]===0xff;
+    const validPng=file.type==="image/png"&&signature[0]===0x89&&signature[1]===0x50&&signature[2]===0x4e&&signature[3]===0x47;
+    if(!validPdf&&!validJpeg&&!validPng)return out({error:"The uploaded file content does not match a valid PDF, JPG or PNG receipt."},400);
+    const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,password_hash,password_salt,pin_reset_required,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
+    if(studentError||!student||!student.is_active||student.pin_reset_required||student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Student account could not be verified. Sign in again and retry."},401);
+    if(!await verifyStudentPassword(student,pin)){
+      await recordStudentPinFailure(student.id);
+      return out({error:"Your Registration Number or PIN is incorrect."},401);
+    }
+    await resetStudentPinFailures(student.id);
+    const {data:invoice,error:invoiceError}=await db.from("cmis_student_invoices").select("id,invoice_number,total_due,status,student_id,cmis_payment_allocations(amount,reversed_amount)").eq("id",invoiceId).eq("student_id",student.id).maybeSingle();
+    if(invoiceError||!invoice||!["ISSUED","PARTIALLY_PAID"].includes(invoice.status))return out({error:"The selected invoice is not available for payment."},404);
+    const allocated=(invoice.cmis_payment_allocations||[]).reduce((n:any,a:any)=>n+Math.max(0,Number(a.amount||0)-Number(a.reversed_amount||0)),0);
+    const balance=Math.max(0,Number(invoice.total_due)-allocated);
+    if(amount>balance)return out({error:"Payment amount cannot exceed the outstanding invoice balance of NGN "+balance.toFixed(2)+"."},409);
+    const paymentId=crypto.randomUUID(),reference="TRF-"+student.reg_no.replace(/[^A-Z0-9]/g,"").slice(-12)+"-"+Date.now().toString(36).toUpperCase();
+    const safeName=file.name.replace(/[^A-Za-z0-9._-]/g,"_").slice(-100)||"payment-receipt";
+    const evidencePath=student.id+"/"+paymentId+"/"+safeName;
+    const {error:uploadError}=await db.storage.from("cmis-payment-evidence").upload(evidencePath,file,{contentType:file.type,upsert:false});
+    if(uploadError)return out({error:"Could not securely upload your receipt. Please retry."},500);
+    const {data:payment,error:paymentError}=await db.from("cmis_finance_payments").insert({
+      id:paymentId,payment_reference:reference,student_id:student.id,invoice_id:invoice.id,amount,currency:"NGN",
+      payment_method:"BANK_TRANSFER",status:"PENDING",paid_at:new Date().toISOString(),external_reference:externalReference||null,
+      evidence_path:evidencePath,receipt_file_name:safeName,receipt_mime_type:file.type,created_by:null
+    }).select("id,payment_reference,amount,status,paid_at,external_reference,receipt_file_name").single();
+    if(paymentError){await db.storage.from("cmis-payment-evidence").remove([evidencePath]);return out({error:paymentError.code==="23505"?"Payment reference conflict. Please retry.":"Could not save your payment submission."},500);}
+    await db.from("cbt_audit_logs").insert({action:"cmis_student_transfer_submitted",entity_type:"finance_payment",entity_id:payment.id,metadata:{studentId:student.id,invoiceId:invoice.id,amount,reference}});
+    return out({submitted:true,payment,invoiceNumber:invoice.invoice_number},201);
+  }
   if(req.method==="GET"&&route==="student/admission-letter"){
     const studentUser=await identify(req);
     if(!studentUser)return out({error:"Student sign-in required. Verify your registered email address."},401);
@@ -1482,7 +1523,7 @@ Deno.serve(async (req: Request) => {
     if(!roles.includes(role))return out({error:"Choose a valid staff role."},400);
     const token=newAccessToken(),days=Math.min(30,Math.max(1,Number(b.validDays)||7));
     const levels=Array.isArray(b.assignedLevels)?[...new Set(b.assignedLevels.filter((x:string)=>["100L","200L","300L"].includes(x)))]:["100L","200L","300L"];
-    const permissions=Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt"].map(k=>[k,(ROLE_PERMISSIONS[role]||[]).includes(k)]));
+    const permissions=Object.fromEntries(["students","courses","assessments","results","admissions","admins","settings","cbt","finance"].map(k=>[k,(ROLE_PERMISSIONS[role]||[]).includes(k)]));
     const {data,error}=await db.from("cbt_staff_invites").insert({token_hash:await hashAccessToken(token),role,assigned_department:String(b.assignedDepartment||"").slice(0,160),assigned_course_id:uuid(b.assignedCourseId)?b.assignedCourseId:null,assigned_levels:levels,permissions,created_by:actor.id,expires_at:new Date(Date.now()+days*86400000).toISOString()}).select("id,role,expires_at").single();
     if(error)return out({error:"Could not create the staff registration link."},500);
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"staff_invite_created",entity_type:"staff_invite",entity_id:data.id,metadata:{role,expiresAt:data.expires_at}});
@@ -2860,7 +2901,7 @@ Deno.serve(async (req: Request) => {
 
   // CMIS Phase 2E — Programme Register, linked to normalized Department master data.
   if(route==="admin/cmis/programmes"&&["GET","POST"].includes(req.method)){
-    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage the institutional programme registry."},403);
+    const actor=await admin(req);if(!actor||(req.method==="GET"?!canManageFinance(actor):actor.cbtProfile.role!=="super_admin"))return out({error:"Only authorised finance staff or the Super Admin can access this programme registry."},403);
     if(req.method==="GET"){const {data,error}=await db.from("programs").select("id,code,name,short_name,degree_type,duration_in_semesters,department_id,status,created_at,updated_at,departments(id,code,name)").order("name");if(error)return out({error:"Could not load programmes."},500);return out({programmes:data||[]});}
     const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\s+/g," "),shortName=String(b.shortName||"").trim().replace(/\s+/g," "),degreeType=String(b.degreeType||"").trim(),duration=Number(b.durationInSemesters),departmentId=String(b.departmentId||"");
     if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)||name.length<3||name.length>160||shortName.length<2||shortName.length>60||!degreeType||degreeType.length>60||!Number.isInteger(duration)||duration<1||duration>20||!uuid(departmentId))return out({error:"Enter valid programme details, duration (1–20 semesters) and department."},400);
@@ -3203,7 +3244,7 @@ Deno.serve(async (req: Request) => {
   }
   if(route==="admin/cmis/academic-sessions"&&["GET","POST"].includes(req.method)){
     const actor=await admin(req);
-    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage academic sessions."},403);
+    if(!actor||(req.method==="GET"?!canManageFinance(actor):actor.cbtProfile.role!=="super_admin"))return out({error:"Only authorised finance staff or the Super Admin can access academic sessions."},403);
     if(req.method==="GET"){
       const {data,error}=await db.from("academic_sessions").select("id,code,label,start_date,end_date,status,is_current,created_at,updated_at").order("start_date",{ascending:false,nullsFirst:false});
       if(error)return out({error:"Could not load academic sessions."},500);
@@ -3248,17 +3289,38 @@ Deno.serve(async (req: Request) => {
   const financeRoot = "admin/cmis/finance";
   if (route === financeRoot && req.method === "GET") {
     const actor = await admin(req);
-    if (!actor || actor.cbtProfile.role !== "super_admin") return out({error:"Only the Super Admin can access Finance Management."},403);
-    const [schedules,invoices,payments] = await Promise.all([
-      db.from("cmis_fee_schedules").select("id,code,name,academic_session_id,programme_id,level,currency,status,effective_from,effective_to,notes,academic_sessions(code,label),programs(code,name),cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory,sort_order)").order("created_at",{ascending:false}),
+    if (!actor || !canViewFinance(actor)) return out({error:"You are not authorised to view finance records."},403);
+    const readOnly=actor.cbtProfile.role==="admissions_officer"&&!canManageFinance(actor);
+    const [schedules,invoices,payments,bankAccounts] = await Promise.all([
+      readOnly?Promise.resolve({data:[],error:null}):db.from("cmis_fee_schedules").select("id,code,name,academic_session_id,programme_id,level,currency,status,effective_from,effective_to,notes,academic_sessions(code,label),programs(code,name),cmis_fee_schedule_items(id,item_code,item_name,amount,is_mandatory,sort_order)").order("created_at",{ascending:false}),
       db.from("cmis_student_invoices").select("id,invoice_number,student_id,academic_session_id,fee_schedule_id,currency,subtotal,discount_total,total_due,status,issued_at,due_date,created_at,cbt_candidates(reg_no,full_name,level,course_of_study),cmis_student_invoice_items(item_code,item_name,quantity,unit_amount,line_total),cmis_payment_allocations(amount,reversed_amount,payment_id)").order("created_at",{ascending:false}).limit(100),
-      db.from("cmis_finance_payments").select("id,payment_reference,student_id,amount,currency,payment_method,status,paid_at,confirmed_at,external_reference,evidence_path,notes,created_at,cbt_candidates(reg_no,full_name),cmis_payment_allocations(amount,reversed_amount,invoice_id,cmis_student_invoices(invoice_number))").order("created_at",{ascending:false}).limit(100)
+      db.from("cmis_finance_payments").select("id,payment_reference,student_id,invoice_id,amount,currency,payment_method,status,paid_at,confirmed_at,external_reference,evidence_path,receipt_file_name,receipt_mime_type,rejection_reason,verification_note,notes,created_at,cbt_candidates(reg_no,full_name),cmis_student_invoices(invoice_number),cmis_payment_allocations(amount,reversed_amount,invoice_id,cmis_student_invoices(invoice_number))").order("created_at",{ascending:false}).limit(200),
+      readOnly?Promise.resolve({data:[],error:null}):db.from("cmis_finance_bank_accounts").select("id,bank_name,account_name,account_number,bank_code,is_active,notes,created_at,updated_at").order("created_at",{ascending:false})
     ]);
-    if(schedules.error||invoices.error||payments.error)return out({error:"Could not load finance registers."},500);
-    return out({schedules:schedules.data||[],invoices:invoices.data||[],payments:payments.data||[]});
+    if(schedules.error||invoices.error||payments.error||bankAccounts.error)return out({error:"Could not load finance registers."},500);
+    const paymentRows=await Promise.all((payments.data||[]).map(async (p:any)=>{
+      if(!p.evidence_path)return {...p,receipt_url:null};
+      const {data}=await db.storage.from("cmis-payment-evidence").createSignedUrl(p.evidence_path,300);
+      return {...p,receipt_url:data?.signedUrl||null};
+    }));
+    return out({readOnly,schedules:schedules.data||[],invoices:invoices.data||[],payments:paymentRows,bankAccounts:bankAccounts.data||[]});
+  }
+  if(route===financeRoot+"/bank-accounts"&&["POST","PUT"].includes(req.method)){
+    const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can manage school bank details."},403);
+    const b=await body(req),bankName=String(b.bankName||"").trim(),accountName=String(b.accountName||"").trim(),accountNumber=String(b.accountNumber||"").trim(),bankCode=String(b.bankCode||"").trim().slice(0,20),notes=String(b.notes||"").trim().slice(0,500),isActive=b.isActive!==false,id=String(b.id||"");
+    if(bankName.length<2||bankName.length>100||accountName.length<2||accountName.length>160||!/^\\d{10}$/.test(accountNumber))return out({error:"Enter a valid bank name, account name and 10-digit Nigerian account number."},400);
+    if(req.method==="PUT"&&!uuid(id))return out({error:"Select a valid bank account to update."},400);
+    if(isActive)await db.from("cmis_finance_bank_accounts").update({is_active:false,updated_by:actor.id,updated_at:new Date().toISOString()}).eq("is_active",true);
+    const values={bank_name:bankName,account_name:accountName,account_number:accountNumber,bank_code:bankCode||null,notes:notes||null,is_active:isActive,updated_by:actor.id,updated_at:new Date().toISOString()};
+    const result=req.method==="PUT"&&uuid(id)
+      ?await db.from("cmis_finance_bank_accounts").update(values).eq("id",id).select("*").maybeSingle()
+      :await db.from("cmis_finance_bank_accounts").insert({...values,created_by:actor.id}).select("*").single();
+    if(result.error||!result.data)return out({error:"Could not save school bank account details."},500);
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_finance_bank_account_saved",entity_type:"finance_bank_account",entity_id:result.data.id,metadata:{bankName,accountName,accountNumberLast4:accountNumber.slice(-4),isActive}});
+    return out({bankAccount:result.data},req.method==="POST"?201:200);
   }
   if (route === financeRoot + "/fee-schedules" && req.method === "POST") {
-    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can create fee schedules."},403);
+    const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can create fee schedules."},403);
     const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim(),sessionId=String(b.academicSessionId||""),programmeId=b.programmeId?String(b.programmeId):null,level=b.level?String(b.level):null;
     if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)||name.length<3||name.length>160||!uuid(sessionId)||programmeId&&!uuid(programmeId)||level&&!["100L","200L","300L"].includes(level))return out({error:"Enter valid schedule code, name, academic session, programme and level."},400);
     const {data:session,error:se}=await db.from("academic_sessions").select("id").eq("id",sessionId).maybeSingle();if(se||!session)return out({error:"Select a valid academic session."},400);
@@ -3270,7 +3332,7 @@ Deno.serve(async (req: Request) => {
   }
   const feeScheduleRoute=route.match(/^admin\/cmis\/finance\/fee-schedules\/([0-9a-f-]+)$/i);
   if(feeScheduleRoute&&uuid(feeScheduleRoute[1])&&req.method==="PUT"){
-    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can update fee schedules."},403);
+    const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can update fee schedules."},403);
     const b=await body(req),patch:any={};
     if(b.name!==undefined){const v=String(b.name).trim();if(v.length<3||v.length>160)return out({error:"Schedule name must contain 3–160 characters."},400);patch.name=v;}
     if(b.status!==undefined){if(!["DRAFT","ACTIVE","INACTIVE"].includes(String(b.status)))return out({error:"Invalid fee schedule status."},400);patch.status=b.status;}
@@ -3282,7 +3344,7 @@ Deno.serve(async (req: Request) => {
   }
   const feeItemRoute=route.match(/^admin\/cmis\/finance\/fee-schedules\/([0-9a-f-]+)\/items$/i);
   if(feeItemRoute&&uuid(feeItemRoute[1])&&req.method==="POST"){
-    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can add fee items."},403);
+    const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can add fee items."},403);
     const b=await body(req),itemCode=String(b.itemCode||"").trim().toUpperCase(),itemName=String(b.itemName||"").trim(),amount=Number(b.amount);
     if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(itemCode)||itemName.length<2||itemName.length>160||!Number.isFinite(amount)||amount<=0||amount>100000000)return out({error:"Enter valid fee item code, name and positive NGN amount."},400);
     const {data:schedule,error:se}=await db.from("cmis_fee_schedules").select("id,status").eq("id",feeItemRoute[1]).maybeSingle();if(se||!schedule)return out({error:"Fee schedule not found."},404);if(schedule.status!=="DRAFT")return out({error:"Only DRAFT fee schedules can be edited. Deactivate and create a new version instead."},409);
@@ -3291,7 +3353,7 @@ Deno.serve(async (req: Request) => {
     await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_fee_item_created",entity_type:"fee_schedule_item",entity_id:data.id,metadata:{scheduleId:feeItemRoute[1],itemCode,itemName,amount}});return out({item:data},201);
   }
   if(route===financeRoot+"/invoices"&&req.method==="POST"){
-    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can issue student invoices."},403);
+    const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can issue student invoices."},403);
     const b=await body(req),regNo=String(b.registrationNumber||"").trim().toUpperCase(),scheduleId=String(b.feeScheduleId||""),invoiceNumber=String(b.invoiceNumber||"").trim().toUpperCase();
     if(regNo.length<3||!uuid(scheduleId)||!/^[A-Z0-9_-]{4,40}$/.test(invoiceNumber))return out({error:"Enter a valid registration number, fee schedule and invoice number."},400);
     const [{data:student,error:studentError},{data:schedule,error:scheduleError}]=await Promise.all([
@@ -3322,7 +3384,7 @@ Deno.serve(async (req: Request) => {
     return out({invoice,student,items:invoiceItems},201);
   }
   if(route===financeRoot+"/payments"&&req.method==="POST"){
-    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can record student payments."},403);
+    const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can record student payments."},403);
     const b=await body(req),regNo=String(b.registrationNumber||"").trim().toUpperCase(),reference=String(b.paymentReference||"").trim().toUpperCase(),amount=Number(b.amount),method=String(b.paymentMethod||"");
     if(regNo.length<3||!/^[A-Z0-9_-]{4,50}$/.test(reference)||!Number.isFinite(amount)||amount<=0||amount>100000000||!["BANK_TRANSFER","CASH","POS","ONLINE"].includes(method))return out({error:"Enter valid student registration, payment reference, amount and method."},400);
     const {data:student,error:se}=await db.from("cbt_candidates").select("id,reg_no,full_name").eq("reg_no",regNo).maybeSingle();if(se||!student)return out({error:"Student registration number was not found."},404);
@@ -3333,7 +3395,7 @@ Deno.serve(async (req: Request) => {
   }
   if(route===financeRoot+"/allocations"&&req.method==="POST"){
     const actor=await admin(req);
-    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can allocate payments."},403);
+    if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can allocate payments."},403);
     const b=await body(req),paymentId=String(b.paymentId||""),invoiceId=String(b.invoiceId||""),amount=Number(b.amount);
     if(!uuid(paymentId)||!uuid(invoiceId)||!Number.isFinite(amount)||amount<=0||amount>100000000)return out({error:"Select a valid confirmed payment and invoice, and enter a positive amount."},400);
     const {data,error}=await db.rpc("cmis_allocate_payment",{p_payment_id:paymentId,p_invoice_id:invoiceId,p_amount:amount,p_actor_id:actor.id});
@@ -3342,20 +3404,30 @@ Deno.serve(async (req: Request) => {
   }
   const paymentRoute=route.match(/^admin\/cmis\/finance\/payments\/([0-9a-f-]+)$/i);
   if(paymentRoute&&uuid(paymentRoute[1])&&req.method==="PUT"){
-    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can confirm or reject payments."},403);
+    const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can verify payments."},403);
     const b=await body(req),status=String(b.status||"");if(!["CONFIRMED","REJECTED","REVERSED"].includes(status))return out({error:"Payment status must be CONFIRMED, REJECTED or REVERSED."},400);
-    const {data:old,error:oe}=await db.from("cmis_finance_payments").select("id,status,payment_reference,amount,student_id").eq("id",paymentRoute[1]).maybeSingle();if(oe||!old)return out({error:"Payment record not found."},404);
+    const {data:old,error:oe}=await db.from("cmis_finance_payments").select("id,status,payment_reference,amount,student_id,invoice_id").eq("id",paymentRoute[1]).maybeSingle();if(oe||!old)return out({error:"Payment record not found."},404);
     if(old.status==="REVERSED"||old.status==="REJECTED"||old.status==="CONFIRMED"&&status!=="REVERSED")return out({error:"This payment status transition is not permitted."},409);
     if(status==="REVERSED"&&old.status!=="CONFIRMED")return out({error:"Only a confirmed payment can be reversed."},409);
     if(status==="REVERSED"){
-      const {data:reversal,error:reversalError}=await db.rpc("cmis_reverse_payment",{p_payment_id:old.id,p_actor_id:actor.id,p_notes:b.notes===undefined?null:String(b.notes).slice(0,1000)});
+      const reason=String(b.notes||"").trim();if(reason.length<5)return out({error:"Enter a reversal reason of at least 5 characters."},400);
+      const {data:reversal,error:reversalError}=await db.rpc("cmis_reverse_payment",{p_payment_id:old.id,p_actor_id:actor.id,p_notes:reason});
       if(reversalError){const message=String(reversalError.message||"");return out({error:message.includes("reason")?"Enter a reversal reason of at least 5 characters.":message.includes("Only confirmed")?"Only confirmed payments can be reversed.":"Payment reversal failed. Refresh and retry."},message.includes("not found")?404:409);}
       return out({payment:reversal});
     }
-    const patch:any={status,notes:b.notes===undefined?undefined:String(b.notes).slice(0,1000)};if(status==="CONFIRMED"){patch.confirmed_at=new Date().toISOString();patch.confirmed_by=actor.id;}
+    if(status==="CONFIRMED"&&old.invoice_id){
+      const {data:verified,error}=await db.rpc("cmis_verify_student_payment",{p_payment_id:old.id,p_actor_id:actor.id,p_verification_note:String(b.notes||"").trim().slice(0,1000)||null});
+      if(error)return out({error:String(error.message||"Could not verify and allocate this student payment.")},409);
+      return out({payment:{id:old.id,status:"CONFIRMED"},verification:verified});
+    }
+    const reason=String(b.rejectionReason||"").trim();
+    if(status==="REJECTED"&&reason.length<5)return out({error:"Enter a rejection reason of at least 5 characters."},400);
+    const patch:any={status,notes:b.notes===undefined?undefined:String(b.notes).slice(0,1000)};
+    if(status==="CONFIRMED"){patch.confirmed_at=new Date().toISOString();patch.confirmed_by=actor.id;}
+    if(status==="REJECTED"){patch.rejection_reason=reason;patch.verification_note=String(b.notes||"").slice(0,1000)||null;}
     const {data,error}=await db.from("cmis_finance_payments").update(patch).eq("id",paymentRoute[1]).eq("status",old.status).select("*").maybeSingle();
     if(error)return out({error:"Could not update payment status."},500);if(!data)return out({error:"Payment status changed concurrently. Refresh and retry."},409);
-    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_payment_"+status.toLowerCase(),entity_type:"finance_payment",entity_id:data.id,metadata:{previousStatus:old.status,status,amount:old.amount,reference:old.payment_reference,notes:b.notes||""}});
+    await db.from("cbt_audit_logs").insert({actor_id:actor.id,action:"cmis_payment_"+status.toLowerCase(),entity_type:"finance_payment",entity_id:data.id,metadata:{previousStatus:old.status,status,amount:old.amount,reference:old.payment_reference,rejectionReason:reason,notes:b.notes||""}});
     return out({payment:data});
   }
 

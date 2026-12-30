@@ -247,3 +247,14 @@
 .student-profile-edit-form input{width:100%;min-height:42px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;}
 .student-profile-edit-form input:focus{outline:2px solid #0f5132;outline-offset:1px;}
 @media(max-width:640px){.student-profile-edit-form{padding:12px;}.student-profile-heading{align-items:flex-start;}}
+
+.student-payment-submit{margin:18px 0;padding:18px;border:1px solid #dbe5df;border-radius:14px;background:#fbfdfb}
+.student-payment-submit form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:14px}
+.student-payment-submit label{display:flex;flex-direction:column;gap:6px;font-weight:600;color:#234}
+.student-payment-submit input,.student-payment-submit select{width:100%;min-height:42px;padding:9px 11px;border:1px solid #cbd5d1;border-radius:8px;background:#fff;color:#17231d}
+.student-payment-submit button{align-self:end;min-height:42px;padding:10px 16px;border:0;border-radius:8px;background:#0f5132;color:#fff;font-weight:700}
+.student-payment-submit button:disabled{opacity:.55}
+.student-bank-account-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.student-bank-account-list article{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid #dbe5df;border-radius:10px;background:#fff}
+.student-bank-account-list strong{font-size:1.15rem;letter-spacing:.06em;color:#0f5132}
+@media(max-width:600px){.student-payment-submit{padding:12px}.student-payment-submit form{grid-template-columns:1fr}.student-bank-account-list{grid-template-columns:1fr}}
