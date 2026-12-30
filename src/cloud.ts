@@ -177,6 +177,18 @@ export async function studentRequest(path: string, body?: unknown, accessToken?:
   return data;
 }
 
+export async function studentUploadRequest(path: string, form: FormData) {
+  const response = await fetch(CBT_API + path, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_KEY },
+    body: form,
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) { const error = new Error(data.error || 'Student payment upload failed.'); (error as any).status = response.status; throw error; }
+  return data;
+}
+
 export async function uploadOfficerAvatar(userId: string, file: File, token: string) {
   const response = await fetch(CBT_API + '/admin/academic/admins/' + encodeURIComponent(userId) + '/avatar', {
     method: 'POST',
