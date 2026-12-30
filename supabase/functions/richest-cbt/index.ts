@@ -919,6 +919,11 @@ Deno.serve(async (req: Request) => {
     const reg=cleanReg(form.get("registrationNumber")),pin=String(form.get("pin")||""),invoiceId=String(form.get("invoiceId")||""),amount=Number(form.get("amount")),externalReference=String(form.get("externalReference")||"").trim().slice(0,100),file=form.get("receipt");
     if(!reg||!/^[0-9]{4}$/.test(pin)||!uuid(invoiceId)||!Number.isFinite(amount)||amount<=0||amount>100000000||Math.round(amount*100)!==amount*100||!(file instanceof File))return out({error:"Enter a valid invoice, payment amount, PIN and upload your transfer receipt."},400);
     if(file.size<1||file.size>5242880||!["application/pdf","image/jpeg","image/png"].includes(file.type))return out({error:"Receipt must be a PDF, JPG or PNG file not larger than 5 MB."},400);
+    const signature=new Uint8Array(await file.slice(0,8).arrayBuffer());
+    const validPdf=file.type==="application/pdf"&&new TextDecoder().decode(signature.slice(0,5))==="%PDF-";
+    const validJpeg=file.type==="image/jpeg"&&signature[0]===0xff&&signature[1]===0xd8&&signature[2]===0xff;
+    const validPng=file.type==="image/png"&&signature[0]===0x89&&signature[1]===0x50&&signature[2]===0x4e&&signature[3]===0x47;
+    if(!validPdf&&!validJpeg&&!validPng)return out({error:"The uploaded file content does not match a valid PDF, JPG or PNG receipt."},400);
     const {data:student,error:studentError}=await db.from("cbt_candidates").select("id,reg_no,password_hash,password_salt,pin_reset_required,pin_locked_until,is_active").eq("reg_no",reg).maybeSingle();
     if(studentError||!student||!student.is_active||student.pin_reset_required||student.pin_locked_until&&new Date(student.pin_locked_until).getTime()>Date.now())return out({error:"Student account could not be verified. Sign in again and retry."},401);
     if(!await verifyStudentPassword(student,pin)){
@@ -3304,6 +3309,7 @@ Deno.serve(async (req: Request) => {
     const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can manage school bank details."},403);
     const b=await body(req),bankName=String(b.bankName||"").trim(),accountName=String(b.accountName||"").trim(),accountNumber=String(b.accountNumber||"").trim(),bankCode=String(b.bankCode||"").trim().slice(0,20),notes=String(b.notes||"").trim().slice(0,500),isActive=b.isActive!==false,id=String(b.id||"");
     if(bankName.length<2||bankName.length>100||accountName.length<2||accountName.length>160||!/^\\d{10}$/.test(accountNumber))return out({error:"Enter a valid bank name, account name and 10-digit Nigerian account number."},400);
+    if(req.method==="PUT"&&!uuid(id))return out({error:"Select a valid bank account to update."},400);
     if(isActive)await db.from("cmis_finance_bank_accounts").update({is_active:false,updated_by:actor.id,updated_at:new Date().toISOString()}).eq("is_active",true);
     const values={bank_name:bankName,account_name:accountName,account_number:accountNumber,bank_code:bankCode||null,notes:notes||null,is_active:isActive,updated_by:actor.id,updated_at:new Date().toISOString()};
     const result=req.method==="PUT"&&uuid(id)
