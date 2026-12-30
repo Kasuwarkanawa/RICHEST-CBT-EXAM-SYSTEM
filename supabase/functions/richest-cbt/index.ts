@@ -284,11 +284,10 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   admin: ["students", "courses", "assessments", "results", "admissions", "cbt"],
   exam_officer: ["students", "assessments", "results", "cbt"],
   cbt_coordinator: ["students", "assessments", "results", "cbt"],
-  admissions_officer: ["students", "admissions"],
+  admissions_officer: ["students", "admissions", "finance_view"],
   lecturer: ["students", "assessments", "results"],
   department_admin: ["students", "courses", "assessments", "results", "admissions"],
   finance_officer: ["students", "finance"],
-  admissions_officer: ["students", "admissions", "finance_view"],
   provost: ["students","courses","assessments","results","admissions"],
 };
 const can = (user: any, permission: string) => {
