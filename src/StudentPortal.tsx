@@ -50,7 +50,7 @@ export default function StudentPortal({onBack,initialMode='dashboard'}:Props){
   if(!Number.isFinite(amount)||amount<=0||amount>balance){setPaymentMessage('Enter a payment amount not greater than the selected invoice balance.');return;}
   const form=new FormData();form.set('registrationNumber',s.regNo);form.set('pin',paymentPin);form.set('invoiceId',paymentInvoiceId);form.set('amount',String(amount));form.set('externalReference',paymentExternalReference);form.set('receipt',paymentReceipt);
   setPaymentBusy(true);setPaymentMessage('');
-  try{const result=await studentUploadRequest('/student/finance/payment-submit',form);setPaymentMessage('Receipt submitted successfully. Reference: '+result.payment.payment_reference+'. Status: Pending Verification.');setPaymentAmount('');setPaymentExternalReference('');setPaymentPin('');setPaymentReceipt(null);setPaymentInvoiceId('');const refreshed=await studentRequest('/student/portal-login',{registrationNumber:s.regNo,pin});setData(refreshed);}
+  try{const result=await studentUploadRequest('/student/finance/payment-submit',form);const refreshed=await studentRequest('/student/portal-login',{registrationNumber:s.regNo,pin:paymentPin});setData(refreshed);setPin(paymentPin);setPaymentMessage('Receipt submitted successfully. Reference: '+result.payment.payment_reference+'. Status: Pending Verification.');setPaymentAmount('');setPaymentExternalReference('');setPaymentPin('');setPaymentReceipt(null);setPaymentInvoiceId('');}
   catch(error){setPaymentMessage(error instanceof Error?error.message:'Could not submit your payment receipt.');}
   finally{setPaymentBusy(false);}
  };
