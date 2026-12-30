@@ -1,4 +1,4 @@
-import { useEffect,useState } from 'react';
+import { FormEvent,useEffect,useState } from 'react';
 import {Printer} from 'lucide-react';
 import './student-admission.css';
 import { studentRequest, studentUploadRequest } from './cloud';
@@ -41,7 +41,7 @@ export default function StudentPortal({onBack,initialMode='dashboard'}:Props){
  const updateStudentPin=async()=>{if(!/^\d{4}$/.test(currentPinForChange)||!/^\d{4}$/.test(replacementPin)){setPinChangeMessage('Enter both PINs using exactly 4 digits.');return;}if(currentPinForChange===replacementPin){setPinChangeMessage('Choose a new PIN different from your current PIN.');return;}setPinChangeBusy(true);setPinChangeMessage('');try{const result=await studentRequest('/public/student-account/pin-update',{registrationNumber:s?.regNo,currentPin:currentPinForChange,newPin:replacementPin});if(!result.accountUpdated)throw new Error('The student account could not be updated. Contact the Registry.');setCurrentPinForChange('');setReplacementPin('');setPinChangeMessage('Your login PIN has been changed. Your student records and results remain unchanged. Use the new PIN next time you sign in.');}catch(e){setPinChangeMessage(e instanceof Error?e.message:'Could not change your login PIN.');}finally{setPinChangeBusy(false);}};
  const s=data?.student;
  const financeBankAccounts=data?.finance?.bankAccounts||[];
- const submitTransferReceipt=async(e:React.FormEvent<HTMLFormElement>)=>{
+ const submitTransferReceipt=async(e:FormEvent<HTMLFormElement>)=>{
   e.preventDefault();
   if(!s?.regNo||!paymentInvoiceId||!paymentReceipt||!/^\\d{4}$/.test(paymentPin)){setPaymentMessage('Select an invoice, enter an amount, upload your receipt and sign in again if needed.');return;}
   const amount=Number(paymentAmount);
