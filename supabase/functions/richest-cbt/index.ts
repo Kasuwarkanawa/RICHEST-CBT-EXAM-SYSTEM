@@ -2896,7 +2896,7 @@ Deno.serve(async (req: Request) => {
 
   // CMIS Phase 2E — Programme Register, linked to normalized Department master data.
   if(route==="admin/cmis/programmes"&&["GET","POST"].includes(req.method)){
-    const actor=await admin(req);if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage the institutional programme registry."},403);
+    const actor=await admin(req);if(!actor||(req.method==="GET"?!canManageFinance(actor):actor.cbtProfile.role!=="super_admin"))return out({error:"Only authorised finance staff or the Super Admin can access this programme registry."},403);
     if(req.method==="GET"){const {data,error}=await db.from("programs").select("id,code,name,short_name,degree_type,duration_in_semesters,department_id,status,created_at,updated_at,departments(id,code,name)").order("name");if(error)return out({error:"Could not load programmes."},500);return out({programmes:data||[]});}
     const b=await body(req),code=String(b.code||"").trim().toUpperCase(),name=String(b.name||"").trim().replace(/\s+/g," "),shortName=String(b.shortName||"").trim().replace(/\s+/g," "),degreeType=String(b.degreeType||"").trim(),duration=Number(b.durationInSemesters),departmentId=String(b.departmentId||"");
     if(!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)||name.length<3||name.length>160||shortName.length<2||shortName.length>60||!degreeType||degreeType.length>60||!Number.isInteger(duration)||duration<1||duration>20||!uuid(departmentId))return out({error:"Enter valid programme details, duration (1–20 semesters) and department."},400);
@@ -3239,7 +3239,7 @@ Deno.serve(async (req: Request) => {
   }
   if(route==="admin/cmis/academic-sessions"&&["GET","POST"].includes(req.method)){
     const actor=await admin(req);
-    if(!actor||actor.cbtProfile.role!=="super_admin")return out({error:"Only the Super Admin can manage academic sessions."},403);
+    if(!actor||(req.method==="GET"?!canManageFinance(actor):actor.cbtProfile.role!=="super_admin"))return out({error:"Only authorised finance staff or the Super Admin can access academic sessions."},403);
     if(req.method==="GET"){
       const {data,error}=await db.from("academic_sessions").select("id,code,label,start_date,end_date,status,is_current,created_at,updated_at").order("start_date",{ascending:false,nullsFirst:false});
       if(error)return out({error:"Could not load academic sessions."},500);
