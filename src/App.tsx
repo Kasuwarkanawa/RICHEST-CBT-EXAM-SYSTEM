@@ -205,7 +205,7 @@ export default function App(){
  useEffect(()=>{if(isDesktop&&BUILD_MODE==='offline'){setCloudAvailable(false);setLanStatus('Offline computer storage');return;}let active=true;const checkCloud=()=>{if(!navigator.onLine){setBrowserOnline(false);setCloudAvailable(false);setLanStatus('Internet offline');return;}setBrowserOnline(true);void getAdminStatus().then(value=>{if(!active)return;setAdminSetupRequired(!value);setLocalAdminSetupRequired(false);setCloudAvailable(true);setLanStatus('Cloud reachable');}).catch(()=>{if(!active)return;setCloudAvailable(false);setLanStatus('Cloud unavailable');});};const onOnline=()=>checkCloud();const onOffline=()=>{setBrowserOnline(false);setCloudAvailable(false);setLanStatus('Internet offline');};window.addEventListener('online',onOnline);window.addEventListener('offline',onOffline);checkCloud();const timer=window.setInterval(checkCloud,30000);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('online',onOnline);window.removeEventListener('offline',onOffline);};},[]);
  useEffect(()=>{if(!isDesktop)return;let active=true;void (async()=>{try{const apiUrl=await (window as any).richestDesktop.getApiUrl();if(!active||!apiUrl)return;setCandidateServerUrl(apiUrl);localStorage.setItem('richest-lan-url',apiUrl);}catch{if(active)show('Offline CBT storage could not start. Restart the Windows CBT application.');}})();return()=>{active=false;};},[]);
  const [exams,setExams]=useState<Exam[]>([]),[candidates,setCandidates]=useState<Candidate[]>([]),[results,setResults]=useState<Result[]>([]);
-  const [academicSectionRequest,setAcademicSectionRequest]=useState<'overview'|'packages'>('overview');
+  const [academicSectionRequest,setAcademicSectionRequest]=useState<'overview'|'packages'|'officers'|'admins'>('overview');
  const [gradeBands,setGradeBands]=useState<{grade:string;minimum:number|string}[]>([]);
  const [dangerBusy,setDangerBusy]=useState(false),[dangerStatus,setDangerStatus]=useState(''),[backupConfirmed,setBackupConfirmed]=useState(false),[backupFilename,setBackupFilename]=useState(''),[dangerPassword,setDangerPassword]=useState('');
  const [resultExamFilter,setResultExamFilter]=useState('all');
@@ -439,10 +439,10 @@ export default function App(){
     {title:'Students Record',description:'Student register, admissions and academic profiles.',target:'registrations',icon:Users},
     {title:'Payment Records',description:'Invoices, payments, balances and financial records.',target:'cmis-finance',icon:Banknote},
     {title:'CBT Records',description:'Examinations, CBT packages, monitoring and reports.',target:'exams',icon:Monitor},
-    {title:'Staff Records',description:'Staff and lecturer administration.',target:'cmis-registry',icon:GraduationCap},
+    {title:'Staff & Admin Records',description:'Staff registrations, approvals, staff accounts and administrator access.',target:'academic',icon:Users},
     {title:'Assessment Records',description:'Teaching assessments, coursework and academic setup.',target:'academic',icon:ClipboardList},
     {title:'Document Issuer',description:'Official results and student documents.',target:'results-management',icon:FileText}
-   ].map(item=><button type="button" className="school-record-category" key={item.title} onClick={()=>setTab(item.target as Tab)}><span className="school-record-icon"><item.icon size={22}/></span><span><b>{item.title}</b><small>{item.description}</small></span><em>Open ›</em></button>)}
+   ].map(item=><button type="button" className="school-record-category" key={item.title} onClick={()=>{if(item.target==='academic'&&item.title==='Staff & Admin Records'){setAcademicSectionRequest('officers');setTab('academic');}else setTab(item.target as Tab)}}><span className="school-record-icon"><item.icon size={22}/></span><span><b>{item.title}</b><small>{item.description}</small></span><em>Open ›</em></button>)}
   </section>
   <section className="panel school-record-actions"><div className="panel-title"><div><h3>School Administration Actions</h3><p className="muted">Choose an operation to open its current management workspace.</p></div></div>
    <div className="school-record-action-grid">
