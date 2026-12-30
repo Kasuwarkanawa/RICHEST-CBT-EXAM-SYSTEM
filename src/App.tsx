@@ -75,7 +75,7 @@ export default function App(){
  const [lanBusy,setLanBusy]=useState(false),[localAdminMode,setLocalAdminMode]=useState(false),[localAdminSetupRequired,setLocalAdminSetupRequired]=useState(false),[cloudAvailable,setCloudAvailable]=useState(false),[preferLocalAdmin,setPreferLocalAdmin]=useState(BUILD_MODE==='offline');
  const visibleNav=useMemo(()=>nav.filter(item=>(item.id!=='upload-samples'||localAdminMode||['super_admin','admin','exam_officer'].includes(currentAdminProfile?.role||''))&&(!localAdminMode||item.id!=='results-management')&&(item.id!=='danger-zone'||(!localAdminMode&&currentAdminProfile?.role==='super_admin'))&&(item.id!=='cmis-registry'||currentAdminProfile?.role==='super_admin')&&(item.id!=='cmis-operations'||currentAdminProfile?.role==='super_admin')&&(item.id!=='registrations'||currentAdminProfile?.role!=='super_admin')&&(NAV_PERMISSIONS[item.id]||[]).some(key=>canProfileUse(currentAdminProfile,localAdminMode,key))),[currentAdminProfile,localAdminMode]);
  const visibleGroups=useMemo(()=>NAV_GROUPS.map(group=>({...group,items:visibleNav.filter(item=>group.modules.includes(item.id))})).filter(group=>group.items.length>0),[visibleNav]);
- const currentAdminPermissions=useMemo(()=>Object.fromEntries(['students','courses','assessments','results','admissions','admins','settings','cbt'].map(key=>[key,canProfileUse(currentAdminProfile,localAdminMode,key)])),[currentAdminProfile,localAdminMode]);
+ const currentAdminPermissions=useMemo(()=>Object.fromEntries(['students','courses','assessments','results','admissions','admins','settings','cbt','finance'].map(key=>[key,canProfileUse(currentAdminProfile,localAdminMode,key)])),[currentAdminProfile,localAdminMode]);
 
  useEffect(()=>{
   const identifier=email.trim();
