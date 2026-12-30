@@ -14,6 +14,8 @@ create table if not exists public.cmis_finance_bank_accounts (
 );
 create index if not exists cmis_finance_bank_accounts_active_idx
   on public.cmis_finance_bank_accounts(is_active, created_at desc);
+create unique index if not exists cmis_finance_one_active_bank_account_idx
+  on public.cmis_finance_bank_accounts((is_active)) where is_active = true;
 alter table public.cmis_finance_bank_accounts enable row level security;
 revoke all on public.cmis_finance_bank_accounts from anon, authenticated;
 grant all on public.cmis_finance_bank_accounts to service_role;
