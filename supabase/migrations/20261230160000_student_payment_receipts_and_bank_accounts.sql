@@ -34,3 +34,48 @@ values ('cmis-payment-evidence', 'cmis-payment-evidence', false, 5242880,
 on conflict (id) do update
 set public = false, file_size_limit = 5242880,
     allowed_mime_types = excluded.allowed_mime_types;
+
+-- Atomically confirm a student-submitted transfer and allocate it to its invoice.
+create or replace function public.cmis_verify_student_payment(
+  p_payment_id uuid,
+  p_actor_id uuid,
+  p_verification_note text default null
+) returns jsonb
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  v_payment public.cmis_finance_payments%rowtype;
+  v_allocation jsonb;
+begin
+  if p_payment_id is null or p_actor_id is null then
+    raise exception using errcode='22023', message='Payment and verifier are required.';
+  end if;
+  select * into v_payment
+    from public.cmis_finance_payments
+    where id=p_payment_id
+    for update;
+  if not found then raise exception using errcode='P0002', message='Payment record not found.'; end if;
+  if v_payment.status <> 'PENDING' then
+    raise exception using errcode='22023', message='Only pending payments can be verified.';
+  end if;
+  if v_payment.invoice_id is null then
+    raise exception using errcode='22023', message='This payment is not linked to an invoice.';
+  end if;
+  update public.cmis_finance_payments
+    set status='CONFIRMED', confirmed_at=now(), confirmed_by=p_actor_id,
+        verification_note=nullif(trim(coalesce(p_verification_note,'')),''),
+        updated_at=now()
+    where id=p_payment_id;
+  v_allocation := public.cmis_allocate_payment(
+    p_payment_id, v_payment.invoice_id, v_payment.amount, p_actor_id
+  );
+  insert into public.cbt_audit_logs(actor_id,action,entity_type,entity_id,metadata)
+  values(p_actor_id,'cmis_student_transfer_verified','finance_payment',p_payment_id,
+    jsonb_build_object('invoice_id',v_payment.invoice_id,'amount',v_payment.amount,
+      'verification_note',coalesce(p_verification_note,'')));
+  return jsonb_build_object('payment_id',p_payment_id,'allocation',v_allocation);
+end;
+$$;
+revoke all on function public.cmis_verify_student_payment(uuid,uuid,text) from public, anon, authenticated;
+grant execute on function public.cmis_verify_student_payment(uuid,uuid,text) to service_role;
