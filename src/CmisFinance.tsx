@@ -2,11 +2,14 @@ import React,{useCallback,useEffect,useState} from 'react';
 import {Banknote,FileText,Plus,RefreshCw,CheckCircle,AlertCircle,Printer} from 'lucide-react';
 import {cloudRequest} from './cloud';
 import './cmis-finance.css';
-type Props={token:string};
+type Props={token:string;role?:string};
 type Schedule={id:string;code:string;name:string;academic_session_id:string;programme_id:string|null;level:string|null;status:string;academic_sessions?:{code:string};programs?:{code:string};cmis_fee_schedule_items:{id:string;item_code:string;item_name:string;amount:number}[]};
 type Invoice={id:string;invoice_number:string;student_id:string;currency:string;subtotal:number;discount_total:number;total_due:number;status:string;issued_at:string|null;due_date:string|null;created_at:string;cmis_student_invoice_items?:{item_code:string;item_name:string;quantity:number;unit_amount:number;line_total:number}[];cmis_payment_allocations?:{amount:number;reversed_amount:number;payment_id:string}[];cbt_candidates?:{reg_no:string;full_name:string;level:string;course_of_study?:string}};
 type Payment={id:string;payment_reference:string;student_id:string;amount:number;currency:string;payment_method:string;status:string;paid_at:string|null;confirmed_at:string|null;external_reference?:string;cmis_payment_allocations?:{amount:number;reversed_amount:number;invoice_id:string;cmis_student_invoices?:{invoice_number:string}}[];cbt_candidates?:{reg_no:string;full_name:string}};
-export default function CmisFinance({token}:Props){
+export default function CmisFinance({token,role=''}:Props){
+ const [readOnlyView,setReadOnlyView]=useState(role==='admissions_officer');
+ const [bankAccounts,setBankAccounts]=useState<any[]>([]);
+ const [bankForm,setBankForm]=useState({id:'',bankName:'',accountName:'',accountNumber:'',bankCode:'',notes:'',isActive:true});
  const [schedules,setSchedules]=useState<Schedule[]>([]),[invoices,setInvoices]=useState<Invoice[]>([]),[payments,setPayments]=useState<Payment[]>([]);
  const [sessions,setSessions]=useState<any[]>([]),[programmes,setProgrammes]=useState<any[]>([]);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -16,10 +19,10 @@ export default function CmisFinance({token}:Props){
  const [pm,setPm]=useState({registrationNumber:'',paymentReference:'',amount:'',paymentMethod:'BANK_TRANSFER',externalReference:'',notes:''});
  const [al,setAl]=useState({paymentId:'',invoiceId:'',amount:''});
  const [printDoc,setPrintDoc]=useState<{kind:'invoice'|'receipt';record:any}|null>(null);
- const [activeTab,setActiveTab]=useState<'setup'|'invoices'|'payments'>('setup');
+ const [activeTab,setActiveTab]=useState<'setup'|'invoices'|'payments'>(role==='admissions_officer'?'payments':'setup');
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{
-  const [f,s,p]=await Promise.all([cloudRequest('/admin/cmis/finance',token),cloudRequest('/admin/cmis/academic-sessions',token),cloudRequest('/admin/cmis/programmes',token)]);
-  setSchedules(f.schedules||[]);setInvoices(f.invoices||[]);setPayments(f.payments||[]);setSessions(s.sessions||[]);setProgrammes(p.programmes||[]);
+  const f=await cloudRequest('/admin/cmis/finance',token);setReadOnlyView(Boolean(f.readOnly));setSchedules(f.schedules||[]);setInvoices(f.invoices||[]);setPayments(f.payments||[]);setBankAccounts(f.bankAccounts||[]);
+  if(!f.readOnly){const [s,p]=await Promise.all([cloudRequest('/admin/cmis/academic-sessions',token),cloudRequest('/admin/cmis/programmes',token)]);setSessions(s.sessions||[]);setProgrammes(p.programmes||[]);}
   if(!sf.academicSessionId&&s.sessions?.length){const currentSession=s.sessions.find((x:any)=>x.is_current)||s.sessions.find((x:any)=>x.status==='ACTIVE')||s.sessions[0];setSf(v=>({...v,academicSessionId:currentSession.id}));}
  }catch(e){setError(e instanceof Error?e.message:'Could not load Finance Management.');}finally{setLoading(false);}},[token]);
  useEffect(()=>{void refresh();},[refresh]);
