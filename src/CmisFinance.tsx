@@ -29,6 +29,8 @@ export default function CmisFinance({token,role=''}:Props){
  useEffect(()=>{if(!printDoc)return;const timer=window.setTimeout(()=>window.print(),180);const done=()=>setPrintDoc(null);window.addEventListener('afterprint',done);return()=>{window.clearTimeout(timer);window.removeEventListener('afterprint',done)};},[printDoc]);
  const send=async(e:React.FormEvent,path:string,data:any,msg:string,reset:()=>void)=>{e.preventDefault();setSaving(true);setError('');setNotice('');try{await cloudRequest(path,token,data,'POST');reset();setNotice(msg);await refresh();}catch(e){setError(e instanceof Error?e.message:'Operation failed.');}finally{setSaving(false);}};
  const status=async(path:string,data:any,msg:string)=>{setSaving(true);setError('');try{await cloudRequest(path,token,data,'PUT');setNotice(msg);await refresh();}catch(e){setError(e instanceof Error?e.message:'Could not update record.');}finally{setSaving(false);}};
+ const saveBankAccount=async(e:React.FormEvent)=>{e.preventDefault();setSaving(true);setError('');setNotice('');try{await cloudRequest('/admin/cmis/finance/bank-accounts',token,bankForm,bankForm.id?'PUT':'POST');setBankForm({id:'',bankName:'',accountName:'',accountNumber:'',bankCode:'',notes:'',isActive:true});setNotice('School bank account details saved.');await refresh();}catch(e){setError(e instanceof Error?e.message:'Could not save bank account.');}finally{setSaving(false);}};
+
  const money=(v:number)=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN'}).format(Number(v||0));
  const activeAllocated=(a:{amount:number;reversed_amount?:number})=>Math.max(0,Number(a.amount)-Number(a.reversed_amount||0));
  const paymentRemaining=(p:Payment)=>Math.max(0,Number(p.amount)-(p.cmis_payment_allocations||[]).reduce((n,a)=>n+activeAllocated(a),0));
@@ -46,6 +48,22 @@ export default function CmisFinance({token,role=''}:Props){
  </nav>
  <div className="cmis-finance-stats"><article><Banknote/><span>FEE SCHEDULES</span><b>{schedules.length}</b></article><article><FileText/><span>INVOICES</span><b>{invoices.length}</b></article><article><Banknote/><span>PENDING PAYMENTS</span><b>{payments.filter(x=>x.status==='PENDING').length}</b></article><article><CheckCircle/><span>CONFIRMED PAYMENTS</span><b>{payments.filter(x=>x.status==='CONFIRMED').length}</b></article></div>
  <div className="cmis-finance-grid">
+{activeTab==='setup'&&!readOnlyView&&<section className="cmis-finance-panel"><h3>School Bank Account Details</h3><p>Active account details appear in the Student Dashboard. Changes are recorded in the audit log.</p>
+<form className="cmis-finance-form" onSubmit={saveBankAccount}>
+<label>Bank Name<input required maxLength={100} value={bankForm.bankName} onChange={e=>setBankForm(v=>({...v,bankName:e.target.value}))}/></label>
+<label>Account Name<input required maxLength={160} value={bankForm.accountName} onChange={e=>setBankForm(v=>({...v,accountName:e.target.value}))}/></label>
+<label>Account Number<input required inputMode="numeric" pattern="[0-9]{10}" maxLength={10} value={bankForm.accountNumber} onChange={e=>setBankForm(v=>({...v,accountNumber:e.target.value.slice(0,10)}))}/></label>
+<label>Bank Code<input maxLength={20} value={bankForm.bankCode} onChange={e=>setBankForm(v=>({...v,bankCode:e.target.value}))}/></label>
+<label>Notes<textarea value={bankForm.notes} onChange={e=>setBankForm(v=>({...v,notes:e.target.value}))}/></label>
+<label><input type="checkbox" checked={bankForm.isActive} onChange={e=>setBankForm(v=>({...v,isActive:e.target.checked}))}/> Make active</label>
+<button className="cmis-finance-primary" disabled={saving}><Plus size={16}/>{bankForm.id?'Update Bank Account':'Add Bank Account'}</button>
+{bankForm.id&&<button type="button" onClick={()=>setBankForm({id:'',bankName:'',accountName:'',accountNumber:'',bankCode:'',notes:'',isActive:true})}>Cancel</button>}
+</form>
+<div className="cmis-finance-table-wrap"><table><thead><tr><th>Bank</th><th>Account Name</th><th>Account Number</th><th>Status</th><th>Action</th></tr></thead><tbody>
+{bankAccounts.map((a:any)=><tr key={a.id}><td>{a.bank_name}</td><td>{a.account_name}</td><td>{a.account_number}</td><td>{a.is_active?'ACTIVE':'INACTIVE'}</td><td><button type="button" onClick={()=>setBankForm({id:a.id,bankName:a.bank_name,accountName:a.account_name,accountNumber:a.account_number,bankCode:a.bank_code||'',notes:a.notes||'',isActive:a.is_active})}>Edit</button></td></tr>)}
+{!bankAccounts.length&&<tr><td colSpan={5}>No bank account configured.</td></tr>}
+</tbody></table></div></section>}
+
 {activeTab==='setup'&&<> <form className="cmis-finance-form" onSubmit={e=>void send(e,'/admin/cmis/finance/fee-schedules',sf,'Draft fee schedule created.',()=>setSf(v=>({...v,code:'',name:'',programmeId:'',level:'',notes:''})))}>
  <h3>Create Fee Schedule</h3><p>Use only officially approved fee amounts.</p>
  <label>Schedule Code<input required value={sf.code} onChange={e=>setSf(v=>({...v,code:e.target.value.toUpperCase()}))}/></label>
