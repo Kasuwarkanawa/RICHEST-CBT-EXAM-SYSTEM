@@ -3308,7 +3308,7 @@ Deno.serve(async (req: Request) => {
   if(route===financeRoot+"/bank-accounts"&&["POST","PUT"].includes(req.method)){
     const actor=await admin(req);if(!actor||!canManageFinance(actor))return out({error:"Only Super Admin or Finance Officer can manage school bank details."},403);
     const b=await body(req),bankName=String(b.bankName||"").trim(),accountName=String(b.accountName||"").trim(),accountNumber=String(b.accountNumber||"").trim(),bankCode=String(b.bankCode||"").trim().slice(0,20),notes=String(b.notes||"").trim().slice(0,500),isActive=b.isActive!==false,id=String(b.id||"");
-    if(bankName.length<2||bankName.length>100||accountName.length<2||accountName.length>160||!/^\\d{10}$/.test(accountNumber))return out({error:"Enter a valid bank name, account name and 10-digit Nigerian account number."},400);
+    if(bankName.length<2||bankName.length>100||accountName.length<2||accountName.length>160||!/^\d{10}$/.test(accountNumber))return out({error:"Enter a valid bank name, account name and 10-digit Nigerian account number."},400);
     if(req.method==="PUT"&&!uuid(id))return out({error:"Select a valid bank account to update."},400);
     if(isActive)await db.from("cmis_finance_bank_accounts").update({is_active:false,updated_by:actor.id,updated_at:new Date().toISOString()}).eq("is_active",true);
     const values={bank_name:bankName,account_name:accountName,account_number:accountNumber,bank_code:bankCode||null,notes:notes||null,is_active:isActive,updated_by:actor.id,updated_at:new Date().toISOString()};
