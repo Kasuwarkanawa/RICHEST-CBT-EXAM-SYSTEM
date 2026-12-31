@@ -20,7 +20,7 @@ Electron 22 is the final Electron major release that runs on Windows 7, 8 and 8.
 
 ## Local data and CBT operation
 
-The Windows desktop starts its own local service bound to the local computer. The application stores local records under Electron's per-user application data directory. The database file is encrypted with AES-256-GCM; its key is protected using Windows secure storage. Local administrator credentials are stored as scrypt hashes. Student initial CBT PINs are 0000, are stored as scrypt hashes, and must be changed on first login.
+The Windows desktop starts its own local service bound to the local computer. The application stores local records under Electron's per-user application data directory. The database file is encrypted with AES-256-GCM; its key is protected using Windows secure storage. USB backups use a separate user-created password, PBKDF2-SHA256 key derivation (310,000 iterations), and AES-256-GCM so they can be restored on a different Windows computer. The backup password is not stored in the file and cannot be recovered if lost. Local administrator credentials are stored as scrypt hashes. Student initial CBT PINs are 0000, are stored as scrypt hashes, and must be changed on first login.
 
 Offline CBT package creation supports Examination, Test, Classwork and Assignment. Packages, assigned candidate lists, questions, answer keys, attempts and CBT results are saved locally. Candidate login and exam attempts do not require a cloud connection.
 
@@ -35,6 +35,6 @@ This is the first offline conversion stage, not yet a complete offline copy of e
 - Attendance, timetable, venue and teaching allocations.
 - Official academic assessments, score entry, grade calculation, result approval, publication and statement printing.
 - CMS, notice board, news, sample uploads and document issuer.
-- Encrypted backup/restore and USB transfer for all of the above records.
+- Encrypted backup/restore and USB transfer for all of the above records. The current encrypted backup/restore endpoint covers the local CBT database only; it does not yet include the full college-management modules or external files.
 
 Do not describe these remaining modules as offline-ready until their local persistence and offline tests are implemented.
