@@ -106,20 +106,23 @@ test('desktop first-run setup creates a persistent admin credential without a LA
       body: JSON.stringify({ regNo: 'RICHEST/BACKUP/001', name: 'Backup Test Candidate', courseOfStudy: 'CHEW', level: '100L' })
     });
     assert.equal(candidate.status, 201);
+    const backupPassword = 'RICHEST-USB-Backup-2026!';
     const backupResponse = await fetch(base + '/api/admin/backup', {
-      headers: { origin: 'null', authorization: 'Bearer ' + localSession.token }
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
+      body: JSON.stringify({ backupPassword })
     });
     assert.equal(backupResponse.status, 200);
     const backup = await backupResponse.json();
     assert.equal(backup.format, 'RICHEST_CBT_ENCRYPTED_BACKUP');
-    assert.equal(backup.algorithm, 'AES-256-GCM');
+    assert.equal(backup.algorithm, 'PBKDF2-SHA256+A256GCM');
+    assert.equal(backup.kdfIterations, 310000);
     assert.ok(backup.ciphertext);
     assert.equal(JSON.stringify(backup).includes('Backup Test Candidate'), false);
 
     const tampered = { ...backup, ciphertext: backup.ciphertext.slice(0, -4) + 'AAAA' };
     const rejectedRestore = await fetch(base + '/api/admin/restore', {
       method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
-      body: JSON.stringify(tampered)
+      body: JSON.stringify({ ...tampered, backupPassword })
     });
     assert.equal(rejectedRestore.status, 400);
     const unchanged = await fetch(base + '/api/admin/data', {
@@ -129,7 +132,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
 
     const restored = await fetch(base + '/api/admin/restore', {
       method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
-      body: JSON.stringify(backup)
+      body: JSON.stringify({ ...backup, backupPassword })
     });
     assert.equal(restored.status, 200);
     assert.equal((await restored.json()).candidates, 1);
