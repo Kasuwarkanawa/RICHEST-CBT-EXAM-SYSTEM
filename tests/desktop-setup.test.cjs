@@ -108,3 +108,78 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('offline CBT exam packages preserve every supported assessment type', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'richest-offline-package-'));
+  const dataDir = path.join(root, 'data');
+  const configFile = path.join(root, 'admin-config.json');
+  const port = await freePort();
+  const base = 'http://127.0.0.1:' + port;
+  const child = spawn(process.execPath, [path.join(repoRoot, 'server/index.cjs')], {
+    cwd: repoRoot,
+    env: {
+      ...process.env,
+      RICHEST_HOST: '127.0.0.1',
+      RICHEST_PORT: String(port),
+      RICHEST_DATA_DIR: dataDir,
+      RICHEST_ADMIN_CONFIG_FILE: configFile,
+      RICHEST_ADMIN_EMAIL: 'offline-admin@example.edu',
+      RICHEST_ADMIN_PASSWORD_HASH: '',
+      RICHEST_ALLOW_FILE_ORIGIN: '1'
+    },
+    stdio: 'ignore'
+  });
+  try {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      try { if ((await fetch(base + '/api/health')).ok) break; } catch {}
+      if (child.exitCode !== null) throw new Error('Offline service exited before package test.');
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const password = 'RICHEST-Offline-Admin-2026!';
+    const setup = await fetch(base + '/api/admin/setup', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' },
+      body: JSON.stringify({ email: 'offline-admin@example.edu', password })
+    });
+    assert.equal(setup.status, 201);
+    const login = await fetch(base + '/api/admin/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'offline-admin@example.edu', password })
+    });
+    assert.equal(login.status, 200);
+    const token = (await login.json()).token;
+    const candidate = await fetch(base + '/api/admin/candidates', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ regNo: 'RICHEST/OFF/001', name: 'Offline Candidate', courseOfStudy: 'CHEW', level: '100L' })
+    });
+    assert.equal(candidate.status, 201);
+    for (const kind of ['Examination', 'Test', 'Classwork', 'Assignment']) {
+      const response = await fetch(base + '/api/admin/exams', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+        body: JSON.stringify({
+          title: 'Offline ' + kind, course: 'CHEW', kind, duration: 30, passMark: 50,
+          questions: [{ text: 'Question?', options: ['A', 'B', 'C', 'D', 'E'], answer: 0 }],
+          assigned: ['RICHEST/OFF/001'], status: 'Published'
+        })
+      });
+      assert.equal(response.status, 201);
+      assert.equal((await response.json()).kind, kind);
+    }
+    const data = await fetch(base + '/api/admin/data', {
+      headers: { authorization: 'Bearer ' + token }
+    });
+    assert.equal(data.status, 200);
+    const saved = await data.json();
+    assert.equal(saved.exams.length, 4);
+    assert.ok(saved.exams.every(exam => exam.status === 'Published' && exam.questions.length === 1));
+  } finally {
+    child.kill('SIGTERM');
+    await Promise.race([
+      new Promise(resolve => child.once('exit', resolve)),
+      new Promise(resolve => setTimeout(resolve, 2000))
+    ]);
+    if (child.exitCode === null) child.kill('SIGKILL');
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
