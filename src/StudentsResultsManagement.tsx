@@ -62,7 +62,9 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
   return()=>{active=false;window.clearTimeout(timer);};
  },[query,studentId,token]);
  const course=courses.find(c=>c.id===courseId);
- const studentCourses=courses.filter(c=>c.is_active!==false&&(!selectedStudent?.courseOfStudy||c.name===selectedStudent.courseOfStudy));
+ const levelOptions=['100L','200L','300L'];
+ const levelCourseIds=new Set(subjects.filter(s=>s.is_active!==false&&s.level===level&&(s.academic_session==='All Sessions'||s.academic_session===selectedStudent?.session)).map(s=>s.course_id));
+ const studentCourses=courses.filter(c=>c.is_active!==false&&levelCourseIds.has(c.id)&&(!c.department||!selectedStudent?.department||String(c.department).trim().toLowerCase()===String(selectedStudent.department).trim().toLowerCase()));
  const availableSemesters=[...new Set(subjects.filter(s=>s.course_id===courseId&&s.level===level&&(s.academic_session==='All Sessions'||s.academic_session===selectedStudent?.session)&&s.is_active!==false).map(s=>s.semester).filter(Boolean))];
  useEffect(()=>{if(availableSemesters.length&&!availableSemesters.includes(semester)){setSemester(availableSemesters.includes('First Semester')?'First Semester':availableSemesters[0]);setSubjectId('');}},[courseId,level,studentId,availableSemesters.join('|'),semester]);
  const enrolledSubjectIds=Array.isArray(selectedStudent?.enrolledSubjectIds)?selectedStudent.enrolledSubjectIds:[];
@@ -109,8 +111,8 @@ function StudentResultEntry({token,students,courses,subjects,assessments,subject
     <label>Student Name<input value={selectedStudent.name||''} readOnly/></label>
     <label>Registration Number<input value={selectedStudent.regNo||''} readOnly/></label>
     <label>Department<input value={selectedStudent.department||''} readOnly/></label>
-    <label>Course<select value={courseId} onChange={e=>{setCourseId(e.target.value);setLevel('');setSubjectId('');resetScoreFields();}}><option value="">Select course</option>{studentCourses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-    <label>Level<select value={level} onChange={e=>{setLevel(e.target.value);setSubjectId('');resetScoreFields();}}><option value="">Select level</option>{[selectedStudent.level||'100L'].map(x=><option key={x}>{x}</option>)}</select></label>
+    <label>Level<select value={level} onChange={e=>{setLevel(e.target.value);setCourseId('');setSubjectId('');resetScoreFields();setNotice('');}}><option value="">Select level</option>{levelOptions.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+    <label>Course<select value={courseId} disabled={!level} onChange={e=>{setCourseId(e.target.value);setSubjectId('');resetScoreFields();setNotice('');}}><option value="">{level?'Select course for '+level:'Select level first'}</option>{studentCourses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     <label>Academic Session<input value={selectedStudent.session||'2025/2026'} readOnly/></label>
     <label>Semester<select value={semester} onChange={e=>{setSemester(e.target.value);setSubjectId('');resetScoreFields();}}>{(availableSemesters.length?availableSemesters:['First Semester','Second Semester']).map(x=><option key={x}>{x}</option>)}</select></label>
    </div>
