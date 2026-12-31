@@ -442,6 +442,15 @@ const server = http.createServer(async (req, res) => {
           if (['faculties','departments','courses','subjects','academicSessions'].includes(collection) && !code) return json(res, 400, { error: 'A unique code is required for this academic record.' });
           if (code && db[collection].some(x => String(x.code || '').toUpperCase() === code)) return json(res, 409, { error: 'This code already exists in the selected records.' });
           const record = { ...body, id: crypto.randomUUID(), name: name.slice(0,180), ...(code ? {code:code.slice(0,40)} : {}), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: body.status || 'ACTIVE' };
+          if (collection === 'cmsPosts') {
+            const content = String(body.content || '').trim();
+            const type = String(body.cmsType || 'NEWS').toUpperCase();
+            const status = String(body.status || 'DRAFT').toUpperCase();
+            if (!content) return json(res, 400, { error: 'A news or notice post must include its content.' });
+            if (!['NEWS','NOTICE','WARNING','EVENT','ANNOUNCEMENT'].includes(type)) return json(res, 400, { error: 'Invalid CMS post type.' });
+            if (!['DRAFT','PUBLISHED','ARCHIVED'].includes(status)) return json(res, 400, { error: 'Invalid CMS publication status.' });
+            record.content = content.slice(0, 12000); record.cmsType = type; record.status = status;
+          }
           if (collection === 'admissionsApplications') {
             const email = String(body.email || '').trim().toLowerCase();
             const phone = String(body.phone || '').trim();
@@ -528,6 +537,13 @@ const server = http.createServer(async (req, res) => {
             const status = String(body.paymentStatus ?? current.paymentStatus ?? 'PENDING').toUpperCase();
             if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status)) return json(res, 400, { error: 'Invalid payment status.' });
             next.amount = amount; next.paymentStatus = status;
+          }
+          if (collection === 'cmsPosts') {
+            const content = String(body.content ?? current.content ?? '').trim();
+            const type = String(body.cmsType ?? current.cmsType ?? 'NEWS').toUpperCase();
+            const status = String(body.status ?? current.status ?? 'DRAFT').toUpperCase();
+            if (!content || !['NEWS','NOTICE','WARNING','EVENT','ANNOUNCEMENT'].includes(type) || !['DRAFT','PUBLISHED','ARCHIVED'].includes(status)) return json(res, 400, { error: 'CMS post requires content, a valid post type and publication status.' });
+            next.content = content.slice(0, 12000); next.cmsType = type; next.status = status;
           }
           if (collection === 'admissionsApplications') {
             const email = String(body.email ?? current.email ?? '').trim().toLowerCase();
