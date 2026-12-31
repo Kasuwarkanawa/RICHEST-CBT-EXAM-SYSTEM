@@ -193,6 +193,14 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const paymentRecord = await payment.json();
     assert.equal(paymentRecord.amount, 45000);
     assert.equal(paymentRecord.paymentStatus, 'SUBMITTED');
+    const receiptPayload = Buffer.from('%PDF-1.4\\nRICHEST payment receipt\\n%%EOF').toString('base64');
+    const receiptUpload = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/receipt', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ fileName: 'payment-receipt.pdf', mimeType: 'application/pdf', dataBase64: receiptPayload }) });
+    assert.equal(receiptUpload.status, 201);
+    const receiptRead = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/receipt', { headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
+    assert.equal((await receiptRead.json()).dataBase64, receiptPayload);
+    const invalidReceipt = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/receipt', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ fileName: 'bad.pdf', mimeType: 'application/pdf', dataBase64: Buffer.from('not a PDF').toString('base64') }) });
+    assert.equal(invalidReceipt.status, 400);
+
     const attendance = await fetch(base + '/api/admin/college/attendanceRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'CHEW 100L Attendance', studentRegNo: 'RICHEST/REG/001', attendanceDate: '2026-12-31', attendanceStatus: 'PRESENT', courseId: courseRecord.id, level: '100L' }) });
     assert.equal(attendance.status, 201);
     const invalidAttendance = await fetch(base + '/api/admin/college/attendanceRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Invalid Attendance', studentRegNo: 'UNKNOWN', attendanceDate: '31-12-2026', attendanceStatus: 'PRESENT' }) });
