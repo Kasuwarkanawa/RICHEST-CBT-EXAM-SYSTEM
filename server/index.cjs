@@ -19,7 +19,9 @@ const loginFailures = new Map();
 const attemptTimers = new Map();
 const LOGIN_FAILURE_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const MAX_BODY = 25 * 1024 * 1024;
+const MAX_BODY = 100 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
+const DOCUMENT_MIMES = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
 const ALLOWED_ORIGINS = new Set(String(process.env.RICHEST_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean));
 const DEPLOYMENT_MODE = ['offline', 'online', 'both'].includes(process.env.RICHEST_MODE) ? process.env.RICHEST_MODE : 'both';
 
@@ -430,6 +432,57 @@ const server = http.createServer(async (req, res) => {
         return json(res, 405, { error: 'Unsupported academic result operation.' });
       }
       const collegePrefix = '/api/admin/college/';
+      const documentFileMatch = url.pathname.match(/^\/api\/admin\/college\/documentRecords\/([^/]+)\/file$/);
+      if (documentFileMatch) {
+        const recordId = decodeURIComponent(documentFileMatch[1]);
+        const record = db.documentRecords.find(x => x.id === recordId);
+        if (!record) return json(res, 404, { error: 'Document issuer record not found.' });
+        if (req.method === 'POST') {
+          const body = await readBody(req);
+          const mimeType = String(body.mimeType || '').toLowerCase();
+          const fileName = path.basename(String(body.fileName || 'document')).slice(0, 180);
+          const encoded = String(body.dataBase64 || '');
+          if (!DOCUMENT_MIMES.has(mimeType) || !fileName || !encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return json(res, 400, { error: 'Upload a PDF, JPG, PNG or WebP document.' });
+          const bytes = Buffer.from(encoded, 'base64');
+          if (!bytes.length || bytes.length > MAX_DOCUMENT_BYTES) return json(res, 413, { error: 'Document files must be no larger than 8 MB.' });
+          const validSignature = (mimeType === 'application/pdf' && bytes.subarray(0,5).toString() === '%PDF-') ||
+            (mimeType === 'image/png' && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+            (mimeType === 'image/jpeg' && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) ||
+            (mimeType === 'image/webp' && bytes.subarray(0,4).toString() === 'RIFF' && bytes.subarray(8,12).toString() === 'WEBP');
+          if (!validSignature) return json(res, 400, { error: 'The selected file content does not match its declared document type.' });
+          const storedName = crypto.randomUUID();
+          const directory = path.join(DATA_DIR, 'documents');
+          fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+          const destination = path.join(directory, storedName);
+          fs.writeFileSync(destination, bytes, { mode: 0o600, flag: 'wx' });
+          const previousFile = record.file?.storedName;
+          record.file = { fileName, mimeType, size: bytes.length, storedName, uploadedAt: new Date().toISOString() };
+          record.updatedAt = new Date().toISOString();
+          audit('document_file_uploaded', { documentId: record.id, fileName, size: bytes.length });
+          saveDb();
+          if (previousFile && /^[0-9a-f-]{36}$/i.test(previousFile)) {
+            try { fs.unlinkSync(path.join(directory, previousFile)); } catch {}
+          }
+          return json(res, 201, { ok: true, file: { fileName, mimeType, size: bytes.length, uploadedAt: record.file.uploadedAt } });
+        }
+        if (req.method === 'GET') {
+          if (!record.file?.storedName || !/^[0-9a-f-]{36}$/i.test(record.file.storedName)) return json(res, 404, { error: 'No file has been uploaded for this document.' });
+          const filePath = path.join(DATA_DIR, 'documents', record.file.storedName);
+          if (!fs.existsSync(filePath)) return json(res, 404, { error: 'The registered document file is missing from local storage.' });
+          return json(res, 200, { file: { fileName: record.file.fileName, mimeType: record.file.mimeType, size: record.file.size }, dataBase64: fs.readFileSync(filePath).toString('base64') });
+        }
+        if (req.method === 'DELETE') {
+          if (record.file?.storedName && /^[0-9a-f-]{36}$/i.test(record.file.storedName)) {
+            try { fs.unlinkSync(path.join(DATA_DIR, 'documents', record.file.storedName)); } catch {}
+          }
+          delete record.file;
+          record.updatedAt = new Date().toISOString();
+          audit('document_file_removed', { documentId: record.id });
+          saveDb();
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 405, { error: 'Unsupported document file operation.' });
+      }
       const collegeParts = url.pathname.startsWith(collegePrefix) ? url.pathname.slice(collegePrefix.length).split('/') : [];
       const collegeMatch = collegeParts.length ? [null, collegeParts[0], collegeParts[1]] : null;
       if (collegeMatch && collegeCollections.has(collegeMatch[1])) {
@@ -658,7 +711,18 @@ const server = http.createServer(async (req, res) => {
         const backupPassword = String(backupRequest.backupPassword || '');
         if (backupPassword.length < 12) return json(res, 400, { error: 'Choose a backup password with at least 12 characters. You will need this password on the other computer.' });
         persistAttempts();
-        const clear = JSON.stringify({ format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db });
+        const documentFiles = [];
+        for (const record of db.documentRecords || []) {
+          if (!record.file?.storedName) continue;
+          const storedName = String(record.file.storedName);
+          if (!/^[0-9a-f-]{36}$/i.test(storedName)) throw new Error('A stored document has an invalid local file reference.');
+          const filePath = path.join(DATA_DIR, 'documents', storedName);
+          if (!fs.existsSync(filePath)) throw new Error('A registered document file is missing. Resolve it before creating a full backup.');
+          const bytes = fs.readFileSync(filePath);
+          if (bytes.length > MAX_DOCUMENT_BYTES) throw new Error('A registered document exceeds the supported backup file size.');
+          documentFiles.push({ recordId: record.id, fileName: record.file.fileName, mimeType: record.file.mimeType, size: bytes.length, dataBase64: bytes.toString('base64') });
+        }
+        const clear = JSON.stringify({ format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db, documentFiles });
         const salt = crypto.randomBytes(16);
         const backupKey = crypto.pbkdf2Sync(backupPassword, salt, 310000, 32, 'sha256');
         const iv = crypto.randomBytes(12);
@@ -698,8 +762,15 @@ const server = http.createServer(async (req, res) => {
           return json(res, 400, { error: 'Backup authentication failed. The file is damaged or belongs to another RICHEST installation key. Existing records were not changed.' });
         }
         const incoming = restored?.database;
+        const incomingFiles = Array.isArray(restored?.documentFiles) ? restored.documentFiles : [];
         if (restored?.format !== 'RICHEST_LOCAL_SERVER_BACKUP' || restored?.version !== 1 || restored?.school !== SCHOOL || !incoming || incoming.school !== SCHOOL || !Array.isArray(incoming.candidates) || !Array.isArray(incoming.exams) || !Array.isArray(incoming.results) || !Array.isArray(incoming.audit) || !Array.isArray(incoming.attempts)) {
           return json(res, 400, { error: 'The decrypted backup has an invalid RICHEST database structure. Existing records were not changed.' });
+        }
+        const documentIds = new Set((incoming.documentRecords || []).map(x => x.id));
+        for (const asset of incomingFiles) {
+          if (!asset || !documentIds.has(asset.recordId) || !DOCUMENT_MIMES.has(String(asset.mimeType || '')) || typeof asset.dataBase64 !== 'string') return json(res, 400, { error: 'The encrypted backup contains an invalid document attachment. Existing records were not changed.' });
+          const bytes = Buffer.from(asset.dataBase64, 'base64');
+          if (!bytes.length || bytes.length > MAX_DOCUMENT_BYTES) return json(res, 400, { error: 'A backed-up document attachment is invalid or exceeds 8 MB. Existing records were not changed.' });
         }
         const previous = db;
         const previousAttempts = new Map(attempts);
@@ -717,8 +788,30 @@ const server = http.createServer(async (req, res) => {
         }
         for (const savedAttempt of db.attempts) if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
         try {
-          audit('encrypted_offline_backup_restored', { restoredAt: new Date().toISOString(), candidates: db.candidates.length, exams: db.exams.length });
-          saveDb();
+          const documentsDir = path.join(DATA_DIR, 'documents');
+          const stagedDocumentsDir = path.join(DATA_DIR, 'documents.restore-' + crypto.randomUUID());
+          fs.mkdirSync(stagedDocumentsDir, { recursive: true, mode: 0o700 });
+          for (const asset of incomingFiles) {
+            const bytes = Buffer.from(asset.dataBase64, 'base64');
+            const storedName = crypto.randomUUID();
+            fs.writeFileSync(path.join(stagedDocumentsDir, storedName), bytes, { mode: 0o600, flag: 'wx' });
+            const record = db.documentRecords.find(x => x.id === asset.recordId);
+            record.file = { fileName: path.basename(String(asset.fileName || 'document')).slice(0,180), mimeType: asset.mimeType, size: bytes.length, storedName, uploadedAt: new Date().toISOString() };
+          }
+          const oldDocumentsDir = documentsDir + '.previous-' + crypto.randomUUID();
+          let movedOldDocuments = false;
+          if (fs.existsSync(documentsDir)) { fs.renameSync(documentsDir, oldDocumentsDir); movedOldDocuments = true; }
+          try {
+            fs.renameSync(stagedDocumentsDir, documentsDir);
+            audit('encrypted_offline_backup_restored', { restoredAt: new Date().toISOString(), candidates: db.candidates.length, exams: db.exams.length, documentFiles: incomingFiles.length });
+            saveDb();
+            if (movedOldDocuments) fs.rmSync(oldDocumentsDir, { recursive: true, force: true });
+          } catch (restoreError) {
+            try { fs.rmSync(documentsDir, { recursive: true, force: true }); } catch {}
+            if (movedOldDocuments && fs.existsSync(oldDocumentsDir)) fs.renameSync(oldDocumentsDir, documentsDir);
+            try { fs.rmSync(stagedDocumentsDir, { recursive: true, force: true }); } catch {}
+            throw restoreError;
+          }
           for (const attempt of attempts.values()) scheduleAttempt(attempt);
         } catch (error) {
           db = previous;
