@@ -31,7 +31,7 @@ if (REQUIRE_DB_ENCRYPTION && DB_ENCRYPTION_KEY.length !== 32) {
 }
 let needsEncryptionMigration = false;
 function emptyDatabase() {
-  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [] };
+  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [], faculties: [], departments: [], courses: [], subjects: [], academicSessions: [], students: [], staff: [], financeRecords: [], attendanceRecords: [], timetableRecords: [], documentRecords: [], cmsPosts: [] };
 }
 function readDb() {
   if (!fs.existsSync(DB_FILE)) return emptyDatabase();
@@ -63,6 +63,9 @@ function readDb() {
 let db = readDb();
 db.school = SCHOOL;
 if (!Array.isArray(db.attempts)) db.attempts = [];
+for (const collection of ['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']) {
+  if (!Array.isArray(db[collection])) db[collection] = [];
+}
 if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
 if (!Array.isArray(db.alerts)) db.alerts = [];
 for (const savedAttempt of db.attempts) {
@@ -335,6 +338,54 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
+      const collegeCollections = new Set(['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']);
+      if (req.method === 'GET' && url.pathname === '/api/admin/college-data') {
+        return json(res, 200, { faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, students: db.students, staff: db.staff, financeRecords: db.financeRecords, attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts });
+      }
+      const collegeMatch = url.pathname.match(/^\\/api\\/admin\\/college\\/([a-zA-Z]+)(?:\\/([^/]+))?$/);
+      if (collegeMatch && collegeCollections.has(collegeMatch[1])) {
+        const collection = collegeMatch[1]; const id = collegeMatch[2] ? decodeURIComponent(collegeMatch[2]) : '';
+        if (req.method === 'POST' && !id) {
+          const body = await readBody(req);
+          const name = String(body.name || body.fullName || body.title || '').trim();
+          const code = String(body.code || '').trim().toUpperCase();
+          if (!name) return json(res, 400, { error: 'A name or title is required.' });
+          if (['faculties','departments','courses','subjects','academicSessions'].includes(collection) && !code) return json(res, 400, { error: 'A unique code is required for this academic record.' });
+          if (code && db[collection].some(x => String(x.code || '').toUpperCase() === code)) return json(res, 409, { error: 'This code already exists in the selected records.' });
+          const record = { ...body, id: crypto.randomUUID(), name: name.slice(0,180), ...(code ? {code:code.slice(0,40)} : {}), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: body.status || 'ACTIVE' };
+          if (collection === 'students') {
+            const regNo = String(body.regNo || '').trim().toUpperCase();
+            if (!regNo) return json(res, 400, { error: 'Student registration number is required.' });
+            if (db.students.some(x => String(x.regNo).toUpperCase() === regNo) || db.candidates.some(x => x.regNo === regNo)) return json(res, 409, { error: 'This student registration number already exists.' });
+            record.regNo = regNo;
+            record.level = String(body.level || '100L');
+            record.departmentId = String(body.departmentId || '');
+            record.courseId = String(body.courseId || '');
+            record.pinResetRequired = true;
+            Object.assign(record, createCandidatePinRecord('0000'));
+          }
+          db[collection].push(record); audit('college_record_created', { collection, id: record.id }); saveDb();
+          const safe = collection === 'students' ? (({pinSalt,pinHash,...rest})=>rest)(record) : record;
+          return json(res, 201, safe);
+        }
+        if (req.method === 'PUT' && id) {
+          const body = await readBody(req); const index = db[collection].findIndex(x => x.id === id);
+          if (index < 0) return json(res, 404, { error: 'College record not found.' });
+          const current = db[collection][index]; const next = { ...current, ...body, id: current.id, updatedAt: new Date().toISOString() };
+          if (collection === 'students' && body.regNo && String(body.regNo).trim().toUpperCase() !== current.regNo) return json(res, 409, { error: 'Student registration numbers cannot be changed after creation.' });
+          db[collection][index] = next; audit('college_record_updated', { collection, id }); saveDb();
+          const safe = collection === 'students' ? (({pinSalt,pinHash,...rest})=>rest)(next) : next;
+          return json(res, 200, safe);
+        }
+        if (req.method === 'DELETE' && id) {
+          const index = db[collection].findIndex(x => x.id === id);
+          if (index < 0) return json(res, 404, { error: 'College record not found.' });
+          if (collection === 'students' && (db.results.some(x => x.regNo === db[collection][index].regNo) || [...attempts.values()].some(x => x.regNo === db[collection][index].regNo))) return json(res, 409, { error: 'Student has CBT history and cannot be deleted.' });
+          db[collection].splice(index, 1); audit('college_record_deleted', { collection, id }); saveDb();
+          return json(res, 200, { ok: true, id });
+        }
+        return json(res, 405, { error: 'Unsupported college record operation.' });
+      }
       if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates.map(safeCandidate), exams: db.exams.map(safeExam), results: db.results, gradeBands: db.gradeBands, alerts: db.alerts, attempts: [...attempts.values()].map(a => ({ id: a.id, regNo: a.regNo, examId: a.examId, status: a.status || (a.submitted ? 'submitted' : 'active'), startedAt: a.startedAt, endsAt: a.endsAt, lastSeenAt: a.lastSeenAt || null, activity: (a.activity || []).slice(-30) })), audit: db.audit.slice(0, 200) });
       if (req.method === 'PUT' && url.pathname === '/api/admin/settings/grades') {
         const body = await readBody(req);
