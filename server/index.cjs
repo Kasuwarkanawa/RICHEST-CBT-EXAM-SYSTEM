@@ -31,7 +31,7 @@ if (REQUIRE_DB_ENCRYPTION && DB_ENCRYPTION_KEY.length !== 32) {
 }
 let needsEncryptionMigration = false;
 function emptyDatabase() {
-  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [], faculties: [], departments: [], courses: [], subjects: [], academicSessions: [], students: [], staff: [], financeRecords: [], attendanceRecords: [], timetableRecords: [], documentRecords: [], cmsPosts: [], academicResults: [] };
+  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [], faculties: [], departments: [], courses: [], subjects: [], academicSessions: [], admissionsApplications: [], students: [], staff: [], financeRecords: [], attendanceRecords: [], timetableRecords: [], documentRecords: [], cmsPosts: [], academicResults: [] };
 }
 function readDb() {
   if (!fs.existsSync(DB_FILE)) return emptyDatabase();
@@ -63,7 +63,7 @@ function readDb() {
 let db = readDb();
 db.school = SCHOOL;
 if (!Array.isArray(db.attempts)) db.attempts = [];
-for (const collection of ['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
+for (const collection of ['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
   if (!Array.isArray(db[collection])) db[collection] = [];
 }
 if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
@@ -338,7 +338,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
-      const collegeCollections = new Set(['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']);
+      const collegeCollections = new Set(['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']);
       if (req.method === 'GET' && url.pathname === '/api/admin/college-data') {
         return json(res, 200, { faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, students: db.students, staff: db.staff, financeRecords: db.financeRecords, attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults });
       }
@@ -442,6 +442,17 @@ const server = http.createServer(async (req, res) => {
           if (['faculties','departments','courses','subjects','academicSessions'].includes(collection) && !code) return json(res, 400, { error: 'A unique code is required for this academic record.' });
           if (code && db[collection].some(x => String(x.code || '').toUpperCase() === code)) return json(res, 409, { error: 'This code already exists in the selected records.' });
           const record = { ...body, id: crypto.randomUUID(), name: name.slice(0,180), ...(code ? {code:code.slice(0,40)} : {}), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: body.status || 'ACTIVE' };
+          if (collection === 'admissionsApplications') {
+            const email = String(body.email || '').trim().toLowerCase();
+            const phone = String(body.phone || '').trim();
+            const applicationNo = String(body.applicationNo || ('RICHEST-APP-' + new Date().getFullYear() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase())).trim().toUpperCase();
+            const status = String(body.admissionStatus || 'PENDING').toUpperCase();
+            if (!email || !/^\S+@\S+\.\S+$/.test(email) || !phone || !String(body.courseId || '').trim()) return json(res, 400, { error: 'Admission application requires a valid email, phone number and selected programme.' });
+            if (!db.courses.some(x => x.id === String(body.courseId))) return json(res, 400, { error: 'Select an existing programme.' });
+            if (!['PENDING','UNDER_REVIEW','APPROVED','REJECTED','CONVERTED'].includes(status)) return json(res, 400, { error: 'Invalid admission application status.' });
+            if (db.admissionsApplications.some(x => String(x.applicationNo || '').toUpperCase() === applicationNo)) return json(res, 409, { error: 'This application number already exists.' });
+            record.email = email; record.phone = phone; record.applicationNo = applicationNo; record.admissionStatus = status;
+          }
           if (collection === 'staff') {
             const staffNo = String(body.staffNo || '').trim().toUpperCase();
             const email = String(body.email || '').trim().toLowerCase();
@@ -517,6 +528,15 @@ const server = http.createServer(async (req, res) => {
             const status = String(body.paymentStatus ?? current.paymentStatus ?? 'PENDING').toUpperCase();
             if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status)) return json(res, 400, { error: 'Invalid payment status.' });
             next.amount = amount; next.paymentStatus = status;
+          }
+          if (collection === 'admissionsApplications') {
+            const email = String(body.email ?? current.email ?? '').trim().toLowerCase();
+            const phone = String(body.phone ?? current.phone ?? '').trim();
+            const status = String(body.admissionStatus ?? current.admissionStatus ?? 'PENDING').toUpperCase();
+            const courseId = String(body.courseId ?? current.courseId ?? '');
+            if (!email || !/^\S+@\S+\.\S+$/.test(email) || !phone || !db.courses.some(x => x.id === courseId)) return json(res, 400, { error: 'Admission application requires a valid email, phone number and programme.' });
+            if (!['PENDING','UNDER_REVIEW','APPROVED','REJECTED','CONVERTED'].includes(status)) return json(res, 400, { error: 'Invalid admission application status.' });
+            next.email = email; next.phone = phone; next.courseId = courseId; next.admissionStatus = status;
           }
           if (collection === 'staff') {
             const staffNo = String(body.staffNo ?? current.staffNo ?? '').trim().toUpperCase();
