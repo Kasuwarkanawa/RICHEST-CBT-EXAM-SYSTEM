@@ -363,6 +363,22 @@ const server = http.createServer(async (req, res) => {
             record.staffNo = staffNo;
             record.email = email;
           }
+          if (collection === 'attendanceRecords') {
+            const regNo = String(body.studentRegNo || '').trim().toUpperCase();
+            const date = String(body.attendanceDate || '').trim();
+            const status = String(body.attendanceStatus || 'PRESENT').toUpperCase();
+            if (!regNo || !date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return json(res, 400, { error: 'A valid student and attendance date are required.' });
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo)) return json(res, 400, { error: 'Student record not found.' });
+            if (!['PRESENT','ABSENT','LATE','EXCUSED'].includes(status)) return json(res, 400, { error: 'Invalid attendance status.' });
+            record.studentRegNo = regNo; record.attendanceDate = date; record.attendanceStatus = status;
+          }
+          if (collection === 'timetableRecords') {
+            const start = String(body.startTime || ''); const end = String(body.endTime || '');
+            if (!body.courseId || !db.courses.some(x => x.id === body.courseId)) return json(res, 400, { error: 'Select a valid course for this timetable entry.' });
+            if (!['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].includes(String(body.dayOfWeek || ''))) return json(res, 400, { error: 'Select a valid timetable day.' });
+            if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end) || end <= start) return json(res, 400, { error: 'Enter a valid timetable start and end time.' });
+            record.startTime = start; record.endTime = end;
+          }
           if (collection === 'financeRecords') {
             const amount = Number(body.amount);
             if (!Number.isFinite(amount) || amount <= 0) return json(res, 400, { error: 'A valid payment amount greater than zero is required.' });
@@ -393,6 +409,21 @@ const server = http.createServer(async (req, res) => {
           const body = await readBody(req); const index = db[collection].findIndex(x => x.id === id);
           if (index < 0) return json(res, 404, { error: 'College record not found.' });
           const current = db[collection][index]; const next = { ...current, ...body, id: current.id, updatedAt: new Date().toISOString() };
+          if (collection === 'attendanceRecords') {
+            const regNo = String(body.studentRegNo ?? current.studentRegNo ?? '').trim().toUpperCase();
+            const date = String(body.attendanceDate ?? current.attendanceDate ?? '').trim();
+            const status = String(body.attendanceStatus ?? current.attendanceStatus ?? 'PRESENT').toUpperCase();
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !['PRESENT','ABSENT','LATE','EXCUSED'].includes(status)) return json(res, 400, { error: 'Attendance requires a valid student, date and status.' });
+            next.studentRegNo = regNo; next.attendanceDate = date; next.attendanceStatus = status;
+          }
+          if (collection === 'timetableRecords') {
+            const courseId = String(body.courseId ?? current.courseId ?? '');
+            const day = String(body.dayOfWeek ?? current.dayOfWeek ?? '');
+            const start = String(body.startTime ?? current.startTime ?? '');
+            const end = String(body.endTime ?? current.endTime ?? '');
+            if (!db.courses.some(x => x.id === courseId) || !['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].includes(day) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end) || end <= start) return json(res, 400, { error: 'Timetable requires a valid course, day and time range.' });
+            next.courseId = courseId; next.dayOfWeek = day; next.startTime = start; next.endTime = end;
+          }
           if (collection === 'financeRecords') {
             const amount = Number(body.amount ?? current.amount);
             if (!Number.isFinite(amount) || amount <= 0) return json(res, 400, { error: 'A valid payment amount greater than zero is required.' });
