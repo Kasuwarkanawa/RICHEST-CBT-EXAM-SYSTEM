@@ -31,7 +31,7 @@ if (REQUIRE_DB_ENCRYPTION && DB_ENCRYPTION_KEY.length !== 32) {
 }
 let needsEncryptionMigration = false;
 function emptyDatabase() {
-  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [], faculties: [], departments: [], courses: [], subjects: [], academicSessions: [], students: [], staff: [], financeRecords: [], attendanceRecords: [], timetableRecords: [], documentRecords: [], cmsPosts: [] };
+  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [], faculties: [], departments: [], courses: [], subjects: [], academicSessions: [], students: [], staff: [], financeRecords: [], attendanceRecords: [], timetableRecords: [], documentRecords: [], cmsPosts: [], academicResults: [] };
 }
 function readDb() {
   if (!fs.existsSync(DB_FILE)) return emptyDatabase();
@@ -63,7 +63,7 @@ function readDb() {
 let db = readDb();
 db.school = SCHOOL;
 if (!Array.isArray(db.attempts)) db.attempts = [];
-for (const collection of ['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']) {
+for (const collection of ['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
   if (!Array.isArray(db[collection])) db[collection] = [];
 }
 if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
@@ -340,7 +340,78 @@ const server = http.createServer(async (req, res) => {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
       const collegeCollections = new Set(['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']);
       if (req.method === 'GET' && url.pathname === '/api/admin/college-data') {
-        return json(res, 200, { faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, students: db.students, staff: db.staff, financeRecords: db.financeRecords, attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts });
+        return json(res, 200, { faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, students: db.students, staff: db.staff, financeRecords: db.financeRecords, attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults });
+      }
+      if (url.pathname === '/api/admin/academic-results' || url.pathname.startsWith('/api/admin/academic-results/')) {
+        const parts = url.pathname.split('/').filter(Boolean);
+        const id = parts[3] || '';
+        const session = auth(req);
+        const gradeFor = total => total >= 70 ? ['A',5,'Excellent'] : total >= 60 ? ['B',4,'Very Good'] : total >= 50 ? ['C',3,'Good'] : total >= 45 ? ['D',2,'Pass'] : total >= 40 ? ['E',1,'Pass'] : ['F',0,'Fail'];
+        const calculate = (ca, exam, subject) => {
+          const total = ca + exam; const [grade, point, remark] = gradeFor(total);
+          const creditUnits = Number(subject.creditUnits || subject.creditUnit || 1);
+          return { ca, exam, total, grade, gradePoint: point, creditUnits: Number.isFinite(creditUnits) && creditUnits > 0 ? creditUnits : 1, remark };
+        };
+        if (req.method === 'GET' && !id) {
+          const regNo = String(url.searchParams.get('regNo') || '').trim().toUpperCase();
+          const rows = db.academicResults.filter(x => !regNo || x.regNo === regNo);
+          const approved = rows.filter(x => x.status === 'APPROVED');
+          const units = approved.reduce((sum,x)=>sum+Number(x.creditUnits||1),0);
+          const weighted = approved.reduce((sum,x)=>sum+Number(x.gradePoint||0)*Number(x.creditUnits||1),0);
+          return json(res, 200, { results: rows, summary: { approvedCourses: approved.length, totalCreditUnits: units, gpa: units ? Math.round(weighted/units*100)/100 : 0 } });
+        }
+        if (req.method === 'POST' && !id) {
+          const body = await readBody(req);
+          const regNo = String(body.regNo || '').trim().toUpperCase();
+          const student = db.students.find(x => String(x.regNo || '').toUpperCase() === regNo);
+          const subject = db.subjects.find(x => x.id === String(body.subjectId || ''));
+          const course = db.courses.find(x => x.id === String(body.courseId || ''));
+          const ca = Number(body.ca); const exam = Number(body.exam);
+          if (!student || !subject || !course) return json(res, 400, { error: 'Select an existing student, course and subject.' });
+          if (student.courseId && student.courseId !== course.id) return json(res, 400, { error: 'The selected course does not match the student academic record.' });
+          if (subject.courseId && subject.courseId !== course.id) return json(res, 400, { error: 'The selected subject does not belong to the selected course.' });
+          if (!Number.isFinite(ca) || ca < 0 || ca > 30 || !Number.isFinite(exam) || exam < 0 || exam > 70) return json(res, 400, { error: 'C/A must be 0–30 and Semester Exam must be 0–70.' });
+          const level = String(body.level || student.level || '').trim();
+          const semester = String(body.semester || '').trim();
+          const academicSession = String(body.session || student.session || '').trim();
+          if (!level || !semester || !academicSession) return json(res, 400, { error: 'Level, semester and academic session are required.' });
+          const duplicate = db.academicResults.find(x => x.regNo === regNo && x.subjectId === subject.id && x.level === level && x.semester === semester && x.session === academicSession);
+          if (duplicate) return json(res, 409, { error: 'A result already exists for this student, subject, level, semester and session. Edit the existing result.' });
+          const scores = calculate(ca, exam, subject);
+          const record = { id: crypto.randomUUID(), regNo, studentName: student.name, courseId: course.id, courseName: course.name, subjectId: subject.id, subjectCode: subject.code || '', subjectTitle: subject.name, level, semester, session: academicSession, ...scores, status: 'DRAFT', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+          db.academicResults.push(record); audit('academic_result_created', { resultId: record.id, regNo, subjectId: subject.id }); saveDb();
+          return json(res, 201, record);
+        }
+        if (req.method === 'PUT' && id && parts.length === 4) {
+          const body = await readBody(req); const record = db.academicResults.find(x => x.id === id);
+          if (!record) return json(res, 404, { error: 'Academic result not found.' });
+          if (record.status !== 'DRAFT' && record.status !== 'REJECTED') return json(res, 409, { error: 'Only draft or rejected results can be edited.' });
+          const ca = Number(body.ca); const exam = Number(body.exam);
+          if (!Number.isFinite(ca) || ca < 0 || ca > 30 || !Number.isFinite(exam) || exam < 0 || exam > 70) return json(res, 400, { error: 'C/A must be 0–30 and Semester Exam must be 0–70.' });
+          const subject = db.subjects.find(x => x.id === record.subjectId);
+          Object.assign(record, calculate(ca, exam, subject || {}), { status: 'DRAFT', updatedAt: new Date().toISOString() });
+          audit('academic_result_updated', { resultId: id, regNo: record.regNo }); saveDb(); return json(res, 200, record);
+        }
+        if (req.method === 'POST' && id && parts.length === 5 && parts[4] === 'submit') {
+          const record = db.academicResults.find(x => x.id === id);
+          if (!record) return json(res, 404, { error: 'Academic result not found.' });
+          if (!['DRAFT','REJECTED'].includes(record.status)) return json(res, 409, { error: 'This result cannot be submitted in its current status.' });
+          record.status = 'PENDING_APPROVAL'; record.submittedAt = new Date().toISOString(); record.updatedAt = record.submittedAt;
+          audit('academic_result_submitted', { resultId: id, regNo: record.regNo }); saveDb(); return json(res, 200, record);
+        }
+        if (req.method === 'POST' && id && parts.length === 5 && ['approve','reject'].includes(parts[4])) {
+          const record = db.academicResults.find(x => x.id === id);
+          if (!record) return json(res, 404, { error: 'Academic result not found.' });
+          if (record.status !== 'PENDING_APPROVAL') return json(res, 409, { error: 'Only results awaiting approval can be processed.' });
+          const body = await readBody(req);
+          record.status = parts[4] === 'approve' ? 'APPROVED' : 'REJECTED';
+          record.approvedAt = parts[4] === 'approve' ? new Date().toISOString() : null;
+          record.approvedBy = parts[4] === 'approve' ? String(session?.email || 'local-admin') : null;
+          record.rejectionReason = parts[4] === 'reject' ? String(body.reason || '').slice(0,500) : '';
+          record.updatedAt = new Date().toISOString();
+          audit(parts[4] === 'approve' ? 'academic_result_approved' : 'academic_result_rejected', { resultId: id, regNo: record.regNo }); saveDb(); return json(res, 200, record);
+        }
+        return json(res, 405, { error: 'Unsupported academic result operation.' });
       }
       const collegePrefix = '/api/admin/college/';
       const collegeParts = url.pathname.startsWith(collegePrefix) ? url.pathname.slice(collegePrefix.length).split('/') : [];
