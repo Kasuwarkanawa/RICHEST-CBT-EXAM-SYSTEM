@@ -153,6 +153,10 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.departments.length, 1);
     assert.equal(restoredCollege.courses.length, 1);
     assert.equal(restoredCollege.students.length, 1);
+    const protectedDepartmentDelete = await fetch(base + '/api/admin/college/departments/' + encodeURIComponent(departmentRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
+    assert.equal(protectedDepartmentDelete.status, 409);
+    const protectedCourseDelete = await fetch(base + '/api/admin/college/courses/' + encodeURIComponent(courseRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
+    assert.equal(protectedCourseDelete.status, 409);
   } finally {
     child.kill('SIGTERM');
     await Promise.race([
