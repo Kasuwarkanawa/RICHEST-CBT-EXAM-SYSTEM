@@ -161,6 +161,33 @@ function auth(req) {
   if (!session || session.expiresAt < Date.now()) { if (token) sessions.delete(token); return null; }
   return session;
 }
+function createCandidatePinRecord(pin = '0000') {
+  const salt = crypto.randomBytes(16);
+  return {
+    pinSalt: salt.toString('hex'),
+    pinHash: crypto.scryptSync(String(pin), salt, 64).toString('hex'),
+    pinResetRequired: true
+  };
+}
+function candidatePinMatches(candidate, pin) {
+  if (!candidate || !/^\d{4}$/.test(String(pin || ''))) return false;
+  if (!candidate.pinSalt || !candidate.pinHash) return String(pin) === '0000';
+  try {
+    const expected = Buffer.from(candidate.pinHash, 'hex');
+    const actual = crypto.scryptSync(String(pin), Buffer.from(candidate.pinSalt, 'hex'), expected.length);
+    return expected.length > 0 && crypto.timingSafeEqual(actual, expected);
+  } catch { return false; }
+}
+function safeCandidate(candidate) {
+  if (!candidate) return null;
+  const { pinSalt, pinHash, ...publicRecord } = candidate;
+  return publicRecord;
+}
+function ensureCandidatePin(candidate) {
+  return candidate && candidate.pinHash && candidate.pinSalt
+    ? candidate
+    : { ...candidate, ...createCandidatePinRecord('0000') };
+}
 function cleanQuestion(q) {
   if (!q || typeof q.text !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6) return null;
   if (!q.options.every(x => typeof x === 'string' && x.trim())) return null;
@@ -230,7 +257,7 @@ const server = http.createServer(async (req, res) => {
       if (!auth(req)) return json(res, 401, { error: 'Administrator sign-in required before importing offline CBT data.' });
       const body = await readBody(req);
       if (body.format !== 'RICHEST_CBT_OFFLINE_DATA' || body.version !== 1 || body.school !== SCHOOL || !Array.isArray(body.candidates) || !Array.isArray(body.exams)) return json(res, 400, { error: 'Invalid RICHEST offline data package or school identity mismatch.' });
-      const incomingCandidates = body.candidates.filter(c => c && typeof c.regNo === 'string' && c.regNo.trim() && typeof c.name === 'string' && c.name.trim()).map(c => ({ ...c, regNo: c.regNo.trim().toUpperCase(), department: String(c.department || c.courseOfStudy || ''), courseOfStudy: String(c.courseOfStudy || c.department || ''), level: String(c.level || ''), session: String(c.session || ''), academicYear: String(c.academicYear || ''), photo: String(c.photo || '') }));
+      const incomingCandidates = body.candidates.filter(c => c && typeof c.regNo === 'string' && c.regNo.trim() && typeof c.name === 'string' && c.name.trim()).map(c => ensureCandidatePin({ ...c, regNo: c.regNo.trim().toUpperCase(), department: String(c.department || c.courseOfStudy || ''), courseOfStudy: String(c.courseOfStudy || c.department || ''), level: String(c.level || ''), session: String(c.session || ''), academicYear: String(c.academicYear || ''), photo: String(c.photo || '') }));
       const incomingExams = body.exams.filter(e => e && typeof e.id === 'string' && /^[0-9a-f-]{36}$/i.test(e.id) && e.status === 'Published' && Array.isArray(e.questions) && Array.isArray(e.assigned)).map(e => ({ ...e, questions: e.questions.map(cleanQuestion).filter(Boolean), assigned: e.assigned.map(x => String(x).trim().toUpperCase()) })).filter(e => e.questions.length > 0 && e.assigned.length > 0);
       const candidateMap = new Map(db.candidates.map(c => [c.regNo, c]));
       for (const c of incomingCandidates) candidateMap.set(c.regNo, c);
@@ -301,7 +328,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/admin/')) {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
-      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams, results: db.results, gradeBands: db.gradeBands, alerts: db.alerts, attempts: [...attempts.values()].map(a => ({ id: a.id, regNo: a.regNo, examId: a.examId, status: a.status || (a.submitted ? 'submitted' : 'active'), startedAt: a.startedAt, endsAt: a.endsAt, lastSeenAt: a.lastSeenAt || null, activity: (a.activity || []).slice(-30) })), audit: db.audit.slice(0, 200) });
+      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates.map(safeCandidate), exams: db.exams.map(safeExam), results: db.results, gradeBands: db.gradeBands, alerts: db.alerts, attempts: [...attempts.values()].map(a => ({ id: a.id, regNo: a.regNo, examId: a.examId, status: a.status || (a.submitted ? 'submitted' : 'active'), startedAt: a.startedAt, endsAt: a.endsAt, lastSeenAt: a.lastSeenAt || null, activity: (a.activity || []).slice(-30) })), audit: db.audit.slice(0, 200) });
       if (req.method === 'PUT' && url.pathname === '/api/admin/settings/grades') {
         const body = await readBody(req);
         if (!Array.isArray(body.gradeBands) || body.gradeBands.length > 6) return json(res, 400, { error: 'Grade scale must contain no more than six grade bands.' });
@@ -370,7 +397,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req); const regNo = String(body.regNo || '').trim().toUpperCase();
         if (!regNo || !String(body.name || '').trim()) return json(res, 400, { error: 'Registration number and candidate name are required.' });
         if (db.candidates.some(c => c.regNo === regNo)) return json(res, 409, { error: 'Registration number already exists.' });
-        const candidate = { regNo, name: String(body.name).trim().slice(0, 160), department: String(body.department || body.courseOfStudy || '').slice(0, 120), courseOfStudy: String(body.courseOfStudy || body.department || '').slice(0, 120), level: String(body.level || '').slice(0, 40), session: String(body.session || '').slice(0, 40), academicYear: String(body.academicYear || '').slice(0, 40), photo: typeof body.photo === 'string' && body.photo.length <= 500000 ? body.photo : '' };
+        const candidate = { regNo, name: String(body.name).trim().slice(0, 160), department: String(body.department || body.courseOfStudy || '').slice(0, 120), courseOfStudy: String(body.courseOfStudy || body.department || '').slice(0, 120), level: String(body.level || '').slice(0, 40), session: String(body.session || '').slice(0, 40), academicYear: String(body.academicYear || '').slice(0, 40), photo: typeof body.photo === 'string' && body.photo.length <= 500000 ? body.photo : '', ...createCandidatePinRecord('0000') };
         db.candidates.push(candidate); audit('candidate_created', { regNo }); saveDb(); return json(res, 201, candidate);
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/results') {
@@ -476,7 +503,7 @@ const server = http.createServer(async (req, res) => {
       const lookupBody = req.method === 'POST' ? await readBody(req) : {};
       const regNo = String(lookupBody.registrationNumber || url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
       const password = String(lookupBody.password || url.searchParams.get('password') || '');
-      if (!regNo || password !== regNo) return json(res, 401, { error: 'Username and password must both be your registration number.' });
+      if (!regNo || (req.method === 'POST' ? !candidatePinMatches(db.candidates.find(c => c.regNo === regNo), password) : password !== regNo)) return json(res, 401, { error: req.method === 'POST' ? 'Invalid registration number or 4-digit student PIN.' : 'Candidate recovery identity is invalid.' });
       const candidate = db.candidates.find(c => c.regNo === regNo && (
         req.method === 'POST' ||
         (String(c.session || '').trim().toLowerCase() === String(url.searchParams.get('session') || '').trim().toLowerCase() &&
@@ -486,7 +513,23 @@ const server = http.createServer(async (req, res) => {
       ));
       if (!candidate) return json(res, 404, { error: 'Candidate details did not match the official registration record.' });
       const exams = db.exams.filter(e => e.status === 'Published' && e.assigned.includes(regNo)).map(sendCandidateExam);
-      return json(res, 200, { candidate, exams });
+      return json(res, 200, { candidate: safeCandidate(candidate), exams });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/candidate/pin/change') {
+      const body = await readBody(req);
+      const regNo = String(body.registrationNumber || '').trim().toUpperCase();
+      const candidate = db.candidates.find(c => c.regNo === regNo);
+      const currentPin = String(body.currentPin || '');
+      const newPin = String(body.newPin || '');
+      if (!candidate || !candidatePinMatches(candidate, currentPin)) return json(res, 401, { error: 'Registration number or current student PIN is incorrect.' });
+      if (!/^\d{4}$/.test(newPin) || newPin === currentPin) return json(res, 400, { error: 'Choose a new 4-digit PIN that is different from the current PIN.' });
+      const salt = crypto.randomBytes(16);
+      candidate.pinSalt = salt.toString('hex');
+      candidate.pinHash = crypto.scryptSync(newPin, salt, 64).toString('hex');
+      candidate.pinResetRequired = false;
+      audit('offline_student_pin_changed', { regNo }); saveDb();
+      const exams = db.exams.filter(e => e.status === 'Published' && e.assigned.includes(regNo)).map(sendCandidateExam);
+      return json(res, 200, { candidate: safeCandidate(candidate), exams });
     }
     if (req.method === 'GET' && url.pathname === '/api/candidate/exams') {
       const regNo = String(url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
@@ -495,7 +538,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/candidate/attempt/start') {
       const body = await readBody(req); const regNo = String(body.registrationNumber || '').trim().toUpperCase();
-      if (!regNo || String(body.password || '') !== regNo) return json(res, 401, { error: 'Username and password must both be your registration number.' });
+      if (!regNo) return json(res, 401, { error: 'Enter your registration number and 4-digit student PIN.' });
+      const candidatePinValid = candidatePinMatches(db.candidates.find(c => c.regNo === regNo), String(body.password || ''));
+      if (!candidatePinValid) return json(res, 401, { error: 'Invalid registration number or 4-digit student PIN.' });
       const identityMatches = db.candidates.some(c => c.regNo === regNo &&
         String(c.session || '').trim().toLowerCase() === String(body.session || '').trim().toLowerCase() &&
         String(c.academicYear || '').trim().toLowerCase() === String(body.academicYear || '').trim().toLowerCase() &&
