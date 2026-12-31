@@ -173,7 +173,13 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(invalidAdmission.status, 400);
     const issuedDocumentResponse = await fetch(base + '/api/admin/college/documentRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Student Statement', studentRegNo: 'RICHEST/REG/001', documentType: 'Statement of Result', issueStatus: 'ISSUED', reference: 'DOC-001' }) });
     assert.equal(issuedDocumentResponse.status, 201);
-    assert.equal((await issuedDocumentResponse.json()).issueStatus, 'ISSUED');
+    const issuedDocument = await issuedDocumentResponse.json();
+    assert.equal(issuedDocument.issueStatus, 'ISSUED');
+    const pdfPayload = Buffer.from('%PDF-1.4\\nRICHEST offline document\\n%%EOF').toString('base64');
+    const fileUpload = await fetch(base + '/api/admin/college/documentRecords/' + issuedDocument.id + '/file', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ fileName: 'statement.pdf', mimeType: 'application/pdf', dataBase64: pdfPayload }) });
+    assert.equal(fileUpload.status, 201);
+    const fileRead = await fetch(base + '/api/admin/college/documentRecords/' + issuedDocument.id + '/file', { headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
+    assert.equal((await fileRead.json()).dataBase64, pdfPayload);
     const invalidDocument = await fetch(base + '/api/admin/college/documentRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Invalid Document', studentRegNo: 'MISSING', documentType: 'Certificate' }) });
     assert.equal(invalidDocument.status, 400);
     const staff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Offline Staff Member', staffNo: 'RICHEST-ST-001', email: 'staff1@richest.local', designation: 'Lecturer', departmentId: departmentRecord.id }) });
