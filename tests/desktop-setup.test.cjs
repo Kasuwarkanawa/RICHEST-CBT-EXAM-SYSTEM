@@ -118,6 +118,18 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.ok(linkedCandidate.candidates.some(x => x.regNo === 'RICHEST/REG/001'));
     const duplicateStudent = await fetch(base + '/api/admin/college/students', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Duplicate Student', regNo: 'RICHEST/REG/001' }) });
     assert.equal(duplicateStudent.status, 409);
+    const staff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Offline Staff Member', staffNo: 'RICHEST-ST-001', email: 'staff1@richest.local', designation: 'Lecturer', departmentId: departmentRecord.id }) });
+    assert.equal(staff.status, 201);
+    const duplicateStaff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Duplicate Staff', staffNo: 'RICHEST-ST-001' }) });
+    assert.equal(duplicateStaff.status, 409);
+    const invalidPayment = await fetch(base + '/api/admin/college/financeRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'School Fees', amount: -200, paymentStatus: 'APPROVED', studentRegNo: 'RICHEST/REG/001' }) });
+    assert.equal(invalidPayment.status, 400);
+    const payment = await fetch(base + '/api/admin/college/financeRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'School Fees — 2025/2026', amount: 45000, paymentType: 'School Fees', paymentMethod: 'Bank Transfer', reference: 'TRX-LOCAL-001', paymentStatus: 'SUBMITTED', studentRegNo: 'RICHEST/REG/001' }) });
+    assert.equal(payment.status, 201);
+    const paymentRecord = await payment.json();
+    assert.equal(paymentRecord.amount, 45000);
+    assert.equal(paymentRecord.paymentStatus, 'SUBMITTED');
+
 
     const backupPassword = 'RICHEST-USB-Backup-2026!';
     const backupResponse = await fetch(base + '/api/admin/backup', {
@@ -153,6 +165,9 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.departments.length, 1);
     assert.equal(restoredCollege.courses.length, 1);
     assert.equal(restoredCollege.students.length, 1);
+    assert.equal(restoredCollege.staff.length, 1);
+    assert.equal(restoredCollege.financeRecords.length, 1);
+    assert.equal(restoredCollege.financeRecords[0].amount, 45000);
     const protectedDepartmentDelete = await fetch(base + '/api/admin/college/departments/' + encodeURIComponent(departmentRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
     assert.equal(protectedDepartmentDelete.status, 409);
     const protectedCourseDelete = await fetch(base + '/api/admin/college/courses/' + encodeURIComponent(courseRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
