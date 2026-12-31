@@ -395,10 +395,69 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true, alert });
       }
       if (req.method === 'GET' && url.pathname === '/api/admin/backup') {
+        if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Encrypted backup is available only inside the RICHEST Windows application.' });
+        if (DB_ENCRYPTION_KEY.length !== 32) return json(res, 503, { error: 'Encrypted local backup is unavailable because the database encryption key is not configured.' });
         persistAttempts();
-        const backup = { format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db };
-        res.setHeader('content-disposition', 'attachment; filename="RICHEST-Local-Server-Backup.json"');
+        const clear = JSON.stringify({ format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db });
+        const iv = crypto.randomBytes(12);
+        const cipher = crypto.createCipheriv('aes-256-gcm', DB_ENCRYPTION_KEY, iv);
+        const ciphertext = Buffer.concat([cipher.update(clear, 'utf8'), cipher.final()]);
+        const backup = {
+          format: 'RICHEST_CBT_ENCRYPTED_BACKUP', version: 1, school: SCHOOL,
+          algorithm: 'AES-256-GCM', exportedAt: new Date().toISOString(),
+          iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'),
+          ciphertext: ciphertext.toString('base64')
+        };
+        audit('encrypted_offline_backup_created', { exportedAt: backup.exportedAt });
+        saveDb();
+        res.setHeader('content-disposition', 'attachment; filename="RICHEST-Encrypted-Offline-Backup.json"');
         return json(res, 200, backup);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/restore') {
+        if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Encrypted restore is available only inside the RICHEST Windows application.' });
+        if (DB_ENCRYPTION_KEY.length !== 32) return json(res, 503, { error: 'Encrypted local restore is unavailable because the database encryption key is not configured.' });
+        const backup = await readBody(req);
+        if (backup.format !== 'RICHEST_CBT_ENCRYPTED_BACKUP' || backup.version !== 1 || backup.school !== SCHOOL || backup.algorithm !== 'AES-256-GCM') return json(res, 400, { error: 'This is not a supported encrypted RICHEST backup.' });
+        let restored;
+        try {
+          const iv = Buffer.from(String(backup.iv || ''), 'base64');
+          const tag = Buffer.from(String(backup.tag || ''), 'base64');
+          const ciphertext = Buffer.from(String(backup.ciphertext || ''), 'base64');
+          if (iv.length !== 12 || tag.length !== 16 || ciphertext.length < 2) throw new Error('Invalid encrypted backup fields.');
+          const decipher = crypto.createDecipheriv('aes-256-gcm', DB_ENCRYPTION_KEY, iv);
+          decipher.setAuthTag(tag);
+          restored = JSON.parse(Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8'));
+        } catch {
+          return json(res, 400, { error: 'Backup authentication failed. The file is damaged or belongs to another RICHEST installation key. Existing records were not changed.' });
+        }
+        const incoming = restored?.database;
+        if (restored?.format !== 'RICHEST_LOCAL_SERVER_BACKUP' || restored?.version !== 1 || restored?.school !== SCHOOL || !incoming || incoming.school !== SCHOOL || !Array.isArray(incoming.candidates) || !Array.isArray(incoming.exams) || !Array.isArray(incoming.results) || !Array.isArray(incoming.audit) || !Array.isArray(incoming.attempts)) {
+          return json(res, 400, { error: 'The decrypted backup has an invalid RICHEST database structure. Existing records were not changed.' });
+        }
+        const previous = db;
+        const previousAttempts = new Map(attempts);
+        for (const timer of attemptTimers.values()) clearTimeout(timer);
+        attemptTimers.clear();
+        attempts.clear();
+        db = {
+          ...incoming,
+          school: SCHOOL,
+          alerts: Array.isArray(incoming.alerts) ? incoming.alerts : [],
+          gradeBands: Array.isArray(incoming.gradeBands) ? incoming.gradeBands : []
+        };
+        for (const savedAttempt of db.attempts) if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
+        try {
+          audit('encrypted_offline_backup_restored', { restoredAt: new Date().toISOString(), candidates: db.candidates.length, exams: db.exams.length });
+          saveDb();
+          for (const attempt of attempts.values()) scheduleAttempt(attempt);
+        } catch (error) {
+          db = previous;
+          attempts.clear();
+          for (const [id, attempt] of previousAttempts) attempts.set(id, attempt);
+          for (const attempt of attempts.values()) scheduleAttempt(attempt);
+          throw error;
+        }
+        return json(res, 200, { ok: true, candidates: db.candidates.length, exams: db.exams.length, results: db.results.length, attempts: db.attempts.length });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/candidates') {
         const body = await readBody(req); const regNo = String(body.regNo || '').trim().toUpperCase();
