@@ -189,7 +189,7 @@ function ensureCandidatePin(candidate) {
     : { ...candidate, ...createCandidatePinRecord('0000') };
 }
 let candidatePinMigrationNeeded = false;
-db.candidates = db.candidates.map(candidate => {
+db.candidates = (Array.isArray(db.candidates) ? db.candidates : []).map(candidate => {
   if (candidate && candidate.pinSalt && candidate.pinHash) return candidate;
   candidatePinMigrationNeeded = true;
   return ensureCandidatePin(candidate);
