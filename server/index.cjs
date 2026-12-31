@@ -364,7 +364,7 @@ const server = http.createServer(async (req, res) => {
             record.pinResetRequired = true;
             Object.assign(record, createCandidatePinRecord('0000'));
           }
-          db[collection].push(record); audit('college_record_created', { collection, id: record.id }); saveDb();
+          db[collection].push(record); if (collection === 'students') { const department = db.departments.find(x => x.id === record.departmentId); const course = db.courses.find(x => x.id === record.courseId); db.candidates.push(ensureCandidatePin({ regNo: record.regNo, name: record.name, department: department?.name || '', courseOfStudy: course?.name || '', level: record.level, session: record.session, academicYear: record.session, studentId: record.id })); } audit('college_record_created', { collection, id: record.id }); saveDb();
           const safe = collection === 'students' ? (({pinSalt,pinHash,...rest})=>rest)(record) : record;
           return json(res, 201, safe);
         }
@@ -373,7 +373,7 @@ const server = http.createServer(async (req, res) => {
           if (index < 0) return json(res, 404, { error: 'College record not found.' });
           const current = db[collection][index]; const next = { ...current, ...body, id: current.id, updatedAt: new Date().toISOString() };
           if (collection === 'students' && body.regNo && String(body.regNo).trim().toUpperCase() !== current.regNo) return json(res, 409, { error: 'Student registration numbers cannot be changed after creation.' });
-          db[collection][index] = next; audit('college_record_updated', { collection, id }); saveDb();
+          db[collection][index] = next; if (collection === 'students') { const linked = db.candidates.find(x => x.studentId === id || x.regNo === current.regNo); if (linked) { const department = db.departments.find(x => x.id === next.departmentId); const course = db.courses.find(x => x.id === next.courseId); Object.assign(linked, { name: next.name, department: department?.name || '', courseOfStudy: course?.name || '', level: next.level, session: next.session, academicYear: next.session }); } } audit('college_record_updated', { collection, id }); saveDb();
           const safe = collection === 'students' ? (({pinSalt,pinHash,...rest})=>rest)(next) : next;
           return json(res, 200, safe);
         }
@@ -381,7 +381,7 @@ const server = http.createServer(async (req, res) => {
           const index = db[collection].findIndex(x => x.id === id);
           if (index < 0) return json(res, 404, { error: 'College record not found.' });
           if (collection === 'students' && (db.results.some(x => x.regNo === db[collection][index].regNo) || [...attempts.values()].some(x => x.regNo === db[collection][index].regNo))) return json(res, 409, { error: 'Student has CBT history and cannot be deleted.' });
-          db[collection].splice(index, 1); audit('college_record_deleted', { collection, id }); saveDb();
+          const removed = db[collection][index]; db[collection].splice(index, 1); if (collection === 'students') db.candidates = db.candidates.filter(x => x.studentId !== id && x.regNo !== removed.regNo); audit('college_record_deleted', { collection, id }); saveDb();
           return json(res, 200, { ok: true, id });
         }
         return json(res, 405, { error: 'Unsupported college record operation.' });
