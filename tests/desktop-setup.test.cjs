@@ -154,6 +154,30 @@ test('offline CBT exam packages preserve every supported assessment type', async
       body: JSON.stringify({ regNo: 'RICHEST/OFF/001', name: 'Offline Candidate', courseOfStudy: 'CHEW', level: '100L' })
     });
     assert.equal(candidate.status, 201);
+    const initialLookup = await fetch(base + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OFF/001', password: '0000' })
+    });
+    assert.equal(initialLookup.status, 200);
+    const initialCandidate = (await initialLookup.json()).candidate;
+    assert.equal(initialCandidate.pinResetRequired, true);
+    assert.equal(Object.prototype.hasOwnProperty.call(initialCandidate, 'pinHash'), false);
+    const pinChange = await fetch(base + '/api/candidate/pin/change', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OFF/001', currentPin: '0000', newPin: '4826' })
+    });
+    assert.equal(pinChange.status, 200);
+    assert.equal((await pinChange.json()).candidate.pinResetRequired, false);
+    const changedPinLogin = await fetch(base + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OFF/001', password: '4826' })
+    });
+    assert.equal(changedPinLogin.status, 200);
+    const rejectedOldPin = await fetch(base + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OFF/001', password: '0000' })
+    });
+    assert.equal(rejectedOldPin.status, 401);
     for (const kind of ['Examination', 'Test', 'Classwork', 'Assignment']) {
       const response = await fetch(base + '/api/admin/exams', {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
