@@ -342,7 +342,7 @@ const server = http.createServer(async (req, res) => {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
       const collegeCollections = new Set(['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']);
       if (req.method === 'GET' && url.pathname === '/api/admin/college-data') {
-        return json(res, 200, { faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: db.students, staff: db.staff, financeRecords: db.financeRecords, attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults });
+        return json(res, 200, { faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: db.students, staff: db.staff, financeRecords: db.financeRecords.map(x => ({ ...x, receiptAttachment: x.receiptAttachment ? (({ dataBase64, ...file }) => file)(x.receiptAttachment) : undefined })), attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults });
       }
       if (url.pathname === '/api/admin/academic-results' || url.pathname.startsWith('/api/admin/academic-results/')) {
         const parts = url.pathname.split('/').filter(Boolean);
