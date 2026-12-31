@@ -19,7 +19,7 @@ export default function LocalResultsWorkspace({baseUrl,token}:Props) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const [statement,setStatement]=useState<{results:Result[];summary:{approvedCourses:number;totalCreditUnits:number;gpa:number}}|null>(null);
+  const [statement,setStatement]=useState<{results:Result[];summary:{approvedCourses:number;totalCreditUnits:number;gpa:number;cumulativeApprovedCourses:number;cumulativeCreditUnits:number;cgpa:number}}|null>(null);
   const base=baseUrl.replace(/\/$/,'');
   const request=useCallback(async(path:string,method='GET',body?:any)=>{
     const response=await fetch(base+path,{method,headers:{authorization:'Bearer '+token,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
@@ -58,7 +58,7 @@ export default function LocalResultsWorkspace({baseUrl,token}:Props) {
   const openStatement=async()=>{
     if(!regNo){setError('Select a student before opening a statement.');return;}
     setBusy(true);setError('');
-    try{setStatement(await request('/api/admin/academic-results?regNo='+encodeURIComponent(regNo)));}catch(e){setError(e instanceof Error?e.message:'Could not prepare statement.');}
+    try{const query=new URLSearchParams({regNo,level,semester,session});setStatement(await request('/api/admin/academic-results?'+query.toString()));}catch(e){setError(e instanceof Error?e.message:'Could not prepare statement.');}
     finally{setBusy(false);}
   };
   return <main className="local-results-workspace">
@@ -88,7 +88,7 @@ export default function LocalResultsWorkspace({baseUrl,token}:Props) {
     {statement&&<section className="local-results-card local-statement" id="local-statement">
       <div className="local-results-title"><div><small>HAJIYA RAKIYA GERAWA COLLEGE OF HEALTH SCIENCE & TECHNOLOGY, KANO</small><h2>STATEMENT OF RESULTS</h2><p>{statement.results[0]?.studentName||selectedStudent?.name} · {regNo}</p></div><button type="button" onClick={()=>window.print()}><Printer size={16}/> Print statement</button></div>
       <div className="local-results-table-wrap"><table><thead><tr><th>Course / Subject</th><th>Session</th><th>Level</th><th>Semester</th><th>C/A / 30</th><th>Exam / 70</th><th>Total / 100</th><th>Grade</th><th>Remark</th></tr></thead><tbody>{statement.results.filter(r=>r.status==='APPROVED').map(r=><tr key={r.id}><td>{r.subjectTitle}<small>{r.subjectCode}</small></td><td>{r.session}</td><td>{r.level}</td><td>{r.semester}</td><td>{r.ca}</td><td>{r.exam}</td><td>{r.total}</td><td>{r.grade}</td><td>{r.remark}</td></tr>)}</tbody></table></div>
-      <p><b>Approved courses:</b> {statement.summary.approvedCourses} · <b>Total credit units:</b> {statement.summary.totalCreditUnits} · <b>GPA (5-point):</b> {statement.summary.gpa.toFixed(2)}</p>
+      <p><b>Semester GPA (5-point):</b> {statement.summary.gpa.toFixed(2)} · <b>Semester credit units:</b> {statement.summary.totalCreditUnits} · <b>Approved subjects:</b> {statement.summary.approvedCourses}</p><p><b>CGPA (5-point):</b> {statement.summary.cgpa.toFixed(2)} · <b>Cumulative credit units:</b> {statement.summary.cumulativeCreditUnits} · <b>Cumulative approved subjects:</b> {statement.summary.cumulativeApprovedCourses}</p>
       <small>Only approved results appear on this statement.</small>
     </section>}
     {error&&<p role="alert" className="local-results-error">{error}</p>}{notice&&<p role="status" className="local-results-notice">{notice}</p>}
