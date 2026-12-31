@@ -413,7 +413,7 @@ const server = http.createServer(async (req, res) => {
             const regNo = String(body.studentRegNo ?? current.studentRegNo ?? '').trim().toUpperCase();
             const date = String(body.attendanceDate ?? current.attendanceDate ?? '').trim();
             const status = String(body.attendanceStatus ?? current.attendanceStatus ?? 'PRESENT').toUpperCase();
-            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !['PRESENT','ABSENT','LATE','EXCUSED'].includes(status)) return json(res, 400, { error: 'Attendance requires a valid student, date and status.' });
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !['PRESENT','ABSENT','LATE','EXCUSED'].includes(status)) return json(res, 400, { error: 'Attendance requires a valid student, date and status.' });
             next.studentRegNo = regNo; next.attendanceDate = date; next.attendanceStatus = status;
           }
           if (collection === 'timetableRecords') {
@@ -421,7 +421,7 @@ const server = http.createServer(async (req, res) => {
             const day = String(body.dayOfWeek ?? current.dayOfWeek ?? '');
             const start = String(body.startTime ?? current.startTime ?? '');
             const end = String(body.endTime ?? current.endTime ?? '');
-            if (!db.courses.some(x => x.id === courseId) || !['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].includes(day) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end) || end <= start) return json(res, 400, { error: 'Timetable requires a valid course, day and time range.' });
+            if (!db.courses.some(x => x.id === courseId) || !['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].includes(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= start) return json(res, 400, { error: 'Timetable requires a valid course, day and time range.' });
             next.courseId = courseId; next.dayOfWeek = day; next.startTime = start; next.endTime = end;
           }
           if (collection === 'financeRecords') {
