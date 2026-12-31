@@ -383,6 +383,8 @@ const server = http.createServer(async (req, res) => {
           const index = db[collection].findIndex(x => x.id === id);
           if (index < 0) return json(res, 404, { error: 'College record not found.' });
           if (collection === 'students' && (db.results.some(x => x.regNo === db[collection][index].regNo) || [...attempts.values()].some(x => x.regNo === db[collection][index].regNo))) return json(res, 409, { error: 'Student has CBT history and cannot be deleted.' });
+          if (collection === 'departments' && db.courses.some(x => x.departmentId === id)) return json(res, 409, { error: 'This department still has courses. Reassign or remove its courses first.' });
+          if (collection === 'courses' && (db.subjects.some(x => x.courseId === id) || db.students.some(x => x.courseId === id))) return json(res, 409, { error: 'This course is still assigned to subjects or students. Reassign those records first.' });
           const removed = db[collection][index]; db[collection].splice(index, 1); if (collection === 'students') db.candidates = db.candidates.filter(x => x.studentId !== id && x.regNo !== removed.regNo); audit('college_record_deleted', { collection, id }); saveDb();
           return json(res, 200, { ok: true, id });
         }
@@ -508,6 +510,9 @@ const server = http.createServer(async (req, res) => {
           alerts: Array.isArray(incoming.alerts) ? incoming.alerts : [],
           gradeBands: Array.isArray(incoming.gradeBands) ? incoming.gradeBands : []
         };
+        for (const collection of ['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']) {
+          if (!Array.isArray(db[collection])) db[collection] = [];
+        }
         for (const savedAttempt of db.attempts) if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
         try {
           audit('encrypted_offline_backup_restored', { restoredAt: new Date().toISOString(), candidates: db.candidates.length, exams: db.exams.length });
