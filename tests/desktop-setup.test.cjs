@@ -162,6 +162,13 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const admissionReview = await fetch(base + '/api/admin/college/admissionsApplications/' + admissionApplication.id, { method: 'PUT', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ admissionStatus: 'UNDER_REVIEW' }) });
     assert.equal(admissionReview.status, 200);
     assert.equal((await admissionReview.json()).admissionStatus, 'UNDER_REVIEW');
+    const cmsPostResponse = await fetch(base + '/api/admin/college/cmsPosts', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Offline Examination Notice', cmsType: 'NOTICE', content: 'The examination timetable is available at the registry.', status: 'PUBLISHED' }) });
+    assert.equal(cmsPostResponse.status, 201);
+    const cmsPost = await cmsPostResponse.json();
+    assert.equal(cmsPost.cmsType, 'NOTICE');
+    assert.equal(cmsPost.status, 'PUBLISHED');
+    const invalidCmsPost = await fetch(base + '/api/admin/college/cmsPosts', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Empty notice', cmsType: 'UNKNOWN', content: '' }) });
+    assert.equal(invalidCmsPost.status, 400);
     const invalidAdmission = await fetch(base + '/api/admin/college/admissionsApplications', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Invalid Applicant', email: 'not-an-email', phone: '08000000000', courseId: courseRecord.id }) });
     assert.equal(invalidAdmission.status, 400);
     const staff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Offline Staff Member', staffNo: 'RICHEST-ST-001', email: 'staff1@richest.local', designation: 'Lecturer', departmentId: departmentRecord.id }) });
@@ -228,6 +235,8 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.academicResults.length, 2);
     assert.equal(restoredCollege.admissionsApplications.length, 1);
     assert.equal(restoredCollege.admissionsApplications[0].admissionStatus, 'UNDER_REVIEW');
+    assert.equal(restoredCollege.cmsPosts.length, 1);
+    assert.equal(restoredCollege.cmsPosts[0].status, 'PUBLISHED');
     assert.equal(restoredCollege.academicResults[0].status, 'APPROVED');
     const protectedDepartmentDelete = await fetch(base + '/api/admin/college/departments/' + encodeURIComponent(departmentRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
     assert.equal(protectedDepartmentDelete.status, 409);
