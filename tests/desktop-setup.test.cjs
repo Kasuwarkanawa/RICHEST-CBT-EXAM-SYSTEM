@@ -106,6 +106,19 @@ test('desktop first-run setup creates a persistent admin credential without a LA
       body: JSON.stringify({ regNo: 'RICHEST/BACKUP/001', name: 'Backup Test Candidate', courseOfStudy: 'CHEW', level: '100L' })
     });
     assert.equal(candidate.status, 201);
+    const department = await fetch(base + '/api/admin/college/departments', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Community Health', code: 'CHEW' }) });
+    assert.equal(department.status, 201);
+    const departmentRecord = await department.json();
+    const course = await fetch(base + '/api/admin/college/courses', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Community Health Extension Worker', code: 'CHEW-ND', departmentId: departmentRecord.id }) });
+    assert.equal(course.status, 201);
+    const courseRecord = await course.json();
+    const student = await fetch(base + '/api/admin/college/students', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Local Registry Student', regNo: 'RICHEST/REG/001', level: '100L', departmentId: departmentRecord.id, courseId: courseRecord.id, session: '2025/2026' }) });
+    assert.equal(student.status, 201);
+    const linkedCandidate = await fetch(base + '/api/admin/data', { headers: { authorization: 'Bearer ' + localSession.token } }).then(r => r.json());
+    assert.ok(linkedCandidate.candidates.some(x => x.regNo === 'RICHEST/REG/001'));
+    const duplicateStudent = await fetch(base + '/api/admin/college/students', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Duplicate Student', regNo: 'RICHEST/REG/001' }) });
+    assert.equal(duplicateStudent.status, 409);
+
     const backupPassword = 'RICHEST-USB-Backup-2026!';
     const backupResponse = await fetch(base + '/api/admin/backup', {
       method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
@@ -128,14 +141,18 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const unchanged = await fetch(base + '/api/admin/data', {
       headers: { authorization: 'Bearer ' + localSession.token }
     });
-    assert.equal((await unchanged.json()).candidates.length, 1);
+    assert.equal((await unchanged.json()).candidates.length, 2);
 
     const restored = await fetch(base + '/api/admin/restore', {
       method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
       body: JSON.stringify({ ...backup, backupPassword })
     });
     assert.equal(restored.status, 200);
-    assert.equal((await restored.json()).candidates, 1);
+    assert.equal((await restored.json()).candidates, 2);
+    const restoredCollege = await fetch(base + '/api/admin/college-data', { headers: { authorization: 'Bearer ' + localSession.token } }).then(r => r.json());
+    assert.equal(restoredCollege.departments.length, 1);
+    assert.equal(restoredCollege.courses.length, 1);
+    assert.equal(restoredCollege.students.length, 1);
   } finally {
     child.kill('SIGTERM');
     await Promise.race([
