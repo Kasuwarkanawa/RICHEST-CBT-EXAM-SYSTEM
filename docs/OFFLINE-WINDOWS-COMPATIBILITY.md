@@ -1,6 +1,6 @@
-# RICHEST CBT Windows Offline Edition
+# RICHEST College Management System — Offline Windows Edition
 
-## Intended installer matrix
+## Intended Windows installer matrix
 
 | Windows version | OS architecture | Desktop runtime | Package |
 |---|---:|---|---|
@@ -9,32 +9,54 @@
 | Windows 8 / 8.1 | 32-bit | Electron 22.3.27 (legacy) | NSIS x86 |
 | Windows 8 / 8.1 | 64-bit | Electron 22.3.27 (legacy) | NSIS x64 |
 | Windows 10 | 32-bit | Electron 22.3.27 (legacy) | NSIS x86 |
-| Windows 10 | 64-bit | Current Electron 45.x | NSIS x64 |
-| Windows 11 | 64-bit | Current Electron 45.x | NSIS x64 |
+| Windows 10 | 64-bit | Current Electron | NSIS x64 |
+| Windows 11 | 64-bit | Current Electron | NSIS x64 |
 
-Windows 11 is a 64-bit operating system; there is no supported Windows 11 32-bit installer target.
+Windows 11 is a 64-bit operating system; there is no supported Windows 11 32-bit target. This matrix describes intended build targets, not verified compatibility. Each installer must be built and tested on the corresponding Windows version and architecture before release.
 
-## Security note for legacy Windows
+## Legacy Windows security
 
-Electron 22 is the final Electron major release that runs on Windows 7, 8 and 8.1. That release line is end-of-life and no longer receives upstream security fixes. The x86 legacy runtime is also required for 32-bit Windows because current Electron releases no longer publish Windows ia32 binaries. Keep legacy installations disconnected from the internet and use Windows 10/11 64-bit for connected administrative work.
+Electron 22 is end-of-life and no longer receives upstream security fixes. It is the legacy runtime target for Windows 7, 8 and 8.1 and 32-bit Windows 10. Keep those installations offline and use a supported Windows 10/11 64-bit computer for connected administrative work.
 
-## Local data and CBT operation
+## Offline architecture and data protection
 
-The Windows desktop starts its own local service bound to the local computer. The application stores local records under Electron's per-user application data directory. The database file is encrypted with AES-256-GCM; its key is protected using Windows secure storage. USB backups use a separate user-created password, PBKDF2-SHA256 key derivation (310,000 iterations), and AES-256-GCM so they can be restored on a different Windows computer. The backup password is not stored in the file and cannot be recovered if lost. Local administrator credentials are stored as scrypt hashes. Student initial CBT PINs are 0000, are stored as scrypt hashes, and must be changed on first login.
+The desktop edition starts its own local service and stores its database under the Windows user's application-data directory. The service is bound to the local computer. The offline mode must not require Supabase, a cloud API, or an internet connection for local operations.
 
-Offline CBT package creation supports Examination, Test, Classwork and Assignment. Packages, assigned candidate lists, questions, answer keys, attempts and CBT results are saved locally. Candidate login and exam attempts do not require a cloud connection.
+The local database is encrypted with AES-256-GCM and its key is protected by Windows secure storage. Portable backups use a separate password, PBKDF2-SHA256 (310,000 iterations), and AES-256-GCM. The password is not stored in the backup; a lost password makes that backup unrecoverable. The backup currently covers local database collections, including CBT candidates/exams/attempts/results, college records, and official academic results. External files and uploaded documents still need to be included in the portable backup workflow.
 
-## Newly added local college records foundation\n\nThe offline local database includes local collections and administrator-authenticated APIs for faculties, departments, courses, subjects, academic sessions, student records, staff, finance records, attendance, timetable, documents and CMS posts. The desktop School Main Records workspace currently exposes Departments, Courses, Subjects, Academic Sessions, Student Records, Staff Records, Finance & Payments, Attendance and Timetable. Student records link to local CBT candidates with an initial PIN reset requirement. Staff records validate unique staff numbers and email addresses. Finance records validate positive amounts, payment statuses, and optional student registration references. Attendance entries validate student, date and status. Timetable entries validate course, weekday and start/end time. All these records are included in the encrypted database backup and restore envelope. Attendance and timetable are at an initial local-entry stage; bulk attendance sessions, approval workflows, timetable publishing/assignment and student-facing views remain to be implemented. Documents and CMS collections still need their full workflows and user interfaces.\n\n## Scope still required for full College Management System parity
+Local administrator credentials and student PINs are stored as scrypt hashes. Newly created student CBT accounts use initial PIN 0000 and require a PIN change on first login.
 
-This is the first offline conversion stage, not yet a complete offline copy of every online portal module. The remaining modules need local data models and local API handlers before they can be considered fully offline:
+## Implemented offline foundations
 
-- Department, course, subject, curriculum and academic-session management.
-- Complete student registration, profile, admission and document records.
-- Staff and administrator records, roles and local permissions.
-- Finance, invoices, bank accounts, payment receipts and allocations.
-- Full attendance sessions, bulk class marking, approval and audit workflows; timetable publishing, department/course/level allocation, lecturer assignment and student-facing views.
-- Official academic assessments, score entry, grade calculation, result approval, publication and statement printing.
-- CMS, notice board, news, sample uploads and document issuer.
-- Encrypted backup/restore and USB transfer for all of the above records. The current encrypted backup/restore endpoint covers the local CBT database only; it does not yet include the full college-management modules or external files.
+- Local administrator setup, login and authenticated local APIs.
+- CBT examination, test, classwork and assignment package management, candidate assignment, student PIN authentication, attempts and result storage.
+- School Main Records: departments, courses, subjects, academic sessions and student records.
+- Staff records with unique staff number/email validation.
+- Finance/payment records with amount, status and student-reference validation.
+- Attendance record entry with student, date and status validation.
+- Timetable record entry with course, weekday and valid start/end time checks.
+- Official academic result entry using the institutional policy: C/A out of 30 plus semester examination out of 70, total out of 100. Grade bands: A 70–100, B 60–69, C 50–59, D 45–49, E 40–44, F 0–39.
+- Academic result draft, submit-for-approval, approve/reject workflow, credit-unit weighted semester GPA and cumulative CGPA, and printable student statement.
+- Password-protected encrypted database backup and restore, with integrity/authentication checks before existing data is replaced.
 
-Do not describe these remaining modules as offline-ready until their local persistence and offline tests are implemented.
+## Remaining work before full offline portal parity
+
+This branch is a staged offline conversion, not yet a complete offline copy of every online College Management System module. The following workflows still need implementation and end-to-end verification:
+
+- Admissions and applicant-to-student conversion.
+- Full staff/admin role management and granular local permissions.
+- Complete finance workflow: invoices, school account details, receipt upload/view, payment approval and allocation.
+- Full attendance sessions, bulk class marking, approval and student-facing attendance views.
+- Timetable upload, approval, publication, department/course/level allocation, lecturer assignment and student-facing views.
+- Curriculum import and complete academic course/subject allocation workflows.
+- CMS/news/notices, sample uploads, document storage and document issuer.
+- Complete student and staff dashboards, profile editing, notifications and offline document access.
+- Portable backup/restore of uploaded files and other external assets, not just database records.
+
+Do not describe these outstanding modules as offline-ready until their local persistence, permissions, UI and offline tests are complete.
+
+## Build and release gates
+
+The normal CI web build does not generate Windows installer artifacts. The Windows installer jobs run only when an authorized Super Admin starts the build workflow with installer generation enabled. A successful web build is not proof that a Windows installer was generated.
+
+Before release, build one consolidated College Management System installer package (not separate module installers), verify installation/uninstallation and database persistence, and test the supported Windows/architecture matrix on actual operating systems. Preserve the existing online production portal and its URL; the offline desktop build is a separate release target.
