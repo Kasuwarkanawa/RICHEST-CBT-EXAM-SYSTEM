@@ -37,7 +37,9 @@ test('desktop first-run setup creates a persistent admin credential without a LA
       RICHEST_ADMIN_CONFIG_FILE: configFile,
       RICHEST_ADMIN_EMAIL: 'wizardmaster979@gmail.com',
       RICHEST_ADMIN_PASSWORD_HASH: '',
-      RICHEST_ALLOW_FILE_ORIGIN: '1'
+      RICHEST_ALLOW_FILE_ORIGIN: '1',
+      RICHEST_DB_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+      RICHEST_REQUIRE_ENCRYPTION: '1'
     },
     stdio: 'ignore'
   });
@@ -98,6 +100,39 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const transfer = await authorisedExport.json();
     assert.equal(transfer.format, 'RICHEST_CBT_RESULT_TRANSFER');
     assert.deepEqual(transfer.results, []);
+
+    const candidate = await fetch(base + '/api/admin/candidates', {
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
+      body: JSON.stringify({ regNo: 'RICHEST/BACKUP/001', name: 'Backup Test Candidate', courseOfStudy: 'CHEW', level: '100L' })
+    });
+    assert.equal(candidate.status, 201);
+    const backupResponse = await fetch(base + '/api/admin/backup', {
+      headers: { origin: 'null', authorization: 'Bearer ' + localSession.token }
+    });
+    assert.equal(backupResponse.status, 200);
+    const backup = await backupResponse.json();
+    assert.equal(backup.format, 'RICHEST_CBT_ENCRYPTED_BACKUP');
+    assert.equal(backup.algorithm, 'AES-256-GCM');
+    assert.ok(backup.ciphertext);
+    assert.equal(JSON.stringify(backup).includes('Backup Test Candidate'), false);
+
+    const tampered = { ...backup, ciphertext: backup.ciphertext.slice(0, -4) + 'AAAA' };
+    const rejectedRestore = await fetch(base + '/api/admin/restore', {
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
+      body: JSON.stringify(tampered)
+    });
+    assert.equal(rejectedRestore.status, 400);
+    const unchanged = await fetch(base + '/api/admin/data', {
+      headers: { authorization: 'Bearer ' + localSession.token }
+    });
+    assert.equal((await unchanged.json()).candidates.length, 1);
+
+    const restored = await fetch(base + '/api/admin/restore', {
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
+      body: JSON.stringify(backup)
+    });
+    assert.equal(restored.status, 200);
+    assert.equal((await restored.json()).candidates, 1);
   } finally {
     child.kill('SIGTERM');
     await Promise.race([
