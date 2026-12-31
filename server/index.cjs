@@ -484,6 +484,35 @@ const server = http.createServer(async (req, res) => {
         return json(res, 405, { error: 'Unsupported document file operation.' });
       }
       const collegeParts = url.pathname.startsWith(collegePrefix) ? url.pathname.slice(collegePrefix.length).split('/') : [];
+      const admissionConvertMatch = url.pathname.match(/^\/api\/admin\/college\/admissionsApplications\/([^/]+)\/convert$/);
+      if (req.method === 'POST' && admissionConvertMatch) {
+        const applicationId = decodeURIComponent(admissionConvertMatch[1]);
+        const application = db.admissionsApplications.find(x => x.id === applicationId);
+        if (!application) return json(res, 404, { error: 'Admission application not found.' });
+        if (application.admissionStatus !== 'APPROVED') return json(res, 409, { error: 'Only approved admission applications can be converted to student records.' });
+        if (application.convertedStudentId) return json(res, 409, { error: 'This application has already been converted.' });
+        const body = await readBody(req);
+        const regNo = String(body.regNo || '').trim().toUpperCase();
+        if (!regNo) return json(res, 400, { error: 'Enter the official college registration number.' });
+        if (db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || db.candidates.some(x => String(x.regNo || '').toUpperCase() === regNo)) return json(res, 409, { error: 'This registration number already exists.' });
+        const course = db.courses.find(x => x.id === application.courseId);
+        if (!course) return json(res, 400, { error: 'The programme linked to this application no longer exists.' });
+        const level = String(body.level || application.level || '100L').trim();
+        if (!['100L','200L','300L','400L','500L'].includes(level)) return json(res, 400, { error: 'Select a valid student level.' });
+        const session = String(body.session || application.session || '').trim();
+        const student = { id: crypto.randomUUID(), name: String(application.name || '').trim(), regNo, level, departmentId: course.departmentId || '', courseId: course.id, session, email: String(application.email || '').toLowerCase(), phone: String(application.phone || ''), admissionApplicationId: application.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: 'ACTIVE' };
+        const candidate = { id: crypto.randomUUID(), studentId: student.id, regNo, name: student.name, department: course.name, courseOfStudy: course.name, level, session, academicYear: session, photo: '', ...createCandidatePinRecord('0000') };
+        db.students.push(student);
+        db.candidates.push(candidate);
+        application.admissionStatus = 'CONVERTED';
+        application.convertedStudentId = student.id;
+        application.convertedAt = new Date().toISOString();
+        application.convertedBy = String(auth(req)?.email || 'local-admin');
+        application.updatedAt = application.convertedAt;
+        audit('admission_application_converted', { applicationId, studentId: student.id, regNo });
+        saveDb();
+        return json(res, 201, { ok: true, student, candidate: safeCandidate(candidate), initialPin: '0000', pinResetRequired: true });
+      }
       const collegeMatch = collegeParts.length ? [null, collegeParts[0], collegeParts[1]] : null;
       if (collegeMatch && collegeCollections.has(collegeMatch[1])) {
         const collection = collegeMatch[1]; const id = collegeMatch[2] ? decodeURIComponent(collegeMatch[2]) : '';
