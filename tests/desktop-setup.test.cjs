@@ -197,6 +197,15 @@ test('offline CBT exam packages preserve every supported assessment type', async
     const saved = await data.json();
     assert.equal(saved.exams.length, 4);
     assert.ok(saved.exams.every(exam => exam.status === 'Published' && exam.questions.length === 1));
+    assert.equal(Object.prototype.hasOwnProperty.call(saved.candidates[0], 'pinHash'), false);
+    const attemptStart = await fetch(base + '/api/candidate/attempt/start', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        registrationNumber: 'RICHEST/OFF/001', password: '4826', session: '',
+        academicYear: '', level: '100L', courseOfStudy: 'CHEW', examId: saved.exams[0].id
+      })
+    });
+    assert.equal(attemptStart.status, 201);
   } finally {
     child.kill('SIGTERM');
     await Promise.race([
