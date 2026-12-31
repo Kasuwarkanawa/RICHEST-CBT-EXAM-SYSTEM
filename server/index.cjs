@@ -355,10 +355,26 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'GET' && !id) {
           const regNo = String(url.searchParams.get('regNo') || '').trim().toUpperCase();
           const rows = db.academicResults.filter(x => !regNo || x.regNo === regNo);
-          const approved = rows.filter(x => x.status === 'APPROVED');
-          const units = approved.reduce((sum,x)=>sum+Number(x.creditUnits||1),0);
-          const weighted = approved.reduce((sum,x)=>sum+Number(x.gradePoint||0)*Number(x.creditUnits||1),0);
-          return json(res, 200, { results: rows, summary: { approvedCourses: approved.length, totalCreditUnits: units, gpa: units ? Math.round(weighted/units*100)/100 : 0 } });
+          const approvedAll = rows.filter(x => x.status === 'APPROVED');
+          const levelFilter = String(url.searchParams.get('level') || '').trim();
+          const semesterFilter = String(url.searchParams.get('semester') || '').trim();
+          const sessionFilter = String(url.searchParams.get('session') || '').trim();
+          const approvedPeriod = approvedAll.filter(x =>
+            (!levelFilter || x.level === levelFilter) &&
+            (!semesterFilter || x.semester === semesterFilter) &&
+            (!sessionFilter || x.session === sessionFilter)
+          );
+          const totals = records => {
+            const units = records.reduce((sum,x)=>sum+Number(x.creditUnits||1),0);
+            const weighted = records.reduce((sum,x)=>sum+Number(x.gradePoint||0)*Number(x.creditUnits||1),0);
+            return { courses: records.length, creditUnits: units, value: units ? Math.round(weighted/units*100)/100 : 0 };
+          };
+          const period = totals(approvedPeriod);
+          const cumulative = totals(approvedAll);
+          return json(res, 200, { results: rows, summary: {
+            approvedCourses: period.courses, totalCreditUnits: period.creditUnits, gpa: period.value,
+            cumulativeApprovedCourses: cumulative.courses, cumulativeCreditUnits: cumulative.creditUnits, cgpa: cumulative.value
+          } });
         }
         if (req.method === 'POST' && !id) {
           const body = await readBody(req);
@@ -645,7 +661,7 @@ const server = http.createServer(async (req, res) => {
           alerts: Array.isArray(incoming.alerts) ? incoming.alerts : [],
           gradeBands: Array.isArray(incoming.gradeBands) ? incoming.gradeBands : []
         };
-        for (const collection of ['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']) {
+        for (const collection of ['faculties','departments','courses','subjects','academicSessions','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
           if (!Array.isArray(db[collection])) db[collection] = [];
         }
         for (const savedAttempt of db.attempts) if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
