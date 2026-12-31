@@ -342,7 +342,9 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/admin/college-data') {
         return json(res, 200, { faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, students: db.students, staff: db.staff, financeRecords: db.financeRecords, attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts });
       }
-      const collegeMatch = url.pathname.match(/^\\/api\\/admin\\/college\\/([a-zA-Z]+)(?:\\/([^/]+))?$/);
+      const collegePrefix = '/api/admin/college/';
+      const collegeParts = url.pathname.startsWith(collegePrefix) ? url.pathname.slice(collegePrefix.length).split('/') : [];
+      const collegeMatch = collegeParts.length ? [null, collegeParts[0], collegeParts[1]] : null;
       if (collegeMatch && collegeCollections.has(collegeMatch[1])) {
         const collection = collegeMatch[1]; const id = collegeMatch[2] ? decodeURIComponent(collegeMatch[2]) : '';
         if (req.method === 'POST' && !id) {
