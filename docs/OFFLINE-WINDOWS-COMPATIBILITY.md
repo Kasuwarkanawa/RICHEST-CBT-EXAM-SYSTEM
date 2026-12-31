@@ -32,6 +32,7 @@ Local administrator credentials and student PINs are stored as scrypt hashes. Ne
 - CBT examination, test, classwork and assignment package management, candidate assignment, student PIN authentication, attempts and result storage.
 - School Main Records: departments, courses, subjects, academic sessions and student records.
 - Staff records with unique staff number/email validation.
+- Approved admission application conversion into a student record and linked CBT candidate, with the initial PIN 0000 flagged for mandatory change at first login.
 - Finance/payment records with amount, status and student-reference validation.
 - Attendance record entry with student, date and status validation.
 - Timetable record entry with course, weekday and valid start/end time checks.
@@ -43,7 +44,7 @@ Local administrator credentials and student PINs are stored as scrypt hashes. Ne
 
 This branch is a staged offline conversion, not yet a complete offline copy of every online College Management System module. The following workflows still need implementation and end-to-end verification:
 
-- Admissions and applicant-to-student conversion.
+- Public offline new-applicant application form, supporting-document upload, screening and admission offer/letter generation.
 - Full staff/admin role management and granular local permissions.
 - Complete finance workflow: invoices, school account details, receipt upload/view, payment approval and allocation.
 - Full attendance sessions, bulk class marking, approval and student-facing attendance views.
