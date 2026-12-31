@@ -141,6 +141,19 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(academicStatement.results.length, 1);
     assert.equal(academicStatement.summary.totalCreditUnits, 3);
     assert.equal(academicStatement.summary.gpa, 5);
+    assert.equal(academicStatement.summary.cgpa, 5);
+    const secondSemesterResult = await fetch(base + '/api/admin/academic-results', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ regNo: 'RICHEST/REG/001', courseId: courseRecord.id, subjectId: subjectRecord.id, ca: 20, exam: 40, level: '100L', semester: 'Second', session: '2025/2026' }) });
+    assert.equal(secondSemesterResult.status, 201);
+    const secondResult = await secondSemesterResult.json();
+    assert.equal(secondResult.grade, 'B');
+    const secondSubmit = await fetch(base + '/api/admin/academic-results/' + secondResult.id + '/submit', { method: 'POST', headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
+    assert.equal(secondSubmit.status, 200);
+    const secondApprove = await fetch(base + '/api/admin/academic-results/' + secondResult.id + '/approve', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({}) });
+    assert.equal(secondApprove.status, 200);
+    const firstSemesterSummary = await fetch(base + '/api/admin/academic-results?regNo=RICHEST%2FREG%2F001&level=100L&semester=First&session=2025%2F2026', { headers: { authorization: 'Bearer ' + localSession.token } }).then(r => r.json());
+    assert.equal(firstSemesterSummary.summary.gpa, 5);
+    assert.equal(firstSemesterSummary.summary.cgpa, 4.5);
+    assert.equal(firstSemesterSummary.summary.cumulativeApprovedCourses, 2);
     const staff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Offline Staff Member', staffNo: 'RICHEST-ST-001', email: 'staff1@richest.local', designation: 'Lecturer', departmentId: departmentRecord.id }) });
     assert.equal(staff.status, 201);
     const duplicateStaff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Duplicate Staff', staffNo: 'RICHEST-ST-001' }) });
@@ -202,7 +215,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.financeRecords[0].amount, 45000);
     assert.equal(restoredCollege.attendanceRecords.length, 1);
     assert.equal(restoredCollege.timetableRecords.length, 1);
-    assert.equal(restoredCollege.academicResults.length, 1);
+    assert.equal(restoredCollege.academicResults.length, 2);
     assert.equal(restoredCollege.academicResults[0].status, 'APPROVED');
     const protectedDepartmentDelete = await fetch(base + '/api/admin/college/departments/' + encodeURIComponent(departmentRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
     assert.equal(protectedDepartmentDelete.status, 409);
