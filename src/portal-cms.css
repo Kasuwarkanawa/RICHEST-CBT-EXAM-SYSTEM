@@ -13,3 +13,10 @@
 .pcms-notice-results .pcms-item-actions b{color:#6941c6}
 .pcms-notice-news .pcms-item-actions b{color:#087ea4}
 .pcms-notice-general .pcms-item-actions b{color:#9a620f}
+
+
+.pcms-image-upload input[type="file"]{display:block;width:100%;margin-top:10px;padding:10px;border:1px dashed #8aa69a;border-radius:12px;background:#f8fbf9;color:#173d2d}
+.pcms-image-upload>span{display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-weight:700;color:#0f5132}
+.pcms-image-upload small{display:block;margin-top:5px;color:#64748b;font-size:.8rem}
+.pcms-news-image-preview{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:10px 0 18px}
+.pcms-news-image-preview img{display:block;width:min(100%,360px);max-height:220px;object-fit:cover;border-radius:12px;border:1px solid #d8e4dc}
