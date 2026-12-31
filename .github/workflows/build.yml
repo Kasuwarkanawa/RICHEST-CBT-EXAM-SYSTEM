@@ -1,11 +1,12 @@
 name: Build RICHEST CBT
+run-name: RICHEST CBT - ${{ inputs.build_mode || 'both' }} installer build
 on:
   workflow_dispatch:
     inputs:
       build_mode:
         description: 'CBT installer operating mode'
         required: true
-        default: 'both'
+        default: 'offline'
         type: choice
         options:
           - offline
@@ -50,7 +51,7 @@ jobs:
           VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
         run: npm run build
   windows-installer-modern:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true
+    if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true && (inputs.build_mode == 'offline' || inputs.build_mode == 'both')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -58,21 +59,25 @@ jobs:
         with:
           node-version: 22
       - run: npm install
-      - name: Build Windows installer
+      - name: Build Windows 10 and 11 64-bit offline installer
         env:
-          RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
-          VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
-          VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
-        run: npm run desktop:win
+          RICHEST_MODE: offline
+          VITE_RICHEST_MODE: offline
+          VITE_RICHEST_API_URL: ''
+        run: npm run desktop:win -- --x64
       - uses: actions/upload-artifact@v6
         with:
-          name: RICHEST-CBT-Windows-10-11
+          name: RICHEST-CBT-Windows-10-11-x64
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30
   windows-installer-legacy:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true
+    if: github.event_name == 'workflow_dispatch' && inputs.build_installers == true && (inputs.build_mode == 'offline' || inputs.build_mode == 'both')
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [ia32, x64]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -80,19 +85,17 @@ jobs:
           node-version: 22
       - name: Install project dependencies
         run: npm install
-      - name: Switch to legacy Windows runtime
-        run: |
-          npm pkg set 'devDependencies.electron=22.3.27'
-          npm install
+      - name: Use legacy Windows-compatible Electron runtime
+        run: npm install --save-dev electron@22.3.27 --no-audit --no-fund
       - name: Build Windows 7, 8 and 8.1 installer
         env:
-          RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
-          VITE_RICHEST_MODE: ${{ github.event.inputs.build_mode || 'both' }}
-          VITE_RICHEST_API_URL: ${{ vars.RICHEST_API_URL }}
-        run: npm run desktop:win
+          RICHEST_MODE: offline
+          VITE_RICHEST_MODE: offline
+          VITE_RICHEST_API_URL: ''
+        run: npm run desktop:win -- --${{ matrix.architecture }}
       - uses: actions/upload-artifact@v6
         with:
-          name: RICHEST-CBT-Windows-7-8-8.1-Legacy
+          name: RICHEST-CBT-Windows-7-8-8.1-10-legacy-${{ matrix.architecture }}
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30

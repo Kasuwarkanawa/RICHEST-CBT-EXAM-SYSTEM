@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, safeStorage, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const net = require('node:net');
+const http = require('node:http');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 
@@ -47,14 +48,22 @@ function findAvailablePort() {
   });
 }
 
+function probeLocalService(baseUrl) {
+  return new Promise(resolve => {
+    const request = http.get(baseUrl + '/api/health', response => {
+      response.resume();
+      resolve(response.statusCode === 200);
+    });
+    request.setTimeout(1200, () => { request.destroy(); resolve(false); });
+    request.on('error', () => resolve(false));
+  });
+}
+
 async function waitForLocalService(baseUrl, child) {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error('The built-in CBT service stopped unexpectedly.');
-    try {
-      const response = await fetch(baseUrl + '/api/health');
-      if (response.ok) return;
-    } catch {}
+    if (await probeLocalService(baseUrl)) return;
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   throw new Error('The built-in CBT service did not start within 15 seconds.');

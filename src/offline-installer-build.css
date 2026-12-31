@@ -1,0 +1,42 @@
+.offline-installer-centre{display:grid;gap:16px}
+.offline-installer-hero{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(230px,auto);gap:16px;align-items:center;padding:22px}
+.offline-installer-hero-icon{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;background:#e8f2ec;color:#0f5132}
+.offline-installer-hero-copy{min-width:0}
+.offline-installer-hero-copy h2{margin:5px 0 7px;color:#123c2b}
+.offline-installer-hero-copy p{margin:0;color:#64748b;line-height:1.55}
+.offline-installer-hero-action{display:grid;gap:8px;min-width:220px}
+.offline-installer-hero-action button{justify-content:center}
+.offline-installer-targets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.offline-installer-target{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px;color:#0f5132}
+.offline-installer-target div{display:grid;gap:5px;min-width:0}
+.offline-installer-target b{color:#173f2e}
+.offline-installer-target span{font-size:12px;color:#64748b}
+.offline-installer-message,.offline-installer-error{display:flex;align-items:flex-start;gap:9px;padding:12px 14px;border-radius:10px;margin:0;font-size:13px;line-height:1.5}
+.offline-installer-message{background:#edf7f0;color:#17603b}
+.offline-installer-error{background:#fff1f0;color:#9b2c22}
+.offline-installer-status,.offline-installer-artifacts{padding:18px}
+.offline-build-state{font-size:12px;font-weight:700;padding:6px 10px;border-radius:20px;background:#f1f5f9;color:#475569;white-space:nowrap}
+.offline-build-state.success{background:#e9f7ee;color:#17603b}
+.offline-build-state.failed{background:#fff0ee;color:#a32d24}
+.offline-build-state.running{background:#fff7e8;color:#8b5a08}
+.offline-installer-empty{display:grid;justify-items:center;gap:6px;padding:24px 12px;color:#64748b;text-align:center}
+.offline-installer-empty p{margin:0;color:#334155;font-weight:600}
+.offline-installer-empty small{font-size:12px}
+.offline-installer-run-meta{display:flex;gap:18px;flex-wrap:wrap;color:#64748b;font-size:12px;padding:8px 0 14px}
+.offline-installer-jobs{display:grid;gap:8px}
+.offline-installer-job{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #e2e8f0;padding:10px 0;font-size:13px}
+.offline-installer-job b{font-size:12px;color:#64748b;text-transform:capitalize}
+.offline-installer-job b.success{color:#17603b}
+.offline-installer-job b.failed{color:#a32d24}
+.offline-installer-job b.running{color:#8b5a08}
+.offline-installer-artifact-list{display:grid;gap:10px}
+.offline-installer-artifact{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #e2e8f0;border-radius:10px}
+.offline-installer-artifact-icon{width:40px;height:40px;display:grid;place-items:center;background:#f1f5f9;color:#0f5132;border-radius:9px;flex:0 0 auto}
+.offline-installer-artifact-copy{display:grid;gap:4px;min-width:0;flex:1}
+.offline-installer-artifact-copy b{color:#1e293b}
+.offline-installer-artifact-copy small{color:#64748b;font-size:12px}
+.offline-installer-footnote{margin:0;color:#8a5a13;font-size:12px;line-height:1.55}
+.offline-spin{animation:offline-installer-spin 1s linear infinite}
+@keyframes offline-installer-spin{to{transform:rotate(360deg)}}
+@media(max-width:850px){.offline-installer-hero{grid-template-columns:auto minmax(0,1fr)}.offline-installer-hero-action{grid-column:1/-1;grid-template-columns:1fr 1fr}.offline-installer-targets{grid-template-columns:1fr}}
+@media(max-width:520px){.offline-installer-hero{padding:16px}.offline-installer-hero-action{grid-template-columns:1fr}.offline-installer-run-meta{gap:8px;flex-direction:column}.offline-installer-artifact{align-items:flex-start;flex-wrap:wrap}.offline-installer-artifact-copy{min-width:calc(100% - 56px)}.offline-installer-artifact button{margin-left:52px}}

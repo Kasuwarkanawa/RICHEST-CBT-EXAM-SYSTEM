@@ -37,7 +37,9 @@ test('desktop first-run setup creates a persistent admin credential without a LA
       RICHEST_ADMIN_CONFIG_FILE: configFile,
       RICHEST_ADMIN_EMAIL: 'wizardmaster979@gmail.com',
       RICHEST_ADMIN_PASSWORD_HASH: '',
-      RICHEST_ALLOW_FILE_ORIGIN: '1'
+      RICHEST_ALLOW_FILE_ORIGIN: '1',
+      RICHEST_DB_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+      RICHEST_REQUIRE_ENCRYPTION: '1'
     },
     stdio: 'ignore'
   });
@@ -98,6 +100,150 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const transfer = await authorisedExport.json();
     assert.equal(transfer.format, 'RICHEST_CBT_RESULT_TRANSFER');
     assert.deepEqual(transfer.results, []);
+
+    const candidate = await fetch(base + '/api/admin/candidates', {
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
+      body: JSON.stringify({ regNo: 'RICHEST/BACKUP/001', name: 'Backup Test Candidate', courseOfStudy: 'CHEW', level: '100L' })
+    });
+    assert.equal(candidate.status, 201);
+    const backupPassword = 'RICHEST-USB-Backup-2026!';
+    const backupResponse = await fetch(base + '/api/admin/backup', {
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
+      body: JSON.stringify({ backupPassword })
+    });
+    assert.equal(backupResponse.status, 200);
+    const backup = await backupResponse.json();
+    assert.equal(backup.format, 'RICHEST_CBT_ENCRYPTED_BACKUP');
+    assert.equal(backup.algorithm, 'PBKDF2-SHA256+A256GCM');
+    assert.equal(backup.kdfIterations, 310000);
+    assert.ok(backup.ciphertext);
+    assert.equal(JSON.stringify(backup).includes('Backup Test Candidate'), false);
+
+    const tampered = { ...backup, ciphertext: backup.ciphertext.slice(0, -4) + 'AAAA' };
+    const rejectedRestore = await fetch(base + '/api/admin/restore', {
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
+      body: JSON.stringify({ ...tampered, backupPassword })
+    });
+    assert.equal(rejectedRestore.status, 400);
+    const unchanged = await fetch(base + '/api/admin/data', {
+      headers: { authorization: 'Bearer ' + localSession.token }
+    });
+    assert.equal((await unchanged.json()).candidates.length, 1);
+
+    const restored = await fetch(base + '/api/admin/restore', {
+      method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
+      body: JSON.stringify({ ...backup, backupPassword })
+    });
+    assert.equal(restored.status, 200);
+    assert.equal((await restored.json()).candidates, 1);
+  } finally {
+    child.kill('SIGTERM');
+    await Promise.race([
+      new Promise(resolve => child.once('exit', resolve)),
+      new Promise(resolve => setTimeout(resolve, 2000))
+    ]);
+    if (child.exitCode === null) child.kill('SIGKILL');
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test('offline CBT exam packages preserve every supported assessment type', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'richest-offline-package-'));
+  const dataDir = path.join(root, 'data');
+  const configFile = path.join(root, 'admin-config.json');
+  const port = await freePort();
+  const base = 'http://127.0.0.1:' + port;
+  const child = spawn(process.execPath, [path.join(repoRoot, 'server/index.cjs')], {
+    cwd: repoRoot,
+    env: {
+      ...process.env,
+      RICHEST_HOST: '127.0.0.1',
+      RICHEST_PORT: String(port),
+      RICHEST_DATA_DIR: dataDir,
+      RICHEST_ADMIN_CONFIG_FILE: configFile,
+      RICHEST_ADMIN_EMAIL: 'offline-admin@example.edu',
+      RICHEST_ADMIN_PASSWORD_HASH: '',
+      RICHEST_ALLOW_FILE_ORIGIN: '1'
+    },
+    stdio: 'ignore'
+  });
+  try {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      try { if ((await fetch(base + '/api/health')).ok) break; } catch {}
+      if (child.exitCode !== null) throw new Error('Offline service exited before package test.');
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const password = 'RICHEST-Offline-Admin-2026!';
+    const setup = await fetch(base + '/api/admin/setup', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'null' },
+      body: JSON.stringify({ email: 'offline-admin@example.edu', password })
+    });
+    assert.equal(setup.status, 201);
+    const login = await fetch(base + '/api/admin/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'offline-admin@example.edu', password })
+    });
+    assert.equal(login.status, 200);
+    const token = (await login.json()).token;
+    const candidate = await fetch(base + '/api/admin/candidates', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ regNo: 'RICHEST/OFF/001', name: 'Offline Candidate', courseOfStudy: 'CHEW', level: '100L' })
+    });
+    assert.equal(candidate.status, 201);
+    const initialLookup = await fetch(base + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OFF/001', password: '0000' })
+    });
+    assert.equal(initialLookup.status, 200);
+    const initialCandidate = (await initialLookup.json()).candidate;
+    assert.equal(initialCandidate.pinResetRequired, true);
+    assert.equal(Object.prototype.hasOwnProperty.call(initialCandidate, 'pinHash'), false);
+    const pinChange = await fetch(base + '/api/candidate/pin/change', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OFF/001', currentPin: '0000', newPin: '4826' })
+    });
+    assert.equal(pinChange.status, 200);
+    assert.equal((await pinChange.json()).candidate.pinResetRequired, false);
+    const changedPinLogin = await fetch(base + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OFF/001', password: '4826' })
+    });
+    assert.equal(changedPinLogin.status, 200);
+    const rejectedOldPin = await fetch(base + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/OFF/001', password: '0000' })
+    });
+    assert.equal(rejectedOldPin.status, 401);
+    for (const kind of ['Examination', 'Test', 'Classwork', 'Assignment']) {
+      const response = await fetch(base + '/api/admin/exams', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+        body: JSON.stringify({
+          title: 'Offline ' + kind, course: 'CHEW', kind, duration: 30, passMark: 50,
+          questions: [{ text: 'Question?', options: ['A', 'B', 'C', 'D', 'E'], answer: 0 }],
+          assigned: ['RICHEST/OFF/001'], status: 'Published'
+        })
+      });
+      assert.equal(response.status, 201);
+      assert.equal((await response.json()).kind, kind);
+    }
+    const data = await fetch(base + '/api/admin/data', {
+      headers: { authorization: 'Bearer ' + token }
+    });
+    assert.equal(data.status, 200);
+    const saved = await data.json();
+    assert.equal(saved.exams.length, 4);
+    assert.ok(saved.exams.every(exam => exam.status === 'Published' && exam.questions.length === 1));
+    assert.equal(Object.prototype.hasOwnProperty.call(saved.candidates[0], 'pinHash'), false);
+    const attemptStart = await fetch(base + '/api/candidate/attempt/start', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        registrationNumber: 'RICHEST/OFF/001', password: '4826', session: '',
+        academicYear: '', level: '100L', courseOfStudy: 'CHEW', examId: saved.exams[0].id
+      })
+    });
+    assert.equal(attemptStart.status, 201);
   } finally {
     child.kill('SIGTERM');
     await Promise.race([
