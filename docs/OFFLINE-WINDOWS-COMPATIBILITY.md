@@ -22,7 +22,7 @@ Electron 22 is end-of-life and no longer receives upstream security fixes. It is
 
 The desktop edition starts its own local service and stores its database under the Windows user's application-data directory. The service is bound to the local computer. The offline mode must not require Supabase, a cloud API, or an internet connection for local operations.
 
-The local database is encrypted with AES-256-GCM and its key is protected by Windows secure storage. Portable backups use a separate password, PBKDF2-SHA256 (310,000 iterations), and AES-256-GCM. The password is not stored in the backup; a lost password makes that backup unrecoverable. The backup currently covers local database collections, including CBT candidates/exams/attempts/results, college records, and official academic results. External files and uploaded documents still need to be included in the portable backup workflow.
+The local database is encrypted with AES-256-GCM and its key is protected by Windows secure storage. Portable backups use a separate password, PBKDF2-SHA256 (310,000 iterations), and AES-256-GCM. The password is not stored in the backup; a lost password makes that backup unrecoverable. The encrypted portable backup covers local database collections and attached document files. Document attachments are limited to PDF, JPEG, PNG and WebP, up to 8 MB per file; the encrypted backup packages those files with their issuer records and restores them together. A backup is rejected if a registered attachment is missing or has an invalid file signature.
 
 Local administrator credentials and student PINs are stored as scrypt hashes. Newly created student CBT accounts use initial PIN 0000 and require a PIN change on first login.
 
@@ -49,9 +49,9 @@ This branch is a staged offline conversion, not yet a complete offline copy of e
 - Full attendance sessions, bulk class marking, approval and student-facing attendance views.
 - Timetable upload, approval, publication, department/course/level allocation, lecturer assignment and student-facing views.
 - Curriculum import and complete academic course/subject allocation workflows.
-- CMS/news/notices, sample uploads, document storage and document issuer.
+- CMS/news/notices, sample uploads and complete public/student document access; the local Document Issuer now supports PDF/JPEG/PNG/WebP upload, authenticated preview/download, and encrypted backup/restore of attachments.
 - Complete student and staff dashboards, profile editing, notifications and offline document access.
-- Portable backup/restore of uploaded files and other external assets, not just database records.
+- Portable backup/restore of other uploaded files and external assets beyond Document Issuer attachments.
 
 Do not describe these outstanding modules as offline-ready until their local persistence, permissions, UI and offline tests are complete.
 
