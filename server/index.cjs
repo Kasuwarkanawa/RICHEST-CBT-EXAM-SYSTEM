@@ -394,17 +394,23 @@ const server = http.createServer(async (req, res) => {
         if (!alert.dismissedAt) { alert.dismissedAt = new Date().toISOString(); alert.dismissedBy = ADMIN_EMAIL; audit('malpractice_alert_dismissed', { alertId: id, regNo: alert.regNo }); saveDb(); }
         return json(res, 200, { ok: true, alert });
       }
-      if (req.method === 'GET' && url.pathname === '/api/admin/backup') {
+      if (req.method === 'POST' && url.pathname === '/api/admin/backup') {
         if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Encrypted backup is available only inside the RICHEST Windows application.' });
         if (DB_ENCRYPTION_KEY.length !== 32) return json(res, 503, { error: 'Encrypted local backup is unavailable because the database encryption key is not configured.' });
+        const backupRequest = await readBody(req);
+        const backupPassword = String(backupRequest.backupPassword || '');
+        if (backupPassword.length < 12) return json(res, 400, { error: 'Choose a backup password with at least 12 characters. You will need this password on the other computer.' });
         persistAttempts();
         const clear = JSON.stringify({ format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db });
+        const salt = crypto.randomBytes(16);
+        const backupKey = crypto.pbkdf2Sync(backupPassword, salt, 310000, 32, 'sha256');
         const iv = crypto.randomBytes(12);
-        const cipher = crypto.createCipheriv('aes-256-gcm', DB_ENCRYPTION_KEY, iv);
+        const cipher = crypto.createCipheriv('aes-256-gcm', backupKey, iv);
         const ciphertext = Buffer.concat([cipher.update(clear, 'utf8'), cipher.final()]);
         const backup = {
           format: 'RICHEST_CBT_ENCRYPTED_BACKUP', version: 1, school: SCHOOL,
-          algorithm: 'AES-256-GCM', exportedAt: new Date().toISOString(),
+          algorithm: 'PBKDF2-SHA256+A256GCM', kdfIterations: 310000,
+          exportedAt: new Date().toISOString(), salt: salt.toString('base64'),
           iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'),
           ciphertext: ciphertext.toString('base64')
         };
@@ -417,14 +423,18 @@ const server = http.createServer(async (req, res) => {
         if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Encrypted restore is available only inside the RICHEST Windows application.' });
         if (DB_ENCRYPTION_KEY.length !== 32) return json(res, 503, { error: 'Encrypted local restore is unavailable because the database encryption key is not configured.' });
         const backup = await readBody(req);
-        if (backup.format !== 'RICHEST_CBT_ENCRYPTED_BACKUP' || backup.version !== 1 || backup.school !== SCHOOL || backup.algorithm !== 'AES-256-GCM') return json(res, 400, { error: 'This is not a supported encrypted RICHEST backup.' });
+        const backupPassword = String(backup.backupPassword || '');
+        if (backup.format !== 'RICHEST_CBT_ENCRYPTED_BACKUP' || backup.version !== 1 || backup.school !== SCHOOL || backup.algorithm !== 'PBKDF2-SHA256+A256GCM' || backup.kdfIterations !== 310000) return json(res, 400, { error: 'This is not a supported encrypted RICHEST backup.' });
+        if (backupPassword.length < 12) return json(res, 400, { error: 'Enter the backup password used when this file was created.' });
         let restored;
         try {
+          const salt = Buffer.from(String(backup.salt || ''), 'base64');
           const iv = Buffer.from(String(backup.iv || ''), 'base64');
           const tag = Buffer.from(String(backup.tag || ''), 'base64');
           const ciphertext = Buffer.from(String(backup.ciphertext || ''), 'base64');
-          if (iv.length !== 12 || tag.length !== 16 || ciphertext.length < 2) throw new Error('Invalid encrypted backup fields.');
-          const decipher = crypto.createDecipheriv('aes-256-gcm', DB_ENCRYPTION_KEY, iv);
+          if (salt.length !== 16 || iv.length !== 12 || tag.length !== 16 || ciphertext.length < 2) throw new Error('Invalid encrypted backup fields.');
+          const backupKey = crypto.pbkdf2Sync(backupPassword, salt, 310000, 32, 'sha256');
+          const decipher = crypto.createDecipheriv('aes-256-gcm', backupKey, iv);
           decipher.setAuthTag(tag);
           restored = JSON.parse(Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8'));
         } catch {
