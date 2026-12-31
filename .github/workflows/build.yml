@@ -1,4 +1,5 @@
 name: Build RICHEST CBT
+run-name: RICHEST CBT - ${{ inputs.build_mode || 'both' }} installer build
 on:
   workflow_dispatch:
     inputs:
@@ -94,7 +95,7 @@ jobs:
         run: npm run desktop:win -- --${{ matrix.architecture }}
       - uses: actions/upload-artifact@v6
         with:
-          name: RICHEST-CBT-Windows-7-8-8.1-${{ matrix.architecture }}
+          name: RICHEST-CBT-Windows-7-8-8.1-10-legacy-${{ matrix.architecture }}
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30
