@@ -770,7 +770,11 @@ const server = http.createServer(async (req, res) => {
         for (const asset of incomingFiles) {
           if (!asset || !documentIds.has(asset.recordId) || !DOCUMENT_MIMES.has(String(asset.mimeType || '')) || typeof asset.dataBase64 !== 'string') return json(res, 400, { error: 'The encrypted backup contains an invalid document attachment. Existing records were not changed.' });
           const bytes = Buffer.from(asset.dataBase64, 'base64');
-          if (!bytes.length || bytes.length > MAX_DOCUMENT_BYTES) return json(res, 400, { error: 'A backed-up document attachment is invalid or exceeds 8 MB. Existing records were not changed.' });
+          const signatureOk = (asset.mimeType === 'application/pdf' && bytes.subarray(0,5).toString() === '%PDF-') ||
+            (asset.mimeType === 'image/png' && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+            (asset.mimeType === 'image/jpeg' && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) ||
+            (asset.mimeType === 'image/webp' && bytes.subarray(0,4).toString() === 'RIFF' && bytes.subarray(8,12).toString() === 'WEBP');
+          if (!bytes.length || bytes.length > MAX_DOCUMENT_BYTES || !signatureOk) return json(res, 400, { error: 'A backed-up document attachment is invalid, has a mismatched file type, or exceeds 8 MB. Existing records were not changed.' });
         }
         const previous = db;
         const previousAttempts = new Map(attempts);
@@ -791,6 +795,7 @@ const server = http.createServer(async (req, res) => {
           const documentsDir = path.join(DATA_DIR, 'documents');
           const stagedDocumentsDir = path.join(DATA_DIR, 'documents.restore-' + crypto.randomUUID());
           fs.mkdirSync(stagedDocumentsDir, { recursive: true, mode: 0o700 });
+          for (const record of db.documentRecords) if (record.file) delete record.file;
           for (const asset of incomingFiles) {
             const bytes = Buffer.from(asset.dataBase64, 'base64');
             const storedName = crypto.randomUUID();
