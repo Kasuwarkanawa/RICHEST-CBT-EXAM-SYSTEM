@@ -367,7 +367,7 @@ const server = http.createServer(async (req, res) => {
             const regNo = String(body.studentRegNo || '').trim().toUpperCase();
             const date = String(body.attendanceDate || '').trim();
             const status = String(body.attendanceStatus || 'PRESENT').toUpperCase();
-            if (!regNo || !date || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return json(res, 400, { error: 'A valid student and attendance date are required.' });
+            if (!regNo || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(res, 400, { error: 'A valid student and attendance date are required.' });
             if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo)) return json(res, 400, { error: 'Student record not found.' });
             if (!['PRESENT','ABSENT','LATE','EXCUSED'].includes(status)) return json(res, 400, { error: 'Invalid attendance status.' });
             record.studentRegNo = regNo; record.attendanceDate = date; record.attendanceStatus = status;
@@ -376,7 +376,7 @@ const server = http.createServer(async (req, res) => {
             const start = String(body.startTime || ''); const end = String(body.endTime || '');
             if (!body.courseId || !db.courses.some(x => x.id === body.courseId)) return json(res, 400, { error: 'Select a valid course for this timetable entry.' });
             if (!['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].includes(String(body.dayOfWeek || ''))) return json(res, 400, { error: 'Select a valid timetable day.' });
-            if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end) || end <= start) return json(res, 400, { error: 'Enter a valid timetable start and end time.' });
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= start) return json(res, 400, { error: 'Enter a valid timetable start and end time.' });
             record.startTime = start; record.endTime = end;
           }
           if (collection === 'financeRecords') {
