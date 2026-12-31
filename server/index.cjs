@@ -484,7 +484,45 @@ const server = http.createServer(async (req, res) => {
         return json(res, 405, { error: 'Unsupported document file operation.' });
       }
 
-      const financeReceiptMatch = url.pathname.match(new RegExp('^/api/admin/college/financeRecords/([^/]+)/receipt
+      const collegeParts = url.pathname.startsWith(collegePrefix) ? url.pathname.slice(collegePrefix.length).split('/') : [];
+      const financeReceiptParts = url.pathname.split('/');
+      if (financeReceiptParts.length === 7 && financeReceiptParts[1] === 'api' && financeReceiptParts[2] === 'admin' && financeReceiptParts[3] === 'college' && financeReceiptParts[4] === 'financeRecords' && financeReceiptParts[6] === 'receipt') {
+        const recordId = decodeURIComponent(financeReceiptParts[5]);
+        const record = db.financeRecords.find(x => x.id === recordId);
+        if (!record) return json(res, 404, { error: 'Finance record not found.' });
+        if (req.method === 'POST') {
+          const body = await readBody(req);
+          const mimeType = String(body.mimeType || '').toLowerCase();
+          const fileName = path.basename(String(body.fileName || 'receipt')).slice(0, 180);
+          const encoded = String(body.dataBase64 || '');
+          if (!DOCUMENT_MIMES.has(mimeType) || !fileName || !encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return json(res, 400, { error: 'Upload a PDF, JPG, PNG or WebP payment receipt.' });
+          const bytes = Buffer.from(encoded, 'base64');
+          if (!bytes.length || bytes.length > MAX_DOCUMENT_BYTES) return json(res, 413, { error: 'Payment receipt must be no larger than 8 MB.' });
+          const validSignature = (mimeType === 'application/pdf' && bytes.subarray(0,5).toString() === '%PDF-') ||
+            (mimeType === 'image/png' && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+            (mimeType === 'image/jpeg' && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) ||
+            (mimeType === 'image/webp' && bytes.subarray(0,4).toString() === 'RIFF' && bytes.subarray(8,12).toString() === 'WEBP');
+          if (!validSignature) return json(res, 400, { error: 'The selected file content does not match its declared receipt type.' });
+          record.receiptAttachment = { fileName, mimeType, size: bytes.length, dataBase64: encoded, uploadedAt: new Date().toISOString() };
+          record.updatedAt = new Date().toISOString();
+          audit('finance_receipt_uploaded', { financeRecordId: record.id, fileName, size: bytes.length });
+          saveDb();
+          return json(res, 201, { ok: true, receipt: { fileName, mimeType, size: bytes.length, uploadedAt: record.receiptAttachment.uploadedAt } });
+        }
+        if (req.method === 'GET') {
+          if (!record.receiptAttachment?.dataBase64) return json(res, 404, { error: 'No payment receipt has been uploaded for this record.' });
+          const { dataBase64, ...file } = record.receiptAttachment;
+          return json(res, 200, { file, dataBase64 });
+        }
+        if (req.method === 'DELETE') {
+          delete record.receiptAttachment;
+          record.updatedAt = new Date().toISOString();
+          audit('finance_receipt_removed', { financeRecordId: record.id });
+          saveDb();
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 405, { error: 'Unsupported payment receipt operation.' });
+      }
       const admissionConvertMatch = url.pathname.match(/^\/api\/admin\/college\/admissionsApplications\/([^/]+)\/convert$/);
       if (req.method === 'POST' && admissionConvertMatch) {
         const applicationId = decodeURIComponent(admissionConvertMatch[1]);
