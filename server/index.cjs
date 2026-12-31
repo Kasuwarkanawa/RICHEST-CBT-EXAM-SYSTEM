@@ -442,6 +442,14 @@ const server = http.createServer(async (req, res) => {
           if (['faculties','departments','courses','subjects','academicSessions'].includes(collection) && !code) return json(res, 400, { error: 'A unique code is required for this academic record.' });
           if (code && db[collection].some(x => String(x.code || '').toUpperCase() === code)) return json(res, 409, { error: 'This code already exists in the selected records.' });
           const record = { ...body, id: crypto.randomUUID(), name: name.slice(0,180), ...(code ? {code:code.slice(0,40)} : {}), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: body.status || 'ACTIVE' };
+          if (collection === 'documentRecords') {
+            const regNo = String(body.studentRegNo || '').trim().toUpperCase();
+            const documentType = String(body.documentType || '').trim();
+            const issueStatus = String(body.issueStatus || 'DRAFT').toUpperCase();
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || !documentType) return json(res, 400, { error: 'Select an existing student and document type.' });
+            if (!['DRAFT','READY','ISSUED','REVOKED'].includes(issueStatus)) return json(res, 400, { error: 'Invalid document issue status.' });
+            record.studentRegNo = regNo; record.documentType = documentType.slice(0,100); record.issueStatus = issueStatus;
+          }
           if (collection === 'cmsPosts') {
             const content = String(body.content || '').trim();
             const type = String(body.cmsType || 'NEWS').toUpperCase();
@@ -537,6 +545,13 @@ const server = http.createServer(async (req, res) => {
             const status = String(body.paymentStatus ?? current.paymentStatus ?? 'PENDING').toUpperCase();
             if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status)) return json(res, 400, { error: 'Invalid payment status.' });
             next.amount = amount; next.paymentStatus = status;
+          }
+          if (collection === 'documentRecords') {
+            const regNo = String(body.studentRegNo ?? current.studentRegNo ?? '').trim().toUpperCase();
+            const documentType = String(body.documentType ?? current.documentType ?? '').trim();
+            const issueStatus = String(body.issueStatus ?? current.issueStatus ?? 'DRAFT').toUpperCase();
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || !documentType || !['DRAFT','READY','ISSUED','REVOKED'].includes(issueStatus)) return json(res, 400, { error: 'Document issue record requires a valid student, document type and status.' });
+            next.studentRegNo = regNo; next.documentType = documentType.slice(0,100); next.issueStatus = issueStatus;
           }
           if (collection === 'cmsPosts') {
             const content = String(body.content ?? current.content ?? '').trim();
