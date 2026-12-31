@@ -640,7 +640,13 @@ const server = http.createServer(async (req, res) => {
           if (collection === 'students' && (db.results.some(x => x.regNo === db[collection][index].regNo) || [...attempts.values()].some(x => x.regNo === db[collection][index].regNo))) return json(res, 409, { error: 'Student has CBT history and cannot be deleted.' });
           if (collection === 'departments' && db.courses.some(x => x.departmentId === id)) return json(res, 409, { error: 'This department still has courses. Reassign or remove its courses first.' });
           if (collection === 'courses' && (db.subjects.some(x => x.courseId === id) || db.students.some(x => x.courseId === id))) return json(res, 409, { error: 'This course is still assigned to subjects or students. Reassign those records first.' });
-          const removed = db[collection][index]; db[collection].splice(index, 1); if (collection === 'students') db.candidates = db.candidates.filter(x => x.studentId !== id && x.regNo !== removed.regNo); audit('college_record_deleted', { collection, id }); saveDb();
+          const removed = db[collection][index];
+          if (collection === 'documentRecords' && removed.file?.storedName && /^[0-9a-f-]{36}$/i.test(removed.file.storedName)) {
+            try { fs.unlinkSync(path.join(DATA_DIR, 'documents', removed.file.storedName)); } catch {}
+          }
+          db[collection].splice(index, 1);
+          if (collection === 'students') db.candidates = db.candidates.filter(x => x.studentId !== id && x.regNo !== removed.regNo);
+          audit('college_record_deleted', { collection, id }); saveDb();
           return json(res, 200, { ok: true, id });
         }
         return json(res, 405, { error: 'Unsupported college record operation.' });
