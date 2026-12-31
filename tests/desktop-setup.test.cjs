@@ -253,6 +253,17 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.cmsPosts[0].status, 'PUBLISHED');
     assert.equal(restoredCollege.documentRecords.length, 1);
     assert.equal(restoredCollege.documentRecords[0].issueStatus, 'ISSUED');
+    const approvedAdmission = await fetch(base + '/api/admin/college/admissionsApplications', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Approved Applicant', email: 'approved@applicant.local', phone: '08012345678', courseId: courseRecord.id, level: '100L', session: '2025/2026', admissionStatus: 'APPROVED' }) });
+    assert.equal(approvedAdmission.status, 201);
+    const approvedApplication = await approvedAdmission.json();
+    const conversion = await fetch(base + '/api/admin/college/admissionsApplications/' + approvedApplication.id + '/convert', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ regNo: 'RICHEST/ADMIT/001' }) });
+    assert.equal(conversion.status, 201);
+    const converted = await conversion.json();
+    assert.equal(converted.student.regNo, 'RICHEST/ADMIT/001');
+    assert.equal(converted.candidate.pinResetRequired, true);
+    assert.equal(converted.initialPin, '0000');
+    const repeatedConversion = await fetch(base + '/api/admin/college/admissionsApplications/' + approvedApplication.id + '/convert', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ regNo: 'RICHEST/ADMIT/002' }) });
+    assert.equal(repeatedConversion.status, 409);
     assert.equal(restoredCollege.academicResults[0].status, 'APPROVED');
     const protectedDepartmentDelete = await fetch(base + '/api/admin/college/departments/' + encodeURIComponent(departmentRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
     assert.equal(protectedDepartmentDelete.status, 409);
