@@ -5,15 +5,16 @@ import './cmis-registry.css';
 import CmisAcademicSetup from './CmisAcademicSetup';
 import CmisStudentVerification from './CmisStudentVerification';
 import StudentAdminTools from './StudentAdminTools';
+import LocalCollegeWorkspace from './LocalCollegeWorkspace';
 
 
 type Faculty = { id:string; code:string; name:string; short_name:string; status:'ACTIVE'|'INACTIVE'; created_at:string; updated_at:string };
 type Department = { id:string; code:string; name:string; short_name:string; status:'ACTIVE'|'INACTIVE'; faculty_id:string|null; faculties?:{id:string;code:string;name:string}|null; created_at:string; updated_at:string };
 type AcademicSession = { id:string; code:string; label:string; start_date:string|null; end_date:string|null; status:'PLANNED'|'ACTIVE'|'CLOSED'; is_current:boolean; created_at:string; updated_at:string };
 type Programme = { id:string; code:string; name:string; short_name:string; degree_type:string; duration_in_semesters:number; department_id:string; status:'ACTIVE'|'INACTIVE'; departments?:{id:string;code:string;name:string}|null };
-type Props = { token:string };
+type Props = { token:string; localMode?:boolean; baseUrl?:string };
 
-export default function CmisRegistry({token}:Props) {
+function CmisRegistryCloud({token}:Props) {
  const [tab,setTab]=useState<'faculties'|'departments'|'programmes'|'sessions'|'curriculum'|'student-records'|'student-readiness'|'student-verification'>('faculties');
  const [readiness,setReadiness]=useState<any|null>(null);
  const [faculties,setFaculties]=useState<Faculty[]>([]);
@@ -158,3 +159,5 @@ export default function CmisRegistry({token}:Props) {
   <p className="cmis-footnote">Security: all registry operations use the authenticated Super Admin API. Every successful create/update is written to the institutional audit log. No bulk migration or student reassignment is performed here.</p>
  </section>;
 }
+
+export default function CmisRegistry(props:Props) { return props.localMode ? <LocalCollegeWorkspace baseUrl={props.baseUrl||''} token={props.token}/> : <CmisRegistryCloud token={props.token}/>; }
