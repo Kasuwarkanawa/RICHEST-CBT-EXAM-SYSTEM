@@ -140,6 +140,18 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
       body: JSON.stringify({ regNo: 'RICHEST/TEST/001', name: 'Test Candidate', department: 'CHEW', courseOfStudy: 'Community Health', level: 'ND I', session: '2026/2027', academicYear: '2026', photo: 'data:image/png;base64,AAAA' })
     });
     assert.equal(candidateResponse.status, 201);
+    const initialStudentLookup = await fetch(baseUrl + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: '0000' })
+    });
+    assert.equal(initialStudentLookup.status, 200);
+    assert.equal((await initialStudentLookup.json()).candidate.pinResetRequired, true);
+    const studentPinChange = await fetch(baseUrl + '/api/candidate/pin/change', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', currentPin: '0000', newPin: '4826' })
+    });
+    assert.equal(studentPinChange.status, 200);
+    assert.equal((await studentPinChange.json()).candidate.pinResetRequired, false);
 
     const disposableCandidate = await fetch(baseUrl + '/api/admin/candidates', {
       method: 'POST', headers: adminHeaders,
@@ -243,7 +255,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const start = await fetch(baseUrl + '/api/candidate/attempt/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: '4826', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
     });
     assert.equal(start.status, 201);
     const started = await start.json();
