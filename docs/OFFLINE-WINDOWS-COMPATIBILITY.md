@@ -24,7 +24,7 @@ The Windows desktop starts its own local service bound to the local computer. Th
 
 Offline CBT package creation supports Examination, Test, Classwork and Assignment. Packages, assigned candidate lists, questions, answer keys, attempts and CBT results are saved locally. Candidate login and exam attempts do not require a cloud connection.
 
-## Scope still required for full College Management System parity
+## Newly added local college records foundation\n\nThe offline local database now includes CRUD collections and administrator-only APIs for faculties, departments, courses, subjects, academic sessions, student records, staff, finance records, attendance, timetable, documents and CMS posts. The first desktop UI slice currently exposes Departments, Courses, Subjects, Academic Sessions and Student Records. Creating a student record also creates a linked local CBT candidate with the default PIN reset requirement. These records are included automatically in the encrypted whole-database backup and restore envelope. Staff, finance, attendance, timetable, documents and CMS collections are data foundations only; their complete workflows and user interfaces are not yet implemented.\n\n## Scope still required for full College Management System parity
 
 This is the first offline conversion stage, not yet a complete offline copy of every online portal module. The remaining modules need local data models and local API handlers before they can be considered fully offline:
 
