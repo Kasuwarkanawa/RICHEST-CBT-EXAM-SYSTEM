@@ -234,6 +234,9 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     });
     assert.equal(restored.status, 200);
     assert.equal((await restored.json()).candidates, 2);
+    const restoredDocument = await fetch(base + '/api/admin/college/documentRecords/' + issuedDocument.id + '/file', { headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
+    assert.equal(restoredDocument.status, 200);
+    assert.equal((await restoredDocument.json()).dataBase64, pdfPayload);
     const restoredCollege = await fetch(base + '/api/admin/college-data', { headers: { authorization: 'Bearer ' + localSession.token } }).then(r => r.json());
     assert.equal(restoredCollege.departments.length, 1);
     assert.equal(restoredCollege.courses.length, 1);
