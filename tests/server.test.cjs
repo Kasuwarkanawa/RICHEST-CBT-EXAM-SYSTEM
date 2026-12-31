@@ -419,14 +419,14 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.ok(adminData.audit.some(event => event.action === 'grade_scale_updated'));
     assert.ok(adminData.audit.some(event => event.action === 'candidate_attempt_submitted'));
 
-    const backupResponse = await fetch(baseUrl + '/api/admin/backup', { headers: { authorization: 'Bearer ' + restoredAdminToken } });
-    assert.equal(backupResponse.status, 200);
-    const backup = await backupResponse.json();
-    assert.equal(backup.format, 'RICHEST_LOCAL_SERVER_BACKUP');
-    assert.equal(backup.database.results.length, 3);
-    assert.equal(backup.database.attempts.length, 1);
-    const deniedBackup = await fetch(baseUrl + '/api/admin/backup');
-    assert.equal(deniedBackup.status, 401);
+    // Plain server/browser sessions must not receive local database backups.
+    // Only the offline desktop origin can export a password-protected encrypted backup.
+    const blockedBrowserBackup = await fetch(baseUrl + '/api/admin/backup', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + restoredAdminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ backupPassword: 'RICHEST-USB-Backup-2026!' })
+    });
+    assert.equal(blockedBrowserBackup.status, 403);
 
     const logout = await fetch(baseUrl + '/api/admin/logout', {
       method: 'POST', headers: { authorization: 'Bearer ' + restoredAdminToken }
