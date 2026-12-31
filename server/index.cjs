@@ -188,6 +188,13 @@ function ensureCandidatePin(candidate) {
     ? candidate
     : { ...candidate, ...createCandidatePinRecord('0000') };
 }
+let candidatePinMigrationNeeded = false;
+db.candidates = db.candidates.map(candidate => {
+  if (candidate && candidate.pinSalt && candidate.pinHash) return candidate;
+  candidatePinMigrationNeeded = true;
+  return ensureCandidatePin(candidate);
+});
+if (candidatePinMigrationNeeded) saveDb();
 function cleanQuestion(q) {
   if (!q || typeof q.text !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6) return null;
   if (!q.options.every(x => typeof x === 'string' && x.trim())) return null;
