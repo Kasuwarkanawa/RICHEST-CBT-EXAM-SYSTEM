@@ -238,7 +238,7 @@ export default function App(){
   try{
    const response=await candidateRequest('/api/candidate/pin/change',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({registrationNumber:candidateReg.trim().toUpperCase(),currentPin:candidatePassword,newPin:candidateNewPin})});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not change the student PIN.');
-   setRemoteCandidate(data.candidate);setCandidatePinResetRequired(false);setCandidatePassword('');setCandidateNewPin('');setCandidateConfirmPin('');setRemoteCandidateExams(data.exams||[]);show('New student PIN saved in this computer’s offline database. You can now select your examination.');
+   setRemoteCandidate(data.candidate);setCandidatePinResetRequired(false);setCandidatePassword(candidateNewPin);setCandidateNewPin('');setCandidateConfirmPin('');setRemoteCandidateExams(data.exams||[]);show('New student PIN saved in this computer’s offline database. You can now select your examination.');
   }catch(error){show(error instanceof Error?error.message:'Could not change the student PIN.');}
   finally{setCandidatePinBusy(false);}
  };
