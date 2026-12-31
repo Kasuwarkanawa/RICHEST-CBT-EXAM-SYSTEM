@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useState} from 'react';
 import {RefreshCw,Save,Trash2,Pencil,X} from 'lucide-react';
+import './local-college-workspace.css';
 type Row={id:string;name:string;code?:string;regNo?:string;level?:string;departmentId?:string;courseId?:string;[key:string]:any};
 type Props={baseUrl:string;token:string};
 const tabs=[{id:'departments',label:'Departments',code:true},{id:'courses',label:'Courses',code:true},{id:'subjects',label:'Subjects',code:true},{id:'academicSessions',label:'Academic Sessions',code:true},{id:'students',label:'Student Records',code:false}] as const;
