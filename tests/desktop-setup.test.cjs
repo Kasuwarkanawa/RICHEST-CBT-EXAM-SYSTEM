@@ -129,6 +129,15 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const paymentRecord = await payment.json();
     assert.equal(paymentRecord.amount, 45000);
     assert.equal(paymentRecord.paymentStatus, 'SUBMITTED');
+    const attendance = await fetch(base + '/api/admin/college/attendanceRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'CHEW 100L Attendance', studentRegNo: 'RICHEST/REG/001', attendanceDate: '2026-12-31', attendanceStatus: 'PRESENT', courseId: courseRecord.id, level: '100L' }) });
+    assert.equal(attendance.status, 201);
+    const invalidAttendance = await fetch(base + '/api/admin/college/attendanceRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Invalid Attendance', studentRegNo: 'UNKNOWN', attendanceDate: '31-12-2026', attendanceStatus: 'PRESENT' }) });
+    assert.equal(invalidAttendance.status, 400);
+    const timetable = await fetch(base + '/api/admin/college/timetableRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'CHEW Lecture', courseId: courseRecord.id, level: '100L', dayOfWeek: 'Monday', startTime: '09:00', endTime: '10:00', venue: 'Room 1', instructorName: 'Offline Lecturer' }) });
+    assert.equal(timetable.status, 201);
+    const invalidTimetable = await fetch(base + '/api/admin/college/timetableRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Bad Schedule', courseId: 'missing', dayOfWeek: 'Funday', startTime: '10:00', endTime: '09:00' }) });
+    assert.equal(invalidTimetable.status, 400);
+
 
 
     const backupPassword = 'RICHEST-USB-Backup-2026!';
@@ -168,6 +177,8 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.staff.length, 1);
     assert.equal(restoredCollege.financeRecords.length, 1);
     assert.equal(restoredCollege.financeRecords[0].amount, 45000);
+    assert.equal(restoredCollege.attendanceRecords.length, 1);
+    assert.equal(restoredCollege.timetableRecords.length, 1);
     const protectedDepartmentDelete = await fetch(base + '/api/admin/college/departments/' + encodeURIComponent(departmentRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
     assert.equal(protectedDepartmentDelete.status, 409);
     const protectedCourseDelete = await fetch(base + '/api/admin/college/courses/' + encodeURIComponent(courseRecord.id), { method: 'DELETE', headers: { authorization: 'Bearer ' + localSession.token } });
