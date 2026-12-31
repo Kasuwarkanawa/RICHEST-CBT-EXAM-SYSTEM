@@ -355,6 +355,25 @@ const server = http.createServer(async (req, res) => {
           if (['faculties','departments','courses','subjects','academicSessions'].includes(collection) && !code) return json(res, 400, { error: 'A unique code is required for this academic record.' });
           if (code && db[collection].some(x => String(x.code || '').toUpperCase() === code)) return json(res, 409, { error: 'This code already exists in the selected records.' });
           const record = { ...body, id: crypto.randomUUID(), name: name.slice(0,180), ...(code ? {code:code.slice(0,40)} : {}), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: body.status || 'ACTIVE' };
+          if (collection === 'staff') {
+            const staffNo = String(body.staffNo || '').trim().toUpperCase();
+            const email = String(body.email || '').trim().toLowerCase();
+            if (staffNo && db.staff.some(x => String(x.staffNo || '').toUpperCase() === staffNo)) return json(res, 409, { error: 'This staff number already exists.' });
+            if (email && db.staff.some(x => String(x.email || '').toLowerCase() === email)) return json(res, 409, { error: 'This staff email already exists.' });
+            record.staffNo = staffNo;
+            record.email = email;
+          }
+          if (collection === 'financeRecords') {
+            const amount = Number(body.amount);
+            if (!Number.isFinite(amount) || amount <= 0) return json(res, 400, { error: 'A valid payment amount greater than zero is required.' });
+            const status = String(body.paymentStatus || 'PENDING').toUpperCase();
+            if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status)) return json(res, 400, { error: 'Invalid payment status.' });
+            const regNo = String(body.studentRegNo || '').trim().toUpperCase();
+            if (regNo && !db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) && !db.candidates.some(x => String(x.regNo || '').toUpperCase() === regNo)) return json(res, 400, { error: 'The selected student registration number was not found.' });
+            record.amount = amount;
+            record.paymentStatus = status;
+            record.studentRegNo = regNo;
+          }
           if (collection === 'students') {
             const regNo = String(body.regNo || '').trim().toUpperCase();
             if (!regNo) return json(res, 400, { error: 'Student registration number is required.' });
@@ -374,6 +393,20 @@ const server = http.createServer(async (req, res) => {
           const body = await readBody(req); const index = db[collection].findIndex(x => x.id === id);
           if (index < 0) return json(res, 404, { error: 'College record not found.' });
           const current = db[collection][index]; const next = { ...current, ...body, id: current.id, updatedAt: new Date().toISOString() };
+          if (collection === 'financeRecords') {
+            const amount = Number(body.amount ?? current.amount);
+            if (!Number.isFinite(amount) || amount <= 0) return json(res, 400, { error: 'A valid payment amount greater than zero is required.' });
+            const status = String(body.paymentStatus ?? current.paymentStatus ?? 'PENDING').toUpperCase();
+            if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status)) return json(res, 400, { error: 'Invalid payment status.' });
+            next.amount = amount; next.paymentStatus = status;
+          }
+          if (collection === 'staff') {
+            const staffNo = String(body.staffNo ?? current.staffNo ?? '').trim().toUpperCase();
+            const email = String(body.email ?? current.email ?? '').trim().toLowerCase();
+            if (staffNo && db.staff.some(x => x.id !== id && String(x.staffNo || '').toUpperCase() === staffNo)) return json(res, 409, { error: 'This staff number already exists.' });
+            if (email && db.staff.some(x => x.id !== id && String(x.email || '').toLowerCase() === email)) return json(res, 409, { error: 'This staff email already exists.' });
+            next.staffNo = staffNo; next.email = email;
+          }
           if (collection === 'students' && body.regNo && String(body.regNo).trim().toUpperCase() !== current.regNo) return json(res, 409, { error: 'Student registration numbers cannot be changed after creation.' });
           db[collection][index] = next; if (collection === 'students') { const linked = db.candidates.find(x => x.studentId === id || x.regNo === current.regNo); if (linked) { const department = db.departments.find(x => x.id === next.departmentId); const course = db.courses.find(x => x.id === next.courseId); Object.assign(linked, { name: next.name, department: department?.name || '', courseOfStudy: course?.name || '', level: next.level, session: next.session, academicYear: next.session }); } } audit('college_record_updated', { collection, id }); saveDb();
           const safe = collection === 'students' ? (({pinSalt,pinHash,...rest})=>rest)(next) : next;
