@@ -484,7 +484,6 @@ const server = http.createServer(async (req, res) => {
         return json(res, 405, { error: 'Unsupported document file operation.' });
       }
 
-      const collegeParts = url.pathname.startsWith(collegePrefix) ? url.pathname.slice(collegePrefix.length).split('/') : [];
       const financeReceiptParts = url.pathname.split('/');
       if (financeReceiptParts.length === 7 && financeReceiptParts[1] === 'api' && financeReceiptParts[2] === 'admin' && financeReceiptParts[3] === 'college' && financeReceiptParts[4] === 'financeRecords' && financeReceiptParts[6] === 'receipt') {
         const recordId = decodeURIComponent(financeReceiptParts[5]);
