@@ -101,7 +101,7 @@ test('Windows-mode local database is encrypted, survives restart and rejects a w
         session: '2025/2026', academicYear: '2025/2026'
       })
     });
-    assert.equal(response.status, 201);
+    assert.equal(response.status, 201, await response.text());
 
     const databaseFile = path.join(dataDir, 'database.json');
     const encryptedText = fs.readFileSync(databaseFile, 'utf8');
