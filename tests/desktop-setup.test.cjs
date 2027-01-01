@@ -41,8 +41,11 @@ test('desktop first-run setup creates a persistent admin credential without a LA
       RICHEST_DB_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
       RICHEST_REQUIRE_ENCRYPTION: '1'
     },
-    stdio: 'ignore'
+    stdio: ['ignore', 'pipe', 'pipe']
   });
+  let serviceOutput = '';
+  child.stdout.on('data', chunk => { serviceOutput += chunk.toString(); });
+  child.stderr.on('data', chunk => { serviceOutput += chunk.toString(); });
 
   try {
     const deadline = Date.now() + 10000;
@@ -52,7 +55,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
         const response = await fetch(base + '/api/health');
         if (response.ok) { health = await response.json(); break; }
       } catch {}
-      if (child.exitCode !== null) throw new Error('Desktop service exited before health check.');
+      if (child.exitCode !== null) throw new Error('Desktop service exited before health check (code ' + child.exitCode + ', signal ' + child.signalCode + '). ' + serviceOutput);
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.equal(health?.adminConfigured, false);
