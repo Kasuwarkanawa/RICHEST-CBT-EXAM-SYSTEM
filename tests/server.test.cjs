@@ -139,7 +139,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
       method: 'POST', headers: adminHeaders,
       body: JSON.stringify({ regNo: 'RICHEST/TEST/001', name: 'Test Candidate', department: 'CHEW', courseOfStudy: 'Community Health', level: 'ND I', session: '2026/2027', academicYear: '2026', photo: 'data:image/png;base64,AAAA' })
     });
-    assert.equal(candidateResponse.status, 201);
+    assert.equal(candidateResponse.status, 201, await candidateResponse.text());
     const initialStudentLookup = await fetch(baseUrl + '/api/candidate/lookup', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: '0000' })
