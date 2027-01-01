@@ -204,6 +204,22 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const invalidReceipt = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/receipt', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ fileName: 'bad.pdf', mimeType: 'application/pdf', dataBase64: Buffer.from('not a PDF').toString('base64') }) });
     assert.equal(invalidReceipt.status, 400);
 
+    const invalidBankDetails = await fetch(base + '/api/admin/college/bank-details', { method: 'PUT', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ bankName: 'Test Bank', accountName: 'RICHEST', accountNumber: '123' }) });
+    assert.equal(invalidBankDetails.status, 400);
+    const bankDetailsResponse = await fetch(base + '/api/admin/college/bank-details', { method: 'PUT', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ bankName: 'Example Bank', accountName: 'Hajiya Rakiya Gerawa College', accountNumber: '0123456789', instructions: 'Use student registration number as narration.' }) });
+    assert.equal(bankDetailsResponse.status, 200);
+    assert.equal((await bankDetailsResponse.json()).accountNumber, '0123456789');
+    const invoiceResponse = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/invoice', { method: 'POST', headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
+    assert.equal(invoiceResponse.status, 201);
+    const invoice = await invoiceResponse.json();
+    assert.match(invoice.invoiceNo, /^RICHEST-INV-\\d{4}-\\d{5}$/);
+    assert.equal(invoice.studentRegNo, 'RICHEST/REG/001');
+    assert.equal(invoice.amount, 45000);
+    assert.equal(invoice.paymentStatus, 'SUBMITTED');
+    assert.equal(invoice.bankDetails.accountNumber, '0123456789');
+    const repeatedInvoice = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/invoice', { method: 'POST', headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
+    assert.equal((await repeatedInvoice.json()).invoiceNo, invoice.invoiceNo);
+
     const attendance = await fetch(base + '/api/admin/college/attendanceRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'CHEW 100L Attendance', studentRegNo: 'RICHEST/REG/001', attendanceDate: '2026-12-31', attendanceStatus: 'PRESENT', courseId: courseRecord.id, level: '100L' }) });
     assert.equal(attendance.status, 201);
     const invalidAttendance = await fetch(base + '/api/admin/college/attendanceRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Invalid Attendance', studentRegNo: 'UNKNOWN', attendanceDate: '31-12-2026', attendanceStatus: 'PRESENT' }) });
@@ -255,6 +271,8 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.staff.length, 1);
     assert.equal(restoredCollege.financeRecords.length, 1);
     assert.equal(restoredCollege.financeRecords[0].amount, 45000);
+    assert.equal(restoredCollege.financeRecords[0].invoice.invoiceNo, invoice.invoiceNo);
+    assert.equal(restoredCollege.schoolBankDetails.accountNumber, '0123456789');
     assert.equal(restoredCollege.attendanceRecords.length, 1);
     assert.equal(restoredCollege.timetableRecords.length, 1);
     assert.equal(restoredCollege.academicResults.length, 2);
