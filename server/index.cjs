@@ -502,7 +502,8 @@ const server = http.createServer(async (req, res) => {
         }
         return json(res, 405, { error: 'Unsupported bank details operation.' });
       }
-      const invoiceMatch = url.pathname.match(/^\\/api\\/admin\\/college\\/financeRecords\\/([^/]+)\\/invoice$/);
+      const invoiceParts = url.pathname.split('/');
+      const invoiceMatch = invoiceParts.length === 7 && invoiceParts[1] === 'api' && invoiceParts[2] === 'admin' && invoiceParts[3] === 'college' && invoiceParts[4] === 'financeRecords' && invoiceParts[6] === 'invoice' ? [null, invoiceParts[5]] : null;
       if (invoiceMatch) {
         const record = db.financeRecords.find(x => x.id === decodeURIComponent(invoiceMatch[1]));
         if (!record) return json(res, 404, { error: 'Finance record not found.' });
@@ -522,7 +523,8 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'GET' && record.invoice) return json(res, 200, record.invoice);
         return json(res, 404, { error: 'Invoice has not been generated for this payment record.' });
       }
-      const financeStatusMatch = url.pathname.match(/^\\/api\\/admin\\/college\\/financeRecords\\/([^/]+)\\/status$/);
+      const financeStatusParts = url.pathname.split('/');
+      const financeStatusMatch = financeStatusParts.length === 7 && financeStatusParts[1] === 'api' && financeStatusParts[2] === 'admin' && financeStatusParts[3] === 'college' && financeStatusParts[4] === 'financeRecords' && financeStatusParts[6] === 'status' ? [null, financeStatusParts[5]] : null;
       if (financeStatusMatch && req.method === 'POST') {
         const record = db.financeRecords.find(x => x.id === decodeURIComponent(financeStatusMatch[1]));
         if (!record) return json(res, 404, { error: 'Finance record not found.' });
