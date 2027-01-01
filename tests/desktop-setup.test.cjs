@@ -219,6 +219,15 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(invoice.bankDetails.accountNumber, '0123456789');
     const repeatedInvoice = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/invoice', { method: 'POST', headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
     assert.equal((await repeatedInvoice.json()).invoiceNo, invoice.invoiceNo);
+    const approvePayment = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/status', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ status: 'APPROVED', note: 'Receipt verified.' }) });
+    assert.equal(approvePayment.status, 200);
+    const approvedPayment = await approvePayment.json();
+    assert.equal(approvedPayment.paymentStatus, 'APPROVED');
+    assert.equal(approvedPayment.statusHistory.length, 1);
+    const duplicateApproval = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/status', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ status: 'APPROVED' }) });
+    assert.equal(duplicateApproval.status, 409);
+    const approvedInvoice = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/invoice', { headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
+    assert.equal((await approvedInvoice.json()).paymentStatus, 'APPROVED');
 
     const attendance = await fetch(base + '/api/admin/college/attendanceRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'CHEW 100L Attendance', studentRegNo: 'RICHEST/REG/001', attendanceDate: '2026-12-31', attendanceStatus: 'PRESENT', courseId: courseRecord.id, level: '100L' }) });
     assert.equal(attendance.status, 201);
@@ -272,6 +281,8 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.financeRecords.length, 1);
     assert.equal(restoredCollege.financeRecords[0].amount, 45000);
     assert.equal(restoredCollege.financeRecords[0].invoice.invoiceNo, invoice.invoiceNo);
+    assert.equal(restoredCollege.financeRecords[0].paymentStatus, 'APPROVED');
+    assert.equal(restoredCollege.financeRecords[0].statusHistory[0].to, 'APPROVED');
     assert.equal(restoredCollege.schoolBankDetails.accountNumber, '0123456789');
     assert.equal(restoredCollege.attendanceRecords.length, 1);
     assert.equal(restoredCollege.timetableRecords.length, 1);
