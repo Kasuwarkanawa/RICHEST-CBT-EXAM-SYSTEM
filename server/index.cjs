@@ -186,6 +186,7 @@ function roleCanAccess(session, method, pathname) {
     return ['GET','POST','PUT','DELETE'].includes(method);
   }
   if (role === 'EXAM_OFFICER') return pathname.startsWith('/api/admin/academic-results') && !(method === 'POST' && /\/(approve|reject)$/.test(pathname));
+  if (role === 'LECTURER') return pathname === '/api/admin/academic-results' && method === 'GET';
   if (role === 'CBT_COORDINATOR' || role === 'EXAM_OFFICER') return ['/api/admin/data','/api/admin/exams','/api/admin/candidates','/api/admin/monitor'].includes(pathname) || pathname.startsWith('/api/admin/exams/') || pathname.startsWith('/api/admin/candidates/') || pathname.startsWith('/api/admin/attempts/') || pathname.startsWith('/api/admin/alerts/');
   return false;
 }
@@ -446,9 +447,14 @@ const server = http.createServer(async (req, res) => {
           EXAM_OFFICER: ['departments','courses','subjects','academicSessions','students','academicResults'],
           ADMISSIONS_OFFICER: ['departments','courses','academicSessions','admissionsApplications','students'],
           ACCOUNTS_OFFICER: ['financeRecords'], CASHIER: ['financeRecords'],
-          LECTURER: ['staff'], STAFF: ['staff']
+          LECTURER: ['courses','subjects','students','staff','timetableRecords','academicResults'], STAFF: ['staff']
         }[role] || [];
-        const payload = { schoolBankDetails: ['admin','ADMIN_OFFICER','ACCOUNTS_OFFICER','CASHIER'].includes(role) ? db.schoolBankDetails : undefined, faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: db.students, staff: role === 'LECTURER' || role === 'STAFF' ? db.staff.filter(x => x.id === currentSession.staffId) : db.staff, financeRecords: db.financeRecords.map(x => ({ ...x, receiptAttachment: x.receiptAttachment ? (({ dataBase64, ...file }) => file)(x.receiptAttachment) : undefined })), attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults };
+        const ownStaff = db.staff.find(x => x.id === currentSession.staffId);
+        const assignedSubjectIds = role === 'LECTURER' && Array.isArray(ownStaff?.assignedSubjectIds) ? ownStaff.assignedSubjectIds : [];
+        const assignedCourseIds = role === 'LECTURER' && Array.isArray(ownStaff?.assignedCourseIds) ? ownStaff.assignedCourseIds : [];
+        const lecturerSubjects = db.subjects.filter(x => assignedSubjectIds.includes(x.id));
+        const lecturerCourseIds = [...new Set([...assignedCourseIds, ...lecturerSubjects.map(x => x.courseId).filter(Boolean)])];
+        const payload = { schoolBankDetails: ['admin','ADMIN_OFFICER','ACCOUNTS_OFFICER','CASHIER'].includes(role) ? db.schoolBankDetails : undefined, faculties: db.faculties, departments: db.departments, courses: role === 'LECTURER' ? db.courses.filter(x => lecturerCourseIds.includes(x.id)) : db.courses, subjects: role === 'LECTURER' ? lecturerSubjects : db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: role === 'LECTURER' ? db.students.filter(x => lecturerCourseIds.includes(x.courseId)) : db.students, staff: role === 'LECTURER' || role === 'STAFF' ? (ownStaff ? [ownStaff] : []) : db.staff, financeRecords: db.financeRecords.map(x => ({ ...x, receiptAttachment: x.receiptAttachment ? (({ dataBase64, ...file }) => file)(x.receiptAttachment) : undefined })), attendanceRecords: db.attendanceRecords, timetableRecords: role === 'LECTURER' ? db.timetableRecords.filter(x => lecturerCourseIds.includes(x.courseId)) : db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: role === 'LECTURER' ? db.academicResults.filter(x => assignedSubjectIds.includes(x.subjectId)) : db.academicResults };
         if (scoped) for (const key of Object.keys(payload)) if (key !== 'schoolBankDetails' && !scoped.includes(key)) payload[key] = [];
         return json(res, 200, payload);
       }
@@ -464,7 +470,8 @@ const server = http.createServer(async (req, res) => {
         };
         if (req.method === 'GET' && !id) {
           const regNo = String(url.searchParams.get('regNo') || '').trim().toUpperCase();
-          const rows = db.academicResults.filter(x => !regNo || x.regNo === regNo);
+          const lecturerSubjectIds = currentSession.role === 'LECTURER' ? (db.staff.find(x => x.id === currentSession.staffId)?.assignedSubjectIds || []) : null;
+          const rows = db.academicResults.filter(x => (!regNo || x.regNo === regNo) && (lecturerSubjectIds === null || lecturerSubjectIds.includes(x.subjectId)));
           const approvedAll = rows.filter(x => x.status === 'APPROVED');
           const levelFilter = String(url.searchParams.get('level') || '').trim();
           const semesterFilter = String(url.searchParams.get('semester') || '').trim();
@@ -768,9 +775,13 @@ const server = http.createServer(async (req, res) => {
             if (!staffRoles.includes(accessRole)) return json(res, 400, { error: 'Select a valid staff access role.' });
             if (staffNo && db.staff.some(x => String(x.staffNo || '').toUpperCase() === staffNo)) return json(res, 409, { error: 'This staff number already exists.' });
             if (email && db.staff.some(x => String(x.email || '').toLowerCase() === email)) return json(res, 409, { error: 'This staff email already exists.' });
+            const assignedSubjectIds = Array.isArray(body.assignedSubjectIds) ? [...new Set(body.assignedSubjectIds.map(x => String(x)))] : [];
+            const assignedCourseIds = Array.isArray(body.assignedCourseIds) ? [...new Set(body.assignedCourseIds.map(x => String(x)))] : [];
+            if (accessRole === 'LECTURER' && (assignedSubjectIds.some(subjectId => !db.subjects.some(x => x.id === subjectId)) || assignedCourseIds.some(courseId => !db.courses.some(x => x.id === courseId)))) return json(res, 400, { error: 'Lecturer allocations must reference existing subjects and courses.' });
             record.staffNo = staffNo;
             record.email = email;
             record.accessRole = accessRole;
+            if (accessRole === 'LECTURER') { record.assignedSubjectIds = assignedSubjectIds; record.assignedCourseIds = assignedCourseIds; }
           }
           if (collection === 'attendanceRecords') {
             const regNo = String(body.studentRegNo || '').trim().toUpperCase();
@@ -871,7 +882,11 @@ const server = http.createServer(async (req, res) => {
             if (!staffRoles.includes(accessRole)) return json(res, 400, { error: 'Select a valid staff access role.' });
             if (staffNo && db.staff.some(x => x.id !== id && String(x.staffNo || '').toUpperCase() === staffNo)) return json(res, 409, { error: 'This staff number already exists.' });
             if (email && db.staff.some(x => x.id !== id && String(x.email || '').toLowerCase() === email)) return json(res, 409, { error: 'This staff email already exists.' });
+            const assignedSubjectIds = Array.isArray(body.assignedSubjectIds) ? [...new Set(body.assignedSubjectIds.map(x => String(x)))] : (current.assignedSubjectIds || []);
+            const assignedCourseIds = Array.isArray(body.assignedCourseIds) ? [...new Set(body.assignedCourseIds.map(x => String(x)))] : (current.assignedCourseIds || []);
+            if (accessRole === 'LECTURER' && (assignedSubjectIds.some(subjectId => !db.subjects.some(x => x.id === subjectId)) || assignedCourseIds.some(courseId => !db.courses.some(x => x.id === courseId)))) return json(res, 400, { error: 'Lecturer allocations must reference existing subjects and courses.' });
             next.staffNo = staffNo; next.email = email; next.accessRole = accessRole;
+            if (accessRole === 'LECTURER') { next.assignedSubjectIds = assignedSubjectIds; next.assignedCourseIds = assignedCourseIds; } else { delete next.assignedSubjectIds; delete next.assignedCourseIds; }
           }
           if (collection === 'students' && body.regNo && String(body.regNo).trim().toUpperCase() !== current.regNo) return json(res, 409, { error: 'Student registration numbers cannot be changed after creation.' });
           db[collection][index] = next; if (collection === 'students') { const linked = db.candidates.find(x => x.studentId === id || x.regNo === current.regNo); if (linked) { const department = db.departments.find(x => x.id === next.departmentId); const course = db.courses.find(x => x.id === next.courseId); Object.assign(linked, { name: next.name, department: department?.name || '', courseOfStudy: course?.name || '', level: next.level, session: next.session, academicYear: next.session }); } } audit('college_record_updated', { collection, id }); saveDb();
