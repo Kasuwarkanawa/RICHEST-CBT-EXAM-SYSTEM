@@ -185,8 +185,12 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal((await fileRead.json()).dataBase64, pdfPayload);
     const invalidDocument = await fetch(base + '/api/admin/college/documentRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Invalid Document', studentRegNo: 'MISSING', documentType: 'Certificate' }) });
     assert.equal(invalidDocument.status, 400);
-    const staff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Offline Staff Member', staffNo: 'RICHEST-ST-001', email: 'staff1@richest.local', designation: 'Lecturer', departmentId: departmentRecord.id }) });
+    const staff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Offline Staff Member', staffNo: 'RICHEST-ST-001', email: 'staff1@richest.local', designation: 'Lecturer', accessRole: 'EXAM_OFFICER', departmentId: departmentRecord.id }) });
     assert.equal(staff.status, 201);
+    const staffRecord = await staff.json();
+    assert.equal(staffRecord.accessRole, 'EXAM_OFFICER');
+    const invalidStaffRole = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Invalid Role Staff', staffNo: 'RICHEST-ST-002', accessRole: 'ROOT' }) });
+    assert.equal(invalidStaffRole.status, 400);
     const duplicateStaff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Duplicate Staff', staffNo: 'RICHEST-ST-001' }) });
     assert.equal(duplicateStaff.status, 409);
     const invalidPayment = await fetch(base + '/api/admin/college/financeRecords', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'School Fees', amount: -200, paymentStatus: 'APPROVED', studentRegNo: 'RICHEST/REG/001' }) });
