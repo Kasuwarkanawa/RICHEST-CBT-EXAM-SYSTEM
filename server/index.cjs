@@ -69,6 +69,7 @@ for (const collection of ['faculties','departments','courses','subjects','academ
   if (!Array.isArray(db[collection])) db[collection] = [];
 }
 if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
+if (!db.schoolBankDetails || typeof db.schoolBankDetails !== 'object') db.schoolBankDetails = { bankName: '', accountName: SCHOOL, accountNumber: '', instructions: '' };
 if (!Array.isArray(db.alerts)) db.alerts = [];
 for (const savedAttempt of db.attempts) {
   if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
@@ -342,7 +343,7 @@ const server = http.createServer(async (req, res) => {
       if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
       const collegeCollections = new Set(['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']);
       if (req.method === 'GET' && url.pathname === '/api/admin/college-data') {
-        return json(res, 200, { faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: db.students, staff: db.staff, financeRecords: db.financeRecords.map(x => ({ ...x, receiptAttachment: x.receiptAttachment ? (({ dataBase64, ...file }) => file)(x.receiptAttachment) : undefined })), attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults });
+        return json(res, 200, { schoolBankDetails: db.schoolBankDetails, faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: db.students, staff: db.staff, financeRecords: db.financeRecords.map(x => ({ ...x, receiptAttachment: x.receiptAttachment ? (({ dataBase64, ...file }) => file)(x.receiptAttachment) : undefined })), attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults });
       }
       if (url.pathname === '/api/admin/academic-results' || url.pathname.startsWith('/api/admin/academic-results/')) {
         const parts = url.pathname.split('/').filter(Boolean);
@@ -485,6 +486,42 @@ const server = http.createServer(async (req, res) => {
         return json(res, 405, { error: 'Unsupported document file operation.' });
       }
 
+      if (url.pathname === '/api/admin/college/bank-details') {
+        if (req.method === 'GET') return json(res, 200, db.schoolBankDetails);
+        if (req.method === 'PUT') {
+          const body = await readBody(req);
+          const bankName = String(body.bankName || '').trim().slice(0,100);
+          const accountName = String(body.accountName || '').trim().slice(0,120);
+          const accountNumber = String(body.accountNumber || '').replace(/\\s+/g,'');
+          const instructions = String(body.instructions || '').trim().slice(0,1000);
+          if (!bankName || !accountName || !/^\\d{10}$/.test(accountNumber)) return json(res, 400, { error: 'Enter a bank name, account name and valid 10-digit account number.' });
+          db.schoolBankDetails = { bankName, accountName, accountNumber, instructions, updatedAt: new Date().toISOString() };
+          audit('school_bank_details_updated', { bankName, accountNumberLast4: accountNumber.slice(-4) });
+          saveDb();
+          return json(res, 200, db.schoolBankDetails);
+        }
+        return json(res, 405, { error: 'Unsupported bank details operation.' });
+      }
+      const invoiceMatch = url.pathname.match(/^\\/api\\/admin\\/college\\/financeRecords\\/([^/]+)\\/invoice$/);
+      if (invoiceMatch) {
+        const record = db.financeRecords.find(x => x.id === decodeURIComponent(invoiceMatch[1]));
+        if (!record) return json(res, 404, { error: 'Finance record not found.' });
+        if (req.method === 'POST') {
+          if (record.invoice) return json(res, 200, record.invoice);
+          if (!record.studentRegNo) return json(res, 400, { error: 'Link this finance record to a student before generating an invoice.' });
+          const student = db.students.find(x => String(x.regNo || '').toUpperCase() === String(record.studentRegNo).toUpperCase()) || db.candidates.find(x => String(x.regNo || '').toUpperCase() === String(record.studentRegNo).toUpperCase());
+          if (!student) return json(res, 400, { error: 'The linked student record could not be found.' });
+          const year = new Date().getFullYear();
+          const sequence = String((db.financeRecords.filter(x => x.invoice?.invoiceNo).length || 0) + 1).padStart(5,'0');
+          record.invoice = { invoiceNo: 'RICHEST-INV-' + year + '-' + sequence, studentRegNo: record.studentRegNo, studentName: student.name, paymentType: String(record.paymentType || record.name || 'School payment'), amount: Number(record.amount), paymentStatus: String(record.paymentStatus || 'PENDING'), issuedAt: new Date().toISOString(), bankDetails: { ...db.schoolBankDetails } };
+          record.updatedAt = new Date().toISOString();
+          audit('finance_invoice_generated', { financeRecordId: record.id, invoiceNo: record.invoice.invoiceNo });
+          saveDb();
+          return json(res, 201, record.invoice);
+        }
+        if (req.method === 'GET' && record.invoice) return json(res, 200, record.invoice);
+        return json(res, 404, { error: 'Invoice has not been generated for this payment record.' });
+      }
       const financeReceiptParts = url.pathname.split('/');
       if (financeReceiptParts.length === 7 && financeReceiptParts[1] === 'api' && financeReceiptParts[2] === 'admin' && financeReceiptParts[3] === 'college' && financeReceiptParts[4] === 'financeRecords' && financeReceiptParts[6] === 'receipt') {
         const recordId = decodeURIComponent(financeReceiptParts[5]);
