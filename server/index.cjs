@@ -656,10 +656,14 @@ const server = http.createServer(async (req, res) => {
           if (collection === 'staff') {
             const staffNo = String(body.staffNo || '').trim().toUpperCase();
             const email = String(body.email || '').trim().toLowerCase();
+            const accessRole = String(body.accessRole || 'STAFF').trim().toUpperCase();
+            const staffRoles = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
+            if (!staffRoles.includes(accessRole)) return json(res, 400, { error: 'Select a valid staff access role.' });
             if (staffNo && db.staff.some(x => String(x.staffNo || '').toUpperCase() === staffNo)) return json(res, 409, { error: 'This staff number already exists.' });
             if (email && db.staff.some(x => String(x.email || '').toLowerCase() === email)) return json(res, 409, { error: 'This staff email already exists.' });
             record.staffNo = staffNo;
             record.email = email;
+            record.accessRole = accessRole;
           }
           if (collection === 'attendanceRecords') {
             const regNo = String(body.studentRegNo || '').trim().toUpperCase();
@@ -755,9 +759,12 @@ const server = http.createServer(async (req, res) => {
           if (collection === 'staff') {
             const staffNo = String(body.staffNo ?? current.staffNo ?? '').trim().toUpperCase();
             const email = String(body.email ?? current.email ?? '').trim().toLowerCase();
+            const accessRole = String(body.accessRole ?? current.accessRole ?? 'STAFF').trim().toUpperCase();
+            const staffRoles = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
+            if (!staffRoles.includes(accessRole)) return json(res, 400, { error: 'Select a valid staff access role.' });
             if (staffNo && db.staff.some(x => x.id !== id && String(x.staffNo || '').toUpperCase() === staffNo)) return json(res, 409, { error: 'This staff number already exists.' });
             if (email && db.staff.some(x => x.id !== id && String(x.email || '').toLowerCase() === email)) return json(res, 409, { error: 'This staff email already exists.' });
-            next.staffNo = staffNo; next.email = email;
+            next.staffNo = staffNo; next.email = email; next.accessRole = accessRole;
           }
           if (collection === 'students' && body.regNo && String(body.regNo).trim().toUpperCase() !== current.regNo) return json(res, 409, { error: 'Student registration numbers cannot be changed after creation.' });
           db[collection][index] = next; if (collection === 'students') { const linked = db.candidates.find(x => x.studentId === id || x.regNo === current.regNo); if (linked) { const department = db.departments.find(x => x.id === next.departmentId); const course = db.courses.find(x => x.id === next.courseId); Object.assign(linked, { name: next.name, department: department?.name || '', courseOfStudy: course?.name || '', level: next.level, session: next.session, academicYear: next.session }); } } audit('college_record_updated', { collection, id }); saveDb();
