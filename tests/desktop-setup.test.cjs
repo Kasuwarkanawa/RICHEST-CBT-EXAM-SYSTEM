@@ -194,7 +194,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const duplicateStaff = await fetch(base + '/api/admin/college/staff', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Duplicate Staff', staffNo: 'RICHEST-ST-001' }) });
     assert.equal(duplicateStaff.status, 409);
     const provisioned = await fetch(base + '/api/admin/staff-accounts', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ staffId: staffRecord.id, email: 'exam.officer@richest.local', accessRole: 'EXAM_OFFICER', temporaryPassword: 'RICHEST-Temp-Staff-2027!' }) });
-    assert.equal(provisioned.status, 201, await provisioned.text());
+    assert.equal(provisioned.status, 201);
     const provisionedAccount = await provisioned.json();
     assert.equal(provisionedAccount.forcePasswordChange, true);
     assert.equal(JSON.stringify(provisionedAccount).includes('passwordHash'), false);
