@@ -212,7 +212,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     const invoiceResponse = await fetch(base + '/api/admin/college/financeRecords/' + paymentRecord.id + '/invoice', { method: 'POST', headers: { origin: 'null', authorization: 'Bearer ' + localSession.token } });
     assert.equal(invoiceResponse.status, 201);
     const invoice = await invoiceResponse.json();
-    assert.match(invoice.invoiceNo, /^RICHEST-INV-\\d{4}-\\d{5}$/);
+    assert.match(invoice.invoiceNo, /^RICHEST-INV-\d{4}-\d{5}$/);
     assert.equal(invoice.studentRegNo, 'RICHEST/REG/001');
     assert.equal(invoice.amount, 45000);
     assert.equal(invoice.paymentStatus, 'SUBMITTED');
