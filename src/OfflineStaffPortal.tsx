@@ -56,7 +56,7 @@ export default function OfflineStaffPortal({baseUrl,onBack}:Props){
     </section>
     {session.role==='CBT_COORDINATOR'?<OfflineCbtCoordinatorWorkspace baseUrl={baseUrl} token={session.token}/>:session.role==='LECTURER'?<OfflineLecturerWorkspace baseUrl={baseUrl} token={session.token}/>:supported?<LocalCollegeWorkspace baseUrl={baseUrl} token={session.token} role={session.role}/>:<section style={{background:'#fff',border:'1px solid #dce5df',borderRadius:14,padding:20}}>
       <h2 style={{marginTop:0}}>Staff profile</h2><p>{myStaff?.name||session.staff.name}</p><p style={{color:'#536459',fontSize:13}}>Your staff account is authenticated. The role-specific {session.role.replace(/_/g,' ').toLowerCase()} workspace is not yet connected to the offline desktop navigation. Access to restricted records remains blocked by the local server.</p>
-      {session.role==='CBT_COORDINATOR'&&<p>CBT administration navigation integration is pending.</p>}
+
     </section>}
    </>}
   </section>
