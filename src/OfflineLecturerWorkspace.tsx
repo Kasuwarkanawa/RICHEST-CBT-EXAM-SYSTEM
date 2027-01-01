@@ -3,7 +3,7 @@ type Props={baseUrl:string;token:string};
 export default function OfflineLecturerWorkspace({baseUrl,token}:Props){
  const [data,setData]=useState<any>({courses:[],subjects:[],students:[],timetableRecords:[],staff:[]});
  const [results,setResults]=useState<any[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const load=useCallback(async()=>{setBusy(true);setError('');try{const headers={authorization:'Bearer '+token};const [a,b]=await Promise.all([fetch(baseUrl.replace(/\\/$/,'')+'/api/admin/college-data',{headers}),fetch(baseUrl.replace(/\\/$/,'')+'/api/admin/academic-results',{headers})]);const x=await a.json(),y=await b.json();if(!a.ok)throw Error(x.error||'Could not load lecturer records.');if(!b.ok)throw Error(y.error||'Could not load allocated results.');setData(x);setResults(y.results||[]);}catch(e){setError(e instanceof Error?e.message:'Lecturer workspace could not be loaded.');}finally{setBusy(false);}},[baseUrl,token]);
+ const load=useCallback(async()=>{setBusy(true);setError('');try{const headers={authorization:'Bearer '+token};const [a,b]=await Promise.all([fetch(baseUrl.replace(/\/$/,'')+'/api/admin/college-data',{headers}),fetch(baseUrl.replace(/\/$/,'')+'/api/admin/academic-results',{headers})]);const x=await a.json(),y=await b.json();if(!a.ok)throw Error(x.error||'Could not load lecturer records.');if(!b.ok)throw Error(y.error||'Could not load allocated results.');setData(x);setResults(y.results||[]);}catch(e){setError(e instanceof Error?e.message:'Lecturer workspace could not be loaded.');}finally{setBusy(false);}},[baseUrl,token]);
  useEffect(()=>{void load();},[load]);
  const ownStaff=data.staff?.[0]||{};
  return <section style={{display:'grid',gap:16}}>
