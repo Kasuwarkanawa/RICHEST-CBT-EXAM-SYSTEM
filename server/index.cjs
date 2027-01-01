@@ -418,7 +418,7 @@ const server = http.createServer(async (req, res) => {
         const body = await readBody(req); const staffId = String(body.staffId || ''); const email = String(body.email || '').trim().toLowerCase(); const password = String(body.temporaryPassword || '');
         const staff = db.staff.find(x => x.id === staffId);
         if (!staff) return json(res, 404, { error: 'Select an existing staff record.' });
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length < 12) return json(res, 400, { error: 'A valid email and temporary password of at least 12 characters are required.' });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12) return json(res, 400, { error: 'A valid email and temporary password of at least 12 characters are required.' });
         if (db.staffAccounts.some(x => x.staffId === staffId || x.email === email)) return json(res, 409, { error: 'This staff member or email already has an account.' });
         const accessRole = String(body.accessRole || staff.accessRole || 'STAFF').toUpperCase(); if (!STAFF_ROLES.includes(accessRole) || accessRole === 'SUPER_ADMIN') return json(res, 400, { error: 'Select a valid non-super-admin staff role.' });
         const account = { id: crypto.randomUUID(), staffId, email, accessRole, passwordHash: staffPasswordHash(password), forcePasswordChange: true, active: true, createdAt: new Date().toISOString(), createdBy: ADMIN_EMAIL };
