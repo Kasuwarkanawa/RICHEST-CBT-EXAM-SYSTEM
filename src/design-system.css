@@ -459,3 +459,83 @@ td{color:#304c3b}
   .app-shell .topbar .dashboard-school-title{font-size:clamp(15px,4vw,19px)!important}
   .app-shell .top-actions{width:100%!important;justify-content:flex-start!important}
 }
+
+
+/* Reference-locked Windows CBT Control Centre layout.
+   Keep the existing RICHEST workflows and permissions; these rules only restyle their shell. */
+.richest-wizard-shell{display:grid!important;grid-template-columns:212px minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important;min-height:100vh!important;background:#f4f7fb!important;color:#102b3a!important}
+.richest-wizard-shell>.school-banner-dashboard{grid-column:1/-1!important;grid-row:1!important;width:100%!important;height:auto!important;max-height:128px!important;overflow:hidden!important;background:#fff!important;border-bottom:1px solid #cbd9df!important}
+.richest-wizard-shell>.school-banner-dashboard img{display:block!important;width:100%!important;height:auto!important;max-height:128px!important;object-fit:cover!important;object-position:center!important}
+.richest-image-sidebar{grid-column:1!important;grid-row:2!important;display:flex!important;flex-direction:column!important;gap:5px!important;min-width:0!important;padding:18px 10px 20px!important;background:linear-gradient(180deg,#0d3d4b 0%,#082e3a 100%)!important;border-right:1px solid #0b3440!important}
+.richest-sidebar-label{padding:8px 10px 12px!important;color:#a8cbd0!important;font-size:10px!important;font-weight:900!important;letter-spacing:1.2px!important}
+.richest-image-sidebar button{display:flex!important;align-items:center!important;gap:11px!important;width:100%!important;min-height:43px!important;padding:10px 11px!important;border:1px solid transparent!important;border-radius:7px!important;background:transparent!important;color:#e0edf0!important;text-align:left!important;font-size:11px!important;font-weight:650!important}
+.richest-image-sidebar button svg{flex:0 0 18px!important;color:#b8d4d8!important}
+.richest-image-sidebar button:hover{background:#ffffff12!important;border-color:#ffffff20!important}
+.richest-image-sidebar button.active{background:linear-gradient(100deg,#0fa37d,#07896f)!important;border-color:#43c5a5!important;color:#fff!important;box-shadow:0 5px 14px #001b2440!important}
+.richest-image-sidebar button.active svg{color:#fff!important}
+.richest-wizard-shell>.main{grid-column:2!important;grid-row:2!important;min-width:0!important;max-width:none!important;margin:0!important;padding:18px 20px 28px!important;background:#f3f7fa!important}
+.richest-wizard-shell .topbar{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:14px!important;min-height:58px!important;margin:0 0 12px!important;padding:0 0 12px!important;border-bottom:1px solid #d7e2e8!important}
+.richest-wizard-shell .topbar-heading{display:flex!important;align-items:center!important;gap:12px!important;min-width:0!important}
+.richest-wizard-shell .dashboard-identity-mark{width:44px!important;height:44px!important;flex:0 0 44px!important;border-radius:9px!important;background:#fff!important;border:1px solid #dbe5e9!important;display:grid!important;place-items:center!important;overflow:hidden!important}
+.richest-wizard-shell .dashboard-identity-mark img{width:38px!important;height:38px!important;object-fit:contain!important}
+.richest-wizard-shell .topbar .dashboard-school-title{font-size:13px!important;line-height:1.3!important;color:#153b4b!important;font-weight:800!important}
+.richest-wizard-shell .topbar .eyebrow{margin:3px 0!important;color:#70838d!important;font-size:8px!important;letter-spacing:1px!important}
+.richest-wizard-shell .topbar-heading h2:last-child{margin:0!important;font-size:14px!important;color:#0e3e4d!important}
+.richest-wizard-shell .admin-profile-bar{display:flex!important;align-items:center!important;gap:8px!important}
+.richest-wizard-shell .admin-profile-photo{width:34px!important;height:34px!important;border-radius:50%!important;background:#dcece9!important;color:#0e655e!important;border:2px solid #b8d8d0!important}
+.richest-wizard-shell .admin-profile-copy b{font-size:10px!important;color:#163847!important}
+.richest-wizard-shell .admin-profile-copy small{font-size:8px!important;color:#71848e!important}
+.richest-wizard-shell .status{background:#e5f5ee!important;color:#08734f!important;border:1px solid #c4e8d8!important}
+.richest-wizard-shell .dashboard-nav.richest-image-topnav{display:flex!important;align-items:center!important;gap:12px!important;min-height:48px!important;margin:0 0 15px!important;padding:0 8px!important;overflow:hidden!important;background:#0e4652!important;border-radius:8px!important;box-shadow:0 4px 10px #0e46521c!important}
+.richest-wizard-shell .richest-image-topnav .dashboard-nav-brand{display:flex!important;align-items:center!important;gap:7px!important;flex:0 0 auto!important;padding:0 10px!important;color:#fff!important}
+.richest-wizard-shell .richest-image-topnav .dashboard-nav-brand img{width:25px!important;height:25px!important;object-fit:contain!important}
+.richest-wizard-shell .richest-image-topnav .dashboard-nav-brand b{font-size:10px!important;white-space:nowrap!important}
+.richest-wizard-shell .richest-image-topnav .dashboard-nav-links{display:flex!important;align-items:center!important;gap:3px!important;min-width:0!important;overflow-x:auto!important}
+.richest-wizard-shell .richest-image-topnav-item{display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;min-height:37px!important;flex:0 0 auto!important;padding:8px 10px!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;color:#e5f0f2!important;font-size:10px!important;font-weight:700!important;white-space:nowrap!important}
+.richest-wizard-shell .richest-image-topnav-item:hover{background:#ffffff14!important}
+.richest-wizard-shell .richest-image-topnav-item.active{background:#0d9b7d!important;color:#fff!important}
+.richest-wizard-shell .welcome{min-height:170px!important;padding:24px 26px!important;border-radius:10px!important;background:linear-gradient(115deg,#0b2938 0%,#124e66 58%,#0f766e 100%)!important;box-shadow:0 8px 22px #123d4c20!important}
+.richest-wizard-shell .welcome h1{font-size:clamp(21px,2.2vw,28px)!important;line-height:1.18!important}
+.richest-wizard-shell .welcome .eyebrow{color:#79e0d1!important}
+.richest-wizard-shell .welcome p:last-child{font-size:11px!important;color:#d1e2e8!important}
+.richest-wizard-shell .welcome-art{width:104px!important;height:104px!important;border-radius:15px!important;background:#ffffff14!important;color:#7ee1d3!important}
+.richest-wizard-shell .section-head{margin:20px 0 12px!important}
+.richest-wizard-shell .section-head h3,.richest-wizard-shell .panel h3{color:#254a58!important;font-size:12px!important;letter-spacing:.45px!important;text-transform:uppercase!important}
+.richest-wizard-shell .stats{gap:12px!important}
+.richest-wizard-shell .stat,.richest-wizard-shell .panel{border:1px solid #d5e1e7!important;border-radius:9px!important;background:#fff!important;box-shadow:0 2px 8px #183b4b0a!important}
+.richest-wizard-shell .stat{padding:14px!important}
+.richest-wizard-shell .stat strong{font-size:23px!important;color:#123b4a!important}
+.richest-wizard-shell .stat p{font-size:10px!important;color:#637984!important}
+.richest-wizard-shell .stat-icon{width:39px!important;height:39px!important;border-radius:9px!important}
+.richest-wizard-shell .lower-grid{gap:12px!important}
+.richest-wizard-shell .quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+.richest-wizard-shell .quick-grid button{min-height:82px!important;padding:11px!important;border:1px solid #dce6eb!important;border-radius:8px!important;background:#f8fbfc!important}
+.richest-wizard-shell .quick-grid button:hover{background:#eaf4f3!important;border-color:#a9c9cb!important}
+.richest-wizard-shell .quick-grid button svg{color:#0b8d7d!important}
+.richest-wizard-shell .quick-grid b{font-size:10px!important;color:#153b4a!important}
+.richest-wizard-shell .quick-grid small{font-size:9px!important}
+.richest-wizard-shell .check-row{font-size:9px!important}
+.richest-wizard-shell .primary{background:#0e9b78!important;color:#fff!important;border-radius:7px!important}
+.richest-wizard-shell .secondary,.richest-wizard-shell .icon-btn{border-radius:7px!important}
+.richest-wizard-shell .toast{border-radius:8px!important}
+@media(max-width:900px){
+ .richest-wizard-shell{grid-template-columns:176px minmax(0,1fr)!important}
+ .richest-wizard-shell>.main{padding:14px!important}
+ .richest-wizard-shell .lower-grid{grid-template-columns:1fr!important}
+ .richest-wizard-shell .topbar{flex-wrap:wrap!important}
+}
+@media(max-width:680px){
+ .richest-wizard-shell{display:flex!important;flex-direction:column!important}
+ .richest-wizard-shell>.school-banner-dashboard{order:0!important;max-height:none!important}
+ .richest-wizard-shell>.school-banner-dashboard img{max-height:92px!important;object-fit:cover!important}
+ .richest-image-sidebar{order:1!important;display:flex!important;flex-direction:row!important;overflow-x:auto!important;padding:7px!important;border-right:0!important}
+ .richest-sidebar-label{display:none!important}
+ .richest-image-sidebar button{width:auto!important;flex:0 0 auto!important;min-height:37px!important;padding:8px 10px!important}
+ .richest-wizard-shell>.main{order:2!important;padding:12px!important}
+ .richest-wizard-shell .topbar{align-items:flex-start!important}
+ .richest-wizard-shell .top-actions{width:100%!important;flex-wrap:wrap!important}
+ .richest-wizard-shell .dashboard-nav.richest-image-topnav{align-items:flex-start!important;flex-direction:column!important;padding:8px!important}
+ .richest-wizard-shell .richest-image-topnav .dashboard-nav-links{width:100%!important}
+ .richest-wizard-shell .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .richest-wizard-shell .welcome{min-height:145px!important}
+}
