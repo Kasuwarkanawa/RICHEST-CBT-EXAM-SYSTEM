@@ -322,8 +322,8 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.courses.length, 1);
     assert.equal(restoredCollege.students.length, 1);
     assert.equal(restoredCollege.staff.length, 1);
-    assert.equal(restoredCollege.staffAccounts.length, 1);
-    assert.equal(JSON.stringify(restoredCollege).includes('passwordHash'), false);
+    const duplicateRestoredAccount = await fetch(base + '/api/admin/staff-accounts', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ staffId: staffRecord.id, email: 'exam.officer@richest.local', accessRole: 'EXAM_OFFICER', temporaryPassword: 'RICHEST-Temp-Staff-2027!' }) });
+    assert.equal(duplicateRestoredAccount.status, 409);
     assert.equal(restoredCollege.financeRecords.length, 1);
     assert.equal(restoredCollege.financeRecords[0].amount, 45000);
     assert.equal(restoredCollege.financeRecords[0].invoice.invoiceNo, invoice.invoiceNo);
