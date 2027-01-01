@@ -164,6 +164,7 @@ function staffPasswordHash(password) { const salt = crypto.randomBytes(16); retu
 function staffPasswordMatches(password, hash) { const parts = String(hash || '').split(':'); if (parts.length !== 3 || parts[0] !== 'scrypt') return false; try { const expected = Buffer.from(parts[2], 'hex'); const actual = crypto.scryptSync(String(password), Buffer.from(parts[1], 'hex'), expected.length); return expected.length === 64 && crypto.timingSafeEqual(actual, expected); } catch { return false; } }
 const STAFF_ROLES = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
 function roleCanAccess(session, method, pathname) {
+  if (pathname === '/api/admin/session' && method === 'GET') return true;
   if (session.role === 'admin' || session.role === 'SUPER_ADMIN' || session.role === 'ADMIN_OFFICER') return true;
   const role = session.role;
   if (pathname === '/api/admin/college-data' && method === 'GET') return ['EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'].includes(role);
@@ -311,11 +312,20 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/staff/login') {
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
+      const clientKey = 'staff:' + (req.socket.remoteAddress || 'unknown') + ':' + email;
+      const now = Date.now();
+      let failures = loginFailures.get(clientKey);
+      if (failures && failures.windowStartedAt + LOGIN_WINDOW_MS <= now) { loginFailures.delete(clientKey); failures = null; }
+      if (failures?.blockedUntil > now) return json(res, 429, { error: 'Too many failed staff login attempts. Try again after the temporary security lock.', retryAfterSeconds: Math.ceil((failures.blockedUntil - now) / 1000) });
       const account = db.staffAccounts.find(x => x.email === email && x.active !== false);
       if (!account || !staffPasswordMatches(body.password, account.passwordHash)) {
-        audit('staff_login_failed', { email: email.slice(0,120) }); saveDb();
-        return json(res, 401, { error: 'Invalid staff email or password.' });
+        const next = failures || { count: 0, windowStartedAt: now, blockedUntil: 0 }; next.count += 1;
+        if (next.count >= LOGIN_FAILURE_LIMIT) next.blockedUntil = now + LOGIN_WINDOW_MS;
+        loginFailures.set(clientKey, next);
+        audit('staff_login_failed', { email: email.slice(0,120), attemptsFromAddress: next.count }); saveDb();
+        return json(res, next.blockedUntil > now ? 429 : 401, { error: next.blockedUntil > now ? 'Too many failed staff login attempts. Try again after the temporary security lock.' : 'Invalid staff email or password.', ...(next.blockedUntil > now ? { retryAfterSeconds: LOGIN_WINDOW_MS / 1000 } : {}) });
       }
+      loginFailures.delete(clientKey);
       const staff = db.staff.find(x => x.id === account.staffId);
       if (!staff || !STAFF_ROLES.includes(account.accessRole)) return json(res, 403, { error: 'Staff account is not linked to an active staff record.' });
       const token = crypto.randomBytes(32).toString('hex');
