@@ -19,7 +19,9 @@ const loginFailures = new Map();
 const attemptTimers = new Map();
 const LOGIN_FAILURE_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const MAX_BODY = 25 * 1024 * 1024;
+const MAX_BODY = 100 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
+const DOCUMENT_MIMES = new Set(['application/pdf','image/jpeg','image/png','image/webp']);
 const ALLOWED_ORIGINS = new Set(String(process.env.RICHEST_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean));
 const DEPLOYMENT_MODE = ['offline', 'online', 'both'].includes(process.env.RICHEST_MODE) ? process.env.RICHEST_MODE : 'both';
 
@@ -31,7 +33,7 @@ if (REQUIRE_DB_ENCRYPTION && DB_ENCRYPTION_KEY.length !== 32) {
 }
 let needsEncryptionMigration = false;
 function emptyDatabase() {
-  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [] };
+  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [], faculties: [], departments: [], courses: [], subjects: [], academicSessions: [], admissionsApplications: [], students: [], staff: [], staffAccounts: [], financeRecords: [], attendanceRecords: [], timetableRecords: [], documentRecords: [], cmsPosts: [], academicResults: [] };
 }
 function readDb() {
   if (!fs.existsSync(DB_FILE)) return emptyDatabase();
@@ -63,7 +65,11 @@ function readDb() {
 let db = readDb();
 db.school = SCHOOL;
 if (!Array.isArray(db.attempts)) db.attempts = [];
+for (const collection of ['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','staffAccounts','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
+  if (!Array.isArray(db[collection])) db[collection] = [];
+}
 if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
+if (!db.schoolBankDetails || typeof db.schoolBankDetails !== 'object') db.schoolBankDetails = { bankName: '', accountName: SCHOOL, accountNumber: '', instructions: '' };
 if (!Array.isArray(db.alerts)) db.alerts = [];
 for (const savedAttempt of db.attempts) {
   if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
@@ -154,6 +160,36 @@ function passwordMatches(password) {
     return expected.length > 0 && crypto.timingSafeEqual(actual, expected);
   } catch { return false; }
 }
+function staffPasswordHash(password) { const salt = crypto.randomBytes(16); return 'scrypt:' + salt.toString('hex') + ':' + crypto.scryptSync(String(password), salt, 64).toString('hex'); }
+function staffPasswordMatches(password, hash) { const parts = String(hash || '').split(':'); if (parts.length !== 3 || parts[0] !== 'scrypt') return false; try { const expected = Buffer.from(parts[2], 'hex'); const actual = crypto.scryptSync(String(password), Buffer.from(parts[1], 'hex'), expected.length); return expected.length === 64 && crypto.timingSafeEqual(actual, expected); } catch { return false; } }
+const STAFF_ROLES = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
+function roleCanAccess(session, method, pathname) {
+  if (pathname === '/api/admin/session' && method === 'GET') return true;
+  if (/^\/api\/admin\/(staff-accounts|backup|restore|settings)(?:\/|$)/.test(pathname)) return session.role === 'admin' || session.role === 'SUPER_ADMIN';
+  if (session.role === 'admin' || session.role === 'SUPER_ADMIN' || session.role === 'ADMIN_OFFICER') return true;
+  const role = session.role;
+  if (pathname === '/api/admin/college-data' && method === 'GET') return ['EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'].includes(role);
+  if (pathname.startsWith('/api/admin/college/')) {
+    const collection = pathname.slice('/api/admin/college/'.length).split('/')[0];
+    const rules = {
+      EXAM_OFFICER: ['academicSessions','courses','subjects','students'],
+      CBT_COORDINATOR: [],
+      ADMISSIONS_OFFICER: ['admissionsApplications','students'],
+      ACCOUNTS_OFFICER: ['financeRecords'],
+      CASHIER: ['financeRecords'],
+      LECTURER: [],
+      STAFF: []
+    };
+    if (!(rules[role] || []).includes(collection)) return false;
+    if (role === 'CASHIER' && method === 'DELETE') return false;
+    if (role === 'CASHIER' && /\/status$/.test(pathname) && method === 'POST') return false;
+    return ['GET','POST','PUT','DELETE'].includes(method);
+  }
+  if (role === 'EXAM_OFFICER') return pathname.startsWith('/api/admin/academic-results') && !(method === 'POST' && /\/(approve|reject)$/.test(pathname));
+  if (role === 'LECTURER') return pathname === '/api/admin/academic-results' && method === 'GET';
+  if (role === 'CBT_COORDINATOR' || role === 'EXAM_OFFICER') return ['/api/admin/data','/api/admin/exams','/api/admin/candidates','/api/admin/monitor'].includes(pathname) || pathname.startsWith('/api/admin/exams/') || pathname.startsWith('/api/admin/candidates/') || pathname.startsWith('/api/admin/attempts/') || pathname.startsWith('/api/admin/alerts/');
+  return false;
+}
 function auth(req) {
   const value = req.headers.authorization || '';
   const token = value.startsWith('Bearer ') ? value.slice(7) : '';
@@ -161,6 +197,40 @@ function auth(req) {
   if (!session || session.expiresAt < Date.now()) { if (token) sessions.delete(token); return null; }
   return session;
 }
+function createCandidatePinRecord(pin = '0000') {
+  const salt = crypto.randomBytes(16);
+  return {
+    pinSalt: salt.toString('hex'),
+    pinHash: crypto.scryptSync(String(pin), salt, 64).toString('hex'),
+    pinResetRequired: true
+  };
+}
+function candidatePinMatches(candidate, pin) {
+  if (!candidate || !/^\d{4}$/.test(String(pin || ''))) return false;
+  if (!candidate.pinSalt || !candidate.pinHash) return String(pin) === '0000';
+  try {
+    const expected = Buffer.from(candidate.pinHash, 'hex');
+    const actual = crypto.scryptSync(String(pin), Buffer.from(candidate.pinSalt, 'hex'), expected.length);
+    return expected.length > 0 && crypto.timingSafeEqual(actual, expected);
+  } catch { return false; }
+}
+function safeCandidate(candidate) {
+  if (!candidate) return null;
+  const { pinSalt, pinHash, ...publicRecord } = candidate;
+  return publicRecord;
+}
+function ensureCandidatePin(candidate) {
+  return candidate && candidate.pinHash && candidate.pinSalt
+    ? candidate
+    : { ...candidate, ...createCandidatePinRecord('0000') };
+}
+let candidatePinMigrationNeeded = false;
+db.candidates = (Array.isArray(db.candidates) ? db.candidates : []).map(candidate => {
+  if (candidate && candidate.pinSalt && candidate.pinHash) return candidate;
+  candidatePinMigrationNeeded = true;
+  return ensureCandidatePin(candidate);
+});
+if (candidatePinMigrationNeeded) saveDb();
 function cleanQuestion(q) {
   if (!q || typeof q.text !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 6) return null;
   if (!q.options.every(x => typeof x === 'string' && x.trim())) return null;
@@ -230,7 +300,7 @@ const server = http.createServer(async (req, res) => {
       if (!auth(req)) return json(res, 401, { error: 'Administrator sign-in required before importing offline CBT data.' });
       const body = await readBody(req);
       if (body.format !== 'RICHEST_CBT_OFFLINE_DATA' || body.version !== 1 || body.school !== SCHOOL || !Array.isArray(body.candidates) || !Array.isArray(body.exams)) return json(res, 400, { error: 'Invalid RICHEST offline data package or school identity mismatch.' });
-      const incomingCandidates = body.candidates.filter(c => c && typeof c.regNo === 'string' && c.regNo.trim() && typeof c.name === 'string' && c.name.trim()).map(c => ({ ...c, regNo: c.regNo.trim().toUpperCase(), department: String(c.department || c.courseOfStudy || ''), courseOfStudy: String(c.courseOfStudy || c.department || ''), level: String(c.level || ''), session: String(c.session || ''), academicYear: String(c.academicYear || ''), photo: String(c.photo || '') }));
+      const incomingCandidates = body.candidates.filter(c => c && typeof c.regNo === 'string' && c.regNo.trim() && typeof c.name === 'string' && c.name.trim()).map(c => ensureCandidatePin({ ...c, regNo: c.regNo.trim().toUpperCase(), department: String(c.department || c.courseOfStudy || ''), courseOfStudy: String(c.courseOfStudy || c.department || ''), level: String(c.level || ''), session: String(c.session || ''), academicYear: String(c.academicYear || ''), photo: String(c.photo || '') }));
       const incomingExams = body.exams.filter(e => e && typeof e.id === 'string' && /^[0-9a-f-]{36}$/i.test(e.id) && e.status === 'Published' && Array.isArray(e.questions) && Array.isArray(e.assigned)).map(e => ({ ...e, questions: e.questions.map(cleanQuestion).filter(Boolean), assigned: e.assigned.map(x => String(x).trim().toUpperCase()) })).filter(e => e.questions.length > 0 && e.assigned.length > 0);
       const candidateMap = new Map(db.candidates.map(c => [c.regNo, c]));
       for (const c of incomingCandidates) candidateMap.set(c.regNo, c);
@@ -240,6 +310,45 @@ const server = http.createServer(async (req, res) => {
       audit('offline_data_package_imported', { candidates: incomingCandidates.length, exams: incomingExams.length });
       saveDb();
       return json(res, 200, { ok: true, candidates: incomingCandidates.length, exams: incomingExams.length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/staff/login') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const clientKey = 'staff:' + (req.socket.remoteAddress || 'unknown') + ':' + email;
+      const now = Date.now();
+      let failures = loginFailures.get(clientKey);
+      if (failures && failures.windowStartedAt + LOGIN_WINDOW_MS <= now) { loginFailures.delete(clientKey); failures = null; }
+      if (failures?.blockedUntil > now) return json(res, 429, { error: 'Too many failed staff login attempts. Try again after the temporary security lock.', retryAfterSeconds: Math.ceil((failures.blockedUntil - now) / 1000) });
+      const account = db.staffAccounts.find(x => x.email === email && x.active !== false);
+      if (!account || !staffPasswordMatches(body.password, account.passwordHash)) {
+        const next = failures || { count: 0, windowStartedAt: now, blockedUntil: 0 }; next.count += 1;
+        if (next.count >= LOGIN_FAILURE_LIMIT) next.blockedUntil = now + LOGIN_WINDOW_MS;
+        loginFailures.set(clientKey, next);
+        audit('staff_login_failed', { email: email.slice(0,120), attemptsFromAddress: next.count }); saveDb();
+        return json(res, next.blockedUntil > now ? 429 : 401, { error: next.blockedUntil > now ? 'Too many failed staff login attempts. Try again after the temporary security lock.' : 'Invalid staff email or password.', ...(next.blockedUntil > now ? { retryAfterSeconds: LOGIN_WINDOW_MS / 1000 } : {}) });
+      }
+      loginFailures.delete(clientKey);
+      const staff = db.staff.find(x => x.id === account.staffId);
+      if (!staff || !STAFF_ROLES.includes(account.accessRole)) return json(res, 403, { error: 'Staff account is not linked to an active staff record.' });
+      const token = crypto.randomBytes(32).toString('hex');
+      sessions.set(token, { role: account.accessRole, staffId: staff.id, email: account.email, forcePasswordChange: Boolean(account.forcePasswordChange), expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
+      account.lastLoginAt = new Date().toISOString();
+      audit('staff_login', { staffId: staff.id, role: account.accessRole }); saveDb();
+      return json(res, 200, { token, expiresIn: 28800, email: account.email, role: account.accessRole, forcePasswordChange: Boolean(account.forcePasswordChange), staff: { id: staff.id, name: staff.name, staffNo: staff.staffNo, designation: staff.designation, departmentId: staff.departmentId } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/staff/change-password') {
+      const session = auth(req); if (!session || !session.staffId) return json(res, 401, { error: 'Staff sign-in required.' });
+      const body = await readBody(req); const password = String(body.newPassword || '');
+      if (password.length < 12) return json(res, 400, { error: 'New password must contain at least 12 characters.' });
+      const account = db.staffAccounts.find(x => x.staffId === session.staffId);
+      if (!account || account.active === false) return json(res, 403, { error: 'Staff account is inactive.' });
+      account.passwordHash = staffPasswordHash(password); account.forcePasswordChange = false; account.passwordChangedAt = new Date().toISOString();
+      session.forcePasswordChange = false; audit('staff_password_changed', { staffId: session.staffId }); saveDb();
+      return json(res, 200, { ok: true, forcePasswordChange: false });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/staff/logout') {
+      const session = auth(req); if (!session || !session.staffId) return json(res, 401, { error: 'Staff sign-in required.' });
+      sessions.delete((req.headers.authorization || '').slice(7)); audit('staff_logout', { staffId: session.staffId }); saveDb(); return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/setup') {
       if (ADMIN_HASH) return json(res, 409, { error: 'Administrator account is already configured. Please sign in.' });
@@ -300,8 +409,508 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (url.pathname.startsWith('/api/admin/')) {
-      if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
-      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates, exams: db.exams, results: db.results, gradeBands: db.gradeBands, alerts: db.alerts, attempts: [...attempts.values()].map(a => ({ id: a.id, regNo: a.regNo, examId: a.examId, status: a.status || (a.submitted ? 'submitted' : 'active'), startedAt: a.startedAt, endsAt: a.endsAt, lastSeenAt: a.lastSeenAt || null, activity: (a.activity || []).slice(-30) })), audit: db.audit.slice(0, 200) });
+      const currentSession = auth(req);
+      if (!currentSession) return json(res, 401, { error: 'Administrator or authorised staff sign-in required.' });
+      if (currentSession.forcePasswordChange) return json(res, 403, { error: 'Change your temporary staff password before accessing the portal.' });
+      if (!roleCanAccess(currentSession, req.method, url.pathname)) return json(res, 403, { error: 'Your staff role does not have permission to perform this operation.' });
+      if (req.method === 'GET' && url.pathname === '/api/admin/session') return json(res, 200, { role: currentSession.role === 'admin' ? 'SUPER_ADMIN' : currentSession.role, email: currentSession.email || ADMIN_EMAIL, staffId: currentSession.staffId || null });
+      if (url.pathname === '/api/admin/staff-accounts' && currentSession.role === 'admin' && req.method === 'GET') return json(res, 200, db.staffAccounts.map(({ passwordHash, ...account }) => account));
+      if (url.pathname === '/api/admin/staff-accounts' && currentSession.role === 'admin' && req.method === 'POST') {
+        const body = await readBody(req); const staffId = String(body.staffId || ''); const email = String(body.email || '').trim().toLowerCase(); const password = String(body.temporaryPassword || '');
+        const staff = db.staff.find(x => x.id === staffId);
+        if (!staff) return json(res, 404, { error: 'Select an existing staff record.' });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12) return json(res, 400, { error: 'A valid email and temporary password of at least 12 characters are required.' });
+        if (db.staffAccounts.some(x => x.staffId === staffId || x.email === email)) return json(res, 409, { error: 'This staff member or email already has an account.' });
+        const accessRole = String(body.accessRole || staff.accessRole || 'STAFF').toUpperCase(); if (!STAFF_ROLES.includes(accessRole) || accessRole === 'SUPER_ADMIN') return json(res, 400, { error: 'Select a valid non-super-admin staff role.' });
+        const account = { id: crypto.randomUUID(), staffId, email, accessRole, passwordHash: staffPasswordHash(password), forcePasswordChange: true, active: true, createdAt: new Date().toISOString(), createdBy: ADMIN_EMAIL };
+        db.staffAccounts.push(account); audit('staff_account_created', { staffId, accessRole }); saveDb();
+        return json(res, 201, { id: account.id, staffId, email, accessRole, forcePasswordChange: true, active: true });
+      }
+      if (url.pathname.startsWith('/api/admin/staff-accounts/') && currentSession.role === 'admin') {
+        const accountId = url.pathname.split('/')[4]; const account = db.staffAccounts.find(x => x.id === accountId);
+        if (!account) return json(res, 404, { error: 'Staff account not found.' });
+        if (req.method === 'POST' && url.pathname.endsWith('/reset-password')) {
+          const body = await readBody(req); const password = String(body.temporaryPassword || ''); if (password.length < 12) return json(res, 400, { error: 'Temporary password must contain at least 12 characters.' });
+          account.passwordHash = staffPasswordHash(password); account.forcePasswordChange = true; account.active = true; account.passwordResetAt = new Date().toISOString();
+          for (const [token, session] of sessions) if (session.staffId === account.staffId) sessions.delete(token);
+          audit('staff_account_password_reset', { staffId: account.staffId }); saveDb(); return json(res, 200, { ok: true, forcePasswordChange: true });
+        }
+        if (req.method === 'POST' && url.pathname.endsWith('/deactivate')) {
+          account.active = false; for (const [token, session] of sessions) if (session.staffId === account.staffId) sessions.delete(token);
+          audit('staff_account_deactivated', { staffId: account.staffId }); saveDb(); return json(res, 200, { ok: true, active: false });
+        }
+      }
+      const collegeCollections = new Set(['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']);
+      if (req.method === 'GET' && url.pathname === '/api/admin/college-data') {
+        const role = currentSession.role;
+        const scoped = role === 'admin' || role === 'ADMIN_OFFICER' ? null : {
+          EXAM_OFFICER: ['departments','courses','subjects','academicSessions','students','academicResults'],
+          ADMISSIONS_OFFICER: ['departments','courses','academicSessions','admissionsApplications','students'],
+          ACCOUNTS_OFFICER: ['financeRecords'], CASHIER: ['financeRecords'],
+          LECTURER: ['courses','subjects','students','staff','timetableRecords','academicResults'], STAFF: ['staff']
+        }[role] || [];
+        const ownStaff = db.staff.find(x => x.id === currentSession.staffId);
+        const assignedSubjectIds = role === 'LECTURER' && Array.isArray(ownStaff?.assignedSubjectIds) ? ownStaff.assignedSubjectIds : [];
+        const assignedCourseIds = role === 'LECTURER' && Array.isArray(ownStaff?.assignedCourseIds) ? ownStaff.assignedCourseIds : [];
+        const lecturerSubjects = db.subjects.filter(x => assignedSubjectIds.includes(x.id));
+        const lecturerCourseIds = [...new Set([...assignedCourseIds, ...lecturerSubjects.map(x => x.courseId).filter(Boolean)])];
+        const payload = { schoolBankDetails: ['admin','ADMIN_OFFICER','ACCOUNTS_OFFICER','CASHIER'].includes(role) ? db.schoolBankDetails : undefined, faculties: db.faculties, departments: db.departments, courses: role === 'LECTURER' ? db.courses.filter(x => lecturerCourseIds.includes(x.id)) : db.courses, subjects: role === 'LECTURER' ? lecturerSubjects : db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: role === 'LECTURER' ? db.students.filter(x => lecturerCourseIds.includes(x.courseId)) : db.students, staff: role === 'LECTURER' || role === 'STAFF' ? (ownStaff ? [ownStaff] : []) : db.staff, financeRecords: db.financeRecords.map(x => ({ ...x, receiptAttachment: x.receiptAttachment ? (({ dataBase64, ...file }) => file)(x.receiptAttachment) : undefined })), attendanceRecords: db.attendanceRecords, timetableRecords: role === 'LECTURER' ? db.timetableRecords.filter(x => lecturerCourseIds.includes(x.courseId)) : db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: role === 'LECTURER' ? db.academicResults.filter(x => assignedSubjectIds.includes(x.subjectId)) : db.academicResults };
+        if (scoped) for (const key of Object.keys(payload)) if (key !== 'schoolBankDetails' && !scoped.includes(key)) payload[key] = [];
+        return json(res, 200, payload);
+      }
+      if (url.pathname === '/api/admin/academic-results' || url.pathname.startsWith('/api/admin/academic-results/')) {
+        const parts = url.pathname.split('/').filter(Boolean);
+        const id = parts[3] || '';
+        const session = auth(req);
+        const gradeFor = total => total >= 70 ? ['A',5,'Excellent'] : total >= 60 ? ['B',4,'Very Good'] : total >= 50 ? ['C',3,'Good'] : total >= 45 ? ['D',2,'Pass'] : total >= 40 ? ['E',1,'Pass'] : ['F',0,'Fail'];
+        const calculate = (ca, exam, subject) => {
+          const total = ca + exam; const [grade, point, remark] = gradeFor(total);
+          const creditUnits = Number(subject.creditUnits || subject.creditUnit || 1);
+          return { ca, exam, total, grade, gradePoint: point, creditUnits: Number.isFinite(creditUnits) && creditUnits > 0 ? creditUnits : 1, remark };
+        };
+        if (req.method === 'GET' && !id) {
+          const regNo = String(url.searchParams.get('regNo') || '').trim().toUpperCase();
+          const lecturerSubjectIds = currentSession.role === 'LECTURER' ? (db.staff.find(x => x.id === currentSession.staffId)?.assignedSubjectIds || []) : null;
+          const rows = db.academicResults.filter(x => (!regNo || x.regNo === regNo) && (lecturerSubjectIds === null || lecturerSubjectIds.includes(x.subjectId)));
+          const approvedAll = rows.filter(x => x.status === 'APPROVED');
+          const levelFilter = String(url.searchParams.get('level') || '').trim();
+          const semesterFilter = String(url.searchParams.get('semester') || '').trim();
+          const sessionFilter = String(url.searchParams.get('session') || '').trim();
+          const approvedPeriod = approvedAll.filter(x =>
+            (!levelFilter || x.level === levelFilter) &&
+            (!semesterFilter || x.semester === semesterFilter) &&
+            (!sessionFilter || x.session === sessionFilter)
+          );
+          const totals = records => {
+            const units = records.reduce((sum,x)=>sum+Number(x.creditUnits||1),0);
+            const weighted = records.reduce((sum,x)=>sum+Number(x.gradePoint||0)*Number(x.creditUnits||1),0);
+            return { courses: records.length, creditUnits: units, value: units ? Math.round(weighted/units*100)/100 : 0 };
+          };
+          const period = totals(approvedPeriod);
+          const cumulative = totals(approvedAll);
+          return json(res, 200, { results: rows, summary: {
+            approvedCourses: period.courses, totalCreditUnits: period.creditUnits, gpa: period.value,
+            cumulativeApprovedCourses: cumulative.courses, cumulativeCreditUnits: cumulative.creditUnits, cgpa: cumulative.value
+          } });
+        }
+        if (req.method === 'POST' && !id) {
+          const body = await readBody(req);
+          const regNo = String(body.regNo || '').trim().toUpperCase();
+          const student = db.students.find(x => String(x.regNo || '').toUpperCase() === regNo);
+          const subject = db.subjects.find(x => x.id === String(body.subjectId || ''));
+          const course = db.courses.find(x => x.id === String(body.courseId || ''));
+          const ca = Number(body.ca); const exam = Number(body.exam);
+          if (!student || !subject || !course) return json(res, 400, { error: 'Select an existing student, course and subject.' });
+          if (student.courseId && student.courseId !== course.id) return json(res, 400, { error: 'The selected course does not match the student academic record.' });
+          if (subject.courseId && subject.courseId !== course.id) return json(res, 400, { error: 'The selected subject does not belong to the selected course.' });
+          if (!Number.isFinite(ca) || ca < 0 || ca > 30 || !Number.isFinite(exam) || exam < 0 || exam > 70) return json(res, 400, { error: 'C/A must be 0–30 and Semester Exam must be 0–70.' });
+          const level = String(body.level || student.level || '').trim();
+          const semester = String(body.semester || '').trim();
+          const academicSession = String(body.session || student.session || '').trim();
+          if (!level || !semester || !academicSession) return json(res, 400, { error: 'Level, semester and academic session are required.' });
+          const duplicate = db.academicResults.find(x => x.regNo === regNo && x.subjectId === subject.id && x.level === level && x.semester === semester && x.session === academicSession);
+          if (duplicate) return json(res, 409, { error: 'A result already exists for this student, subject, level, semester and session. Edit the existing result.' });
+          const scores = calculate(ca, exam, subject);
+          const record = { id: crypto.randomUUID(), regNo, studentName: student.name, courseId: course.id, courseName: course.name, subjectId: subject.id, subjectCode: subject.code || '', subjectTitle: subject.name, level, semester, session: academicSession, ...scores, status: 'DRAFT', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+          db.academicResults.push(record); audit('academic_result_created', { resultId: record.id, regNo, subjectId: subject.id }); saveDb();
+          return json(res, 201, record);
+        }
+        if (req.method === 'PUT' && id && parts.length === 4) {
+          const body = await readBody(req); const record = db.academicResults.find(x => x.id === id);
+          if (!record) return json(res, 404, { error: 'Academic result not found.' });
+          if (record.status !== 'DRAFT' && record.status !== 'REJECTED') return json(res, 409, { error: 'Only draft or rejected results can be edited.' });
+          const ca = Number(body.ca); const exam = Number(body.exam);
+          if (!Number.isFinite(ca) || ca < 0 || ca > 30 || !Number.isFinite(exam) || exam < 0 || exam > 70) return json(res, 400, { error: 'C/A must be 0–30 and Semester Exam must be 0–70.' });
+          const subject = db.subjects.find(x => x.id === record.subjectId);
+          Object.assign(record, calculate(ca, exam, subject || {}), { status: 'DRAFT', updatedAt: new Date().toISOString() });
+          audit('academic_result_updated', { resultId: id, regNo: record.regNo }); saveDb(); return json(res, 200, record);
+        }
+        if (req.method === 'POST' && id && parts.length === 5 && parts[4] === 'submit') {
+          const record = db.academicResults.find(x => x.id === id);
+          if (!record) return json(res, 404, { error: 'Academic result not found.' });
+          if (!['DRAFT','REJECTED'].includes(record.status)) return json(res, 409, { error: 'This result cannot be submitted in its current status.' });
+          record.status = 'PENDING_APPROVAL'; record.submittedAt = new Date().toISOString(); record.updatedAt = record.submittedAt;
+          audit('academic_result_submitted', { resultId: id, regNo: record.regNo }); saveDb(); return json(res, 200, record);
+        }
+        if (req.method === 'POST' && id && parts.length === 5 && ['approve','reject'].includes(parts[4])) {
+          const record = db.academicResults.find(x => x.id === id);
+          if (!record) return json(res, 404, { error: 'Academic result not found.' });
+          if (record.status !== 'PENDING_APPROVAL') return json(res, 409, { error: 'Only results awaiting approval can be processed.' });
+          const body = await readBody(req);
+          record.status = parts[4] === 'approve' ? 'APPROVED' : 'REJECTED';
+          record.approvedAt = parts[4] === 'approve' ? new Date().toISOString() : null;
+          record.approvedBy = parts[4] === 'approve' ? String(session?.email || 'local-admin') : null;
+          record.rejectionReason = parts[4] === 'reject' ? String(body.reason || '').slice(0,500) : '';
+          record.updatedAt = new Date().toISOString();
+          audit(parts[4] === 'approve' ? 'academic_result_approved' : 'academic_result_rejected', { resultId: id, regNo: record.regNo }); saveDb(); return json(res, 200, record);
+        }
+        return json(res, 405, { error: 'Unsupported academic result operation.' });
+      }
+      const collegePrefix = '/api/admin/college/';
+      const collegeParts = url.pathname.startsWith(collegePrefix) ? url.pathname.slice(collegePrefix.length).split('/') : [];
+      const documentFileMatch = url.pathname.match(/^\/api\/admin\/college\/documentRecords\/([^/]+)\/file$/);
+      if (documentFileMatch) {
+        const recordId = decodeURIComponent(documentFileMatch[1]);
+        const record = db.documentRecords.find(x => x.id === recordId);
+        if (!record) return json(res, 404, { error: 'Document issuer record not found.' });
+        if (req.method === 'POST') {
+          const body = await readBody(req);
+          const mimeType = String(body.mimeType || '').toLowerCase();
+          const fileName = path.basename(String(body.fileName || 'document')).slice(0, 180);
+          const encoded = String(body.dataBase64 || '');
+          if (!DOCUMENT_MIMES.has(mimeType) || !fileName || !encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return json(res, 400, { error: 'Upload a PDF, JPG, PNG or WebP document.' });
+          const bytes = Buffer.from(encoded, 'base64');
+          if (!bytes.length || bytes.length > MAX_DOCUMENT_BYTES) return json(res, 413, { error: 'Document files must be no larger than 8 MB.' });
+          const validSignature = (mimeType === 'application/pdf' && bytes.subarray(0,5).toString() === '%PDF-') ||
+            (mimeType === 'image/png' && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+            (mimeType === 'image/jpeg' && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) ||
+            (mimeType === 'image/webp' && bytes.subarray(0,4).toString() === 'RIFF' && bytes.subarray(8,12).toString() === 'WEBP');
+          if (!validSignature) return json(res, 400, { error: 'The selected file content does not match its declared document type.' });
+          const storedName = crypto.randomUUID();
+          const directory = path.join(DATA_DIR, 'documents');
+          fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+          const destination = path.join(directory, storedName);
+          fs.writeFileSync(destination, bytes, { mode: 0o600, flag: 'wx' });
+          const previousFile = record.file?.storedName;
+          record.file = { fileName, mimeType, size: bytes.length, storedName, uploadedAt: new Date().toISOString() };
+          record.updatedAt = new Date().toISOString();
+          audit('document_file_uploaded', { documentId: record.id, fileName, size: bytes.length });
+          saveDb();
+          if (previousFile && /^[0-9a-f-]{36}$/i.test(previousFile)) {
+            try { fs.unlinkSync(path.join(directory, previousFile)); } catch {}
+          }
+          return json(res, 201, { ok: true, file: { fileName, mimeType, size: bytes.length, uploadedAt: record.file.uploadedAt } });
+        }
+        if (req.method === 'GET') {
+          if (!record.file?.storedName || !/^[0-9a-f-]{36}$/i.test(record.file.storedName)) return json(res, 404, { error: 'No file has been uploaded for this document.' });
+          const filePath = path.join(DATA_DIR, 'documents', record.file.storedName);
+          if (!fs.existsSync(filePath)) return json(res, 404, { error: 'The registered document file is missing from local storage.' });
+          return json(res, 200, { file: { fileName: record.file.fileName, mimeType: record.file.mimeType, size: record.file.size }, dataBase64: fs.readFileSync(filePath).toString('base64') });
+        }
+        if (req.method === 'DELETE') {
+          if (record.file?.storedName && /^[0-9a-f-]{36}$/i.test(record.file.storedName)) {
+            try { fs.unlinkSync(path.join(DATA_DIR, 'documents', record.file.storedName)); } catch {}
+          }
+          delete record.file;
+          record.updatedAt = new Date().toISOString();
+          audit('document_file_removed', { documentId: record.id });
+          saveDb();
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 405, { error: 'Unsupported document file operation.' });
+      }
+
+      if (url.pathname === '/api/admin/college/bank-details') {
+        if (req.method === 'GET') return json(res, 200, db.schoolBankDetails);
+        if (req.method === 'PUT') {
+          const body = await readBody(req);
+          const bankName = String(body.bankName || '').trim().slice(0,100);
+          const accountName = String(body.accountName || '').trim().slice(0,120);
+          const accountNumber = String(body.accountNumber || '').replace(/\s+/g,'');
+          const instructions = String(body.instructions || '').trim().slice(0,1000);
+          if (!bankName || !accountName || !/^\d{10}$/.test(accountNumber)) return json(res, 400, { error: 'Enter a bank name, account name and valid 10-digit account number.' });
+          db.schoolBankDetails = { bankName, accountName, accountNumber, instructions, updatedAt: new Date().toISOString() };
+          audit('school_bank_details_updated', { bankName, accountNumberLast4: accountNumber.slice(-4) });
+          saveDb();
+          return json(res, 200, db.schoolBankDetails);
+        }
+        return json(res, 405, { error: 'Unsupported bank details operation.' });
+      }
+      const invoiceParts = url.pathname.split('/');
+      const invoiceMatch = invoiceParts.length === 7 && invoiceParts[1] === 'api' && invoiceParts[2] === 'admin' && invoiceParts[3] === 'college' && invoiceParts[4] === 'financeRecords' && invoiceParts[6] === 'invoice' ? [null, invoiceParts[5]] : null;
+      if (invoiceMatch) {
+        const record = db.financeRecords.find(x => x.id === decodeURIComponent(invoiceMatch[1]));
+        if (!record) return json(res, 404, { error: 'Finance record not found.' });
+        if (req.method === 'POST') {
+          if (record.invoice) return json(res, 200, record.invoice);
+          if (!record.studentRegNo) return json(res, 400, { error: 'Link this finance record to a student before generating an invoice.' });
+          const student = db.students.find(x => String(x.regNo || '').toUpperCase() === String(record.studentRegNo).toUpperCase()) || db.candidates.find(x => String(x.regNo || '').toUpperCase() === String(record.studentRegNo).toUpperCase());
+          if (!student) return json(res, 400, { error: 'The linked student record could not be found.' });
+          const year = new Date().getFullYear();
+          const sequence = String((db.financeRecords.filter(x => x.invoice?.invoiceNo).length || 0) + 1).padStart(5,'0');
+          record.invoice = { invoiceNo: 'RICHEST-INV-' + year + '-' + sequence, studentRegNo: record.studentRegNo, studentName: student.name, paymentType: String(record.paymentType || record.name || 'School payment'), amount: Number(record.amount), paymentStatus: String(record.paymentStatus || 'PENDING'), issuedAt: new Date().toISOString(), bankDetails: { ...db.schoolBankDetails } };
+          record.updatedAt = new Date().toISOString();
+          audit('finance_invoice_generated', { financeRecordId: record.id, invoiceNo: record.invoice.invoiceNo });
+          saveDb();
+          return json(res, 201, record.invoice);
+        }
+        if (req.method === 'GET' && record.invoice) return json(res, 200, record.invoice);
+        return json(res, 404, { error: 'Invoice has not been generated for this payment record.' });
+      }
+      const financeStatusParts = url.pathname.split('/');
+      const financeStatusMatch = financeStatusParts.length === 7 && financeStatusParts[1] === 'api' && financeStatusParts[2] === 'admin' && financeStatusParts[3] === 'college' && financeStatusParts[4] === 'financeRecords' && financeStatusParts[6] === 'status' ? [null, financeStatusParts[5]] : null;
+      if (financeStatusMatch && req.method === 'POST') {
+        const record = db.financeRecords.find(x => x.id === decodeURIComponent(financeStatusMatch[1]));
+        if (!record) return json(res, 404, { error: 'Finance record not found.' });
+        const body = await readBody(req);
+        const nextStatus = String(body.status || '').toUpperCase();
+        const currentStatus = String(record.paymentStatus || 'PENDING').toUpperCase();
+        const allowed = (currentStatus === 'PENDING' && nextStatus === 'SUBMITTED') ||
+          (currentStatus === 'SUBMITTED' && ['APPROVED','REJECTED'].includes(nextStatus)) ||
+          (currentStatus === 'REJECTED' && nextStatus === 'SUBMITTED');
+        if (!allowed) return json(res, 409, { error: 'This payment status transition is not allowed.' });
+        if (nextStatus === 'APPROVED' && !record.receiptAttachment) return json(res, 400, { error: 'Upload and review the payment receipt before approving this payment.' });
+        const note = String(body.note || '').trim().slice(0,500);
+        record.paymentStatus = nextStatus;
+        record.statusHistory = Array.isArray(record.statusHistory) ? record.statusHistory : [];
+        const entry = { from: currentStatus, to: nextStatus, note, actorRole: 'admin', at: new Date().toISOString() };
+        record.statusHistory.push(entry);
+        record.updatedAt = entry.at;
+        if (record.invoice) record.invoice.paymentStatus = nextStatus;
+        audit('finance_payment_status_changed', { financeRecordId: record.id, ...entry });
+        saveDb();
+        return json(res, 200, { id: record.id, paymentStatus: record.paymentStatus, statusHistory: record.statusHistory });
+      }
+      const financeReceiptParts = url.pathname.split('/');
+      if (financeReceiptParts.length === 7 && financeReceiptParts[1] === 'api' && financeReceiptParts[2] === 'admin' && financeReceiptParts[3] === 'college' && financeReceiptParts[4] === 'financeRecords' && financeReceiptParts[6] === 'receipt') {
+        const recordId = decodeURIComponent(financeReceiptParts[5]);
+        const record = db.financeRecords.find(x => x.id === recordId);
+        if (!record) return json(res, 404, { error: 'Finance record not found.' });
+        if (req.method === 'POST') {
+          const body = await readBody(req);
+          const mimeType = String(body.mimeType || '').toLowerCase();
+          const fileName = path.basename(String(body.fileName || 'receipt')).slice(0, 180);
+          const encoded = String(body.dataBase64 || '');
+          if (!DOCUMENT_MIMES.has(mimeType) || !fileName || !encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return json(res, 400, { error: 'Upload a PDF, JPG, PNG or WebP payment receipt.' });
+          const bytes = Buffer.from(encoded, 'base64');
+          if (!bytes.length || bytes.length > MAX_DOCUMENT_BYTES) return json(res, 413, { error: 'Payment receipt must be no larger than 8 MB.' });
+          const validSignature = (mimeType === 'application/pdf' && bytes.subarray(0,5).toString() === '%PDF-') ||
+            (mimeType === 'image/png' && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+            (mimeType === 'image/jpeg' && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) ||
+            (mimeType === 'image/webp' && bytes.subarray(0,4).toString() === 'RIFF' && bytes.subarray(8,12).toString() === 'WEBP');
+          if (!validSignature) return json(res, 400, { error: 'The selected file content does not match its declared receipt type.' });
+          record.receiptAttachment = { fileName, mimeType, size: bytes.length, dataBase64: encoded, uploadedAt: new Date().toISOString() };
+          record.updatedAt = new Date().toISOString();
+          audit('finance_receipt_uploaded', { financeRecordId: record.id, fileName, size: bytes.length });
+          saveDb();
+          return json(res, 201, { ok: true, receipt: { fileName, mimeType, size: bytes.length, uploadedAt: record.receiptAttachment.uploadedAt } });
+        }
+        if (req.method === 'GET') {
+          if (!record.receiptAttachment?.dataBase64) return json(res, 404, { error: 'No payment receipt has been uploaded for this record.' });
+          const { dataBase64, ...file } = record.receiptAttachment;
+          return json(res, 200, { file, dataBase64 });
+        }
+        if (req.method === 'DELETE') {
+          delete record.receiptAttachment;
+          record.updatedAt = new Date().toISOString();
+          audit('finance_receipt_removed', { financeRecordId: record.id });
+          saveDb();
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 405, { error: 'Unsupported payment receipt operation.' });
+      }
+      const admissionConvertMatch = url.pathname.match(/^\/api\/admin\/college\/admissionsApplications\/([^/]+)\/convert$/);
+      if (req.method === 'POST' && admissionConvertMatch) {
+        const applicationId = decodeURIComponent(admissionConvertMatch[1]);
+        const application = db.admissionsApplications.find(x => x.id === applicationId);
+        if (!application) return json(res, 404, { error: 'Admission application not found.' });
+        if (application.admissionStatus !== 'APPROVED') return json(res, 409, { error: 'Only approved admission applications can be converted to student records.' });
+        if (application.convertedStudentId) return json(res, 409, { error: 'This application has already been converted.' });
+        const body = await readBody(req);
+        const regNo = String(body.regNo || '').trim().toUpperCase();
+        if (!regNo) return json(res, 400, { error: 'Enter the official college registration number.' });
+        if (db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || db.candidates.some(x => String(x.regNo || '').toUpperCase() === regNo)) return json(res, 409, { error: 'This registration number already exists.' });
+        const course = db.courses.find(x => x.id === application.courseId);
+        if (!course) return json(res, 400, { error: 'The programme linked to this application no longer exists.' });
+        const level = String(body.level || application.level || '100L').trim();
+        if (!['100L','200L','300L','400L','500L'].includes(level)) return json(res, 400, { error: 'Select a valid student level.' });
+        const session = String(body.session || application.session || '').trim();
+        const student = { id: crypto.randomUUID(), name: String(application.name || '').trim(), regNo, level, departmentId: course.departmentId || '', courseId: course.id, session, email: String(application.email || '').toLowerCase(), phone: String(application.phone || ''), admissionApplicationId: application.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: 'ACTIVE' };
+        const candidate = { id: crypto.randomUUID(), studentId: student.id, regNo, name: student.name, department: course.name, courseOfStudy: course.name, level, session, academicYear: session, photo: '', ...createCandidatePinRecord('0000') };
+        db.students.push(student);
+        db.candidates.push(candidate);
+        application.admissionStatus = 'CONVERTED';
+        application.convertedStudentId = student.id;
+        application.convertedAt = new Date().toISOString();
+        application.convertedBy = String(auth(req)?.email || 'local-admin');
+        application.updatedAt = application.convertedAt;
+        audit('admission_application_converted', { applicationId, studentId: student.id, regNo });
+        saveDb();
+        return json(res, 201, { ok: true, student, candidate: safeCandidate(candidate), initialPin: '0000', pinResetRequired: true });
+      }
+      const collegeMatch = collegeParts.length ? [null, collegeParts[0], collegeParts[1]] : null;
+      if (collegeMatch && collegeCollections.has(collegeMatch[1])) {
+        const collection = collegeMatch[1]; const id = collegeMatch[2] ? decodeURIComponent(collegeMatch[2]) : '';
+        if (req.method === 'POST' && !id) {
+          const body = await readBody(req);
+          const name = String(body.name || body.fullName || body.title || '').trim();
+          const code = String(body.code || '').trim().toUpperCase();
+          if (!name) return json(res, 400, { error: 'A name or title is required.' });
+          if (['faculties','departments','courses','subjects','academicSessions'].includes(collection) && !code) return json(res, 400, { error: 'A unique code is required for this academic record.' });
+          if (code && db[collection].some(x => String(x.code || '').toUpperCase() === code)) return json(res, 409, { error: 'This code already exists in the selected records.' });
+          const record = { ...body, id: crypto.randomUUID(), name: name.slice(0,180), ...(code ? {code:code.slice(0,40)} : {}), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: body.status || 'ACTIVE' };
+          if (collection === 'documentRecords') {
+            const regNo = String(body.studentRegNo || '').trim().toUpperCase();
+            const documentType = String(body.documentType || '').trim();
+            const issueStatus = String(body.issueStatus || 'DRAFT').toUpperCase();
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || !documentType) return json(res, 400, { error: 'Select an existing student and document type.' });
+            if (!['DRAFT','READY','ISSUED','REVOKED'].includes(issueStatus)) return json(res, 400, { error: 'Invalid document issue status.' });
+            record.studentRegNo = regNo; record.documentType = documentType.slice(0,100); record.issueStatus = issueStatus;
+          }
+          if (collection === 'cmsPosts') {
+            const content = String(body.content || '').trim();
+            const type = String(body.cmsType || 'NEWS').toUpperCase();
+            const status = String(body.status || 'DRAFT').toUpperCase();
+            if (!content) return json(res, 400, { error: 'A news or notice post must include its content.' });
+            if (!['NEWS','NOTICE','WARNING','EVENT','ANNOUNCEMENT'].includes(type)) return json(res, 400, { error: 'Invalid CMS post type.' });
+            if (!['DRAFT','PUBLISHED','ARCHIVED'].includes(status)) return json(res, 400, { error: 'Invalid CMS publication status.' });
+            record.content = content.slice(0, 12000); record.cmsType = type; record.status = status;
+          }
+          if (collection === 'admissionsApplications') {
+            const email = String(body.email || '').trim().toLowerCase();
+            const phone = String(body.phone || '').trim();
+            const applicationNo = String(body.applicationNo || ('RICHEST-APP-' + new Date().getFullYear() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase())).trim().toUpperCase();
+            const status = String(body.admissionStatus || 'PENDING').toUpperCase();
+            if (!email || !/^\S+@\S+\.\S+$/.test(email) || !phone || !String(body.courseId || '').trim()) return json(res, 400, { error: 'Admission application requires a valid email, phone number and selected programme.' });
+            if (!db.courses.some(x => x.id === String(body.courseId))) return json(res, 400, { error: 'Select an existing programme.' });
+            if (!['PENDING','UNDER_REVIEW','APPROVED','REJECTED','CONVERTED'].includes(status)) return json(res, 400, { error: 'Invalid admission application status.' });
+            if (db.admissionsApplications.some(x => String(x.applicationNo || '').toUpperCase() === applicationNo)) return json(res, 409, { error: 'This application number already exists.' });
+            record.email = email; record.phone = phone; record.applicationNo = applicationNo; record.admissionStatus = status;
+          }
+          if (collection === 'staff') {
+            const staffNo = String(body.staffNo || '').trim().toUpperCase();
+            const email = String(body.email || '').trim().toLowerCase();
+            const accessRole = String(body.accessRole || 'STAFF').trim().toUpperCase();
+            const staffRoles = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
+            if (!staffRoles.includes(accessRole)) return json(res, 400, { error: 'Select a valid staff access role.' });
+            if (staffNo && db.staff.some(x => String(x.staffNo || '').toUpperCase() === staffNo)) return json(res, 409, { error: 'This staff number already exists.' });
+            if (email && db.staff.some(x => String(x.email || '').toLowerCase() === email)) return json(res, 409, { error: 'This staff email already exists.' });
+            const assignedSubjectIds = Array.isArray(body.assignedSubjectIds) ? [...new Set(body.assignedSubjectIds.map(x => String(x)))] : [];
+            const assignedCourseIds = Array.isArray(body.assignedCourseIds) ? [...new Set(body.assignedCourseIds.map(x => String(x)))] : [];
+            if (accessRole === 'LECTURER' && (assignedSubjectIds.some(subjectId => !db.subjects.some(x => x.id === subjectId)) || assignedCourseIds.some(courseId => !db.courses.some(x => x.id === courseId)))) return json(res, 400, { error: 'Lecturer allocations must reference existing subjects and courses.' });
+            record.staffNo = staffNo;
+            record.email = email;
+            record.accessRole = accessRole;
+            if (accessRole === 'LECTURER') { record.assignedSubjectIds = assignedSubjectIds; record.assignedCourseIds = assignedCourseIds; }
+          }
+          if (collection === 'attendanceRecords') {
+            const regNo = String(body.studentRegNo || '').trim().toUpperCase();
+            const date = String(body.attendanceDate || '').trim();
+            const status = String(body.attendanceStatus || 'PRESENT').toUpperCase();
+            if (!regNo || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(res, 400, { error: 'A valid student and attendance date are required.' });
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo)) return json(res, 400, { error: 'Student record not found.' });
+            if (!['PRESENT','ABSENT','LATE','EXCUSED'].includes(status)) return json(res, 400, { error: 'Invalid attendance status.' });
+            record.studentRegNo = regNo; record.attendanceDate = date; record.attendanceStatus = status;
+          }
+          if (collection === 'timetableRecords') {
+            const start = String(body.startTime || ''); const end = String(body.endTime || '');
+            if (!body.courseId || !db.courses.some(x => x.id === body.courseId)) return json(res, 400, { error: 'Select a valid course for this timetable entry.' });
+            if (!['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].includes(String(body.dayOfWeek || ''))) return json(res, 400, { error: 'Select a valid timetable day.' });
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= start) return json(res, 400, { error: 'Enter a valid timetable start and end time.' });
+            record.startTime = start; record.endTime = end;
+          }
+          if (collection === 'financeRecords') {
+            const amount = Number(body.amount);
+            if (!Number.isFinite(amount) || amount <= 0) return json(res, 400, { error: 'A valid payment amount greater than zero is required.' });
+            const status = String(body.paymentStatus || 'PENDING').toUpperCase();
+            if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status)) return json(res, 400, { error: 'Invalid payment status.' });
+            const regNo = String(body.studentRegNo || '').trim().toUpperCase();
+            if (regNo && !db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) && !db.candidates.some(x => String(x.regNo || '').toUpperCase() === regNo)) return json(res, 400, { error: 'The selected student registration number was not found.' });
+            record.amount = amount;
+            record.paymentStatus = status;
+            record.studentRegNo = regNo;
+          }
+          if (collection === 'students') {
+            const regNo = String(body.regNo || '').trim().toUpperCase();
+            if (!regNo) return json(res, 400, { error: 'Student registration number is required.' });
+            if (db.students.some(x => String(x.regNo).toUpperCase() === regNo) || db.candidates.some(x => x.regNo === regNo)) return json(res, 409, { error: 'This student registration number already exists.' });
+            record.regNo = regNo;
+            record.level = String(body.level || '100L');
+            record.departmentId = String(body.departmentId || '');
+            record.courseId = String(body.courseId || '');
+            record.pinResetRequired = true;
+            Object.assign(record, createCandidatePinRecord('0000'));
+          }
+          db[collection].push(record); if (collection === 'students') { const department = db.departments.find(x => x.id === record.departmentId); const course = db.courses.find(x => x.id === record.courseId); db.candidates.push(ensureCandidatePin({ regNo: record.regNo, name: record.name, department: department?.name || '', courseOfStudy: course?.name || '', level: record.level, session: record.session, academicYear: record.session, studentId: record.id })); } audit('college_record_created', { collection, id: record.id }); saveDb();
+          const safe = collection === 'students' ? (({pinSalt,pinHash,...rest})=>rest)(record) : record;
+          return json(res, 201, safe);
+        }
+        if (req.method === 'PUT' && id) {
+          const body = await readBody(req); const index = db[collection].findIndex(x => x.id === id);
+          if (index < 0) return json(res, 404, { error: 'College record not found.' });
+          const current = db[collection][index]; const next = { ...current, ...body, id: current.id, updatedAt: new Date().toISOString() };
+          if (collection === 'attendanceRecords') {
+            const regNo = String(body.studentRegNo ?? current.studentRegNo ?? '').trim().toUpperCase();
+            const date = String(body.attendanceDate ?? current.attendanceDate ?? '').trim();
+            const status = String(body.attendanceStatus ?? current.attendanceStatus ?? 'PRESENT').toUpperCase();
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !['PRESENT','ABSENT','LATE','EXCUSED'].includes(status)) return json(res, 400, { error: 'Attendance requires a valid student, date and status.' });
+            next.studentRegNo = regNo; next.attendanceDate = date; next.attendanceStatus = status;
+          }
+          if (collection === 'timetableRecords') {
+            const courseId = String(body.courseId ?? current.courseId ?? '');
+            const day = String(body.dayOfWeek ?? current.dayOfWeek ?? '');
+            const start = String(body.startTime ?? current.startTime ?? '');
+            const end = String(body.endTime ?? current.endTime ?? '');
+            if (!db.courses.some(x => x.id === courseId) || !['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].includes(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= start) return json(res, 400, { error: 'Timetable requires a valid course, day and time range.' });
+            next.courseId = courseId; next.dayOfWeek = day; next.startTime = start; next.endTime = end;
+          }
+          if (collection === 'financeRecords') {
+            const amount = Number(body.amount ?? current.amount);
+            if (!Number.isFinite(amount) || amount <= 0) return json(res, 400, { error: 'A valid payment amount greater than zero is required.' });
+            const status = String(body.paymentStatus ?? current.paymentStatus ?? 'PENDING').toUpperCase();
+            if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status) || status !== String(current.paymentStatus || 'PENDING').toUpperCase()) return json(res, 400, { error: 'Payment status must be changed through the review workflow.' });
+            next.amount = amount; next.paymentStatus = status;
+          }
+          if (collection === 'documentRecords') {
+            const regNo = String(body.studentRegNo ?? current.studentRegNo ?? '').trim().toUpperCase();
+            const documentType = String(body.documentType ?? current.documentType ?? '').trim();
+            const issueStatus = String(body.issueStatus ?? current.issueStatus ?? 'DRAFT').toUpperCase();
+            if (!db.students.some(x => String(x.regNo || '').toUpperCase() === regNo) || !documentType || !['DRAFT','READY','ISSUED','REVOKED'].includes(issueStatus)) return json(res, 400, { error: 'Document issue record requires a valid student, document type and status.' });
+            next.studentRegNo = regNo; next.documentType = documentType.slice(0,100); next.issueStatus = issueStatus;
+          }
+          if (collection === 'cmsPosts') {
+            const content = String(body.content ?? current.content ?? '').trim();
+            const type = String(body.cmsType ?? current.cmsType ?? 'NEWS').toUpperCase();
+            const status = String(body.status ?? current.status ?? 'DRAFT').toUpperCase();
+            if (!content || !['NEWS','NOTICE','WARNING','EVENT','ANNOUNCEMENT'].includes(type) || !['DRAFT','PUBLISHED','ARCHIVED'].includes(status)) return json(res, 400, { error: 'CMS post requires content, a valid post type and publication status.' });
+            next.content = content.slice(0, 12000); next.cmsType = type; next.status = status;
+          }
+          if (collection === 'admissionsApplications') {
+            const email = String(body.email ?? current.email ?? '').trim().toLowerCase();
+            const phone = String(body.phone ?? current.phone ?? '').trim();
+            const status = String(body.admissionStatus ?? current.admissionStatus ?? 'PENDING').toUpperCase();
+            const courseId = String(body.courseId ?? current.courseId ?? '');
+            if (!email || !/^\S+@\S+\.\S+$/.test(email) || !phone || !db.courses.some(x => x.id === courseId)) return json(res, 400, { error: 'Admission application requires a valid email, phone number and programme.' });
+            if (!['PENDING','UNDER_REVIEW','APPROVED','REJECTED','CONVERTED'].includes(status)) return json(res, 400, { error: 'Invalid admission application status.' });
+            next.email = email; next.phone = phone; next.courseId = courseId; next.admissionStatus = status;
+          }
+          if (collection === 'staff') {
+            const staffNo = String(body.staffNo ?? current.staffNo ?? '').trim().toUpperCase();
+            const email = String(body.email ?? current.email ?? '').trim().toLowerCase();
+            const accessRole = String(body.accessRole ?? current.accessRole ?? 'STAFF').trim().toUpperCase();
+            const staffRoles = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
+            if (!staffRoles.includes(accessRole)) return json(res, 400, { error: 'Select a valid staff access role.' });
+            if (staffNo && db.staff.some(x => x.id !== id && String(x.staffNo || '').toUpperCase() === staffNo)) return json(res, 409, { error: 'This staff number already exists.' });
+            if (email && db.staff.some(x => x.id !== id && String(x.email || '').toLowerCase() === email)) return json(res, 409, { error: 'This staff email already exists.' });
+            const assignedSubjectIds = Array.isArray(body.assignedSubjectIds) ? [...new Set(body.assignedSubjectIds.map(x => String(x)))] : (current.assignedSubjectIds || []);
+            const assignedCourseIds = Array.isArray(body.assignedCourseIds) ? [...new Set(body.assignedCourseIds.map(x => String(x)))] : (current.assignedCourseIds || []);
+            if (accessRole === 'LECTURER' && (assignedSubjectIds.some(subjectId => !db.subjects.some(x => x.id === subjectId)) || assignedCourseIds.some(courseId => !db.courses.some(x => x.id === courseId)))) return json(res, 400, { error: 'Lecturer allocations must reference existing subjects and courses.' });
+            next.staffNo = staffNo; next.email = email; next.accessRole = accessRole;
+            if (accessRole === 'LECTURER') { next.assignedSubjectIds = assignedSubjectIds; next.assignedCourseIds = assignedCourseIds; } else { delete next.assignedSubjectIds; delete next.assignedCourseIds; }
+          }
+          if (collection === 'students' && body.regNo && String(body.regNo).trim().toUpperCase() !== current.regNo) return json(res, 409, { error: 'Student registration numbers cannot be changed after creation.' });
+          db[collection][index] = next; if (collection === 'students') { const linked = db.candidates.find(x => x.studentId === id || x.regNo === current.regNo); if (linked) { const department = db.departments.find(x => x.id === next.departmentId); const course = db.courses.find(x => x.id === next.courseId); Object.assign(linked, { name: next.name, department: department?.name || '', courseOfStudy: course?.name || '', level: next.level, session: next.session, academicYear: next.session }); } } audit('college_record_updated', { collection, id }); saveDb();
+          const safe = collection === 'students' ? (({pinSalt,pinHash,...rest})=>rest)(next) : next;
+          return json(res, 200, safe);
+        }
+        if (req.method === 'DELETE' && id) {
+          const index = db[collection].findIndex(x => x.id === id);
+          if (index < 0) return json(res, 404, { error: 'College record not found.' });
+          if (collection === 'students' && (db.results.some(x => x.regNo === db[collection][index].regNo) || [...attempts.values()].some(x => x.regNo === db[collection][index].regNo))) return json(res, 409, { error: 'Student has CBT history and cannot be deleted.' });
+          if (collection === 'departments' && db.courses.some(x => x.departmentId === id)) return json(res, 409, { error: 'This department still has courses. Reassign or remove its courses first.' });
+          if (collection === 'courses' && (db.subjects.some(x => x.courseId === id) || db.students.some(x => x.courseId === id))) return json(res, 409, { error: 'This course is still assigned to subjects or students. Reassign those records first.' });
+          const removed = db[collection][index];
+          if (collection === 'documentRecords' && removed.file?.storedName && /^[0-9a-f-]{36}$/i.test(removed.file.storedName)) {
+            try { fs.unlinkSync(path.join(DATA_DIR, 'documents', removed.file.storedName)); } catch {}
+          }
+          db[collection].splice(index, 1);
+          if (collection === 'students') db.candidates = db.candidates.filter(x => x.studentId !== id && x.regNo !== removed.regNo);
+          audit('college_record_deleted', { collection, id }); saveDb();
+          return json(res, 200, { ok: true, id });
+        }
+        return json(res, 405, { error: 'Unsupported college record operation.' });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/data') return json(res, 200, { school: SCHOOL, candidates: db.candidates.map(safeCandidate), exams: db.exams.map(safeExam), results: db.results, gradeBands: db.gradeBands, alerts: db.alerts, attempts: [...attempts.values()].map(a => ({ id: a.id, regNo: a.regNo, examId: a.examId, status: a.status || (a.submitted ? 'submitted' : 'active'), startedAt: a.startedAt, endsAt: a.endsAt, lastSeenAt: a.lastSeenAt || null, activity: (a.activity || []).slice(-30) })), audit: db.audit.slice(0, 200) });
       if (req.method === 'PUT' && url.pathname === '/api/admin/settings/grades') {
         const body = await readBody(req);
         if (!Array.isArray(body.gradeBands) || body.gradeBands.length > 6) return json(res, 400, { error: 'Grade scale must contain no more than six grade bands.' });
@@ -360,17 +969,134 @@ const server = http.createServer(async (req, res) => {
         if (!alert.dismissedAt) { alert.dismissedAt = new Date().toISOString(); alert.dismissedBy = ADMIN_EMAIL; audit('malpractice_alert_dismissed', { alertId: id, regNo: alert.regNo }); saveDb(); }
         return json(res, 200, { ok: true, alert });
       }
-      if (req.method === 'GET' && url.pathname === '/api/admin/backup') {
+      if (req.method === 'POST' && url.pathname === '/api/admin/backup') {
+        if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Encrypted backup is available only inside the RICHEST Windows application.' });
+        if (DB_ENCRYPTION_KEY.length !== 32) return json(res, 503, { error: 'Encrypted local backup is unavailable because the database encryption key is not configured.' });
+        const backupRequest = await readBody(req);
+        const backupPassword = String(backupRequest.backupPassword || '');
+        if (backupPassword.length < 12) return json(res, 400, { error: 'Choose a backup password with at least 12 characters. You will need this password on the other computer.' });
         persistAttempts();
-        const backup = { format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db };
-        res.setHeader('content-disposition', 'attachment; filename="RICHEST-Local-Server-Backup.json"');
+        const documentFiles = [];
+        for (const record of db.documentRecords || []) {
+          if (!record.file?.storedName) continue;
+          const storedName = String(record.file.storedName);
+          if (!/^[0-9a-f-]{36}$/i.test(storedName)) throw new Error('A stored document has an invalid local file reference.');
+          const filePath = path.join(DATA_DIR, 'documents', storedName);
+          if (!fs.existsSync(filePath)) throw new Error('A registered document file is missing. Resolve it before creating a full backup.');
+          const bytes = fs.readFileSync(filePath);
+          if (bytes.length > MAX_DOCUMENT_BYTES) throw new Error('A registered document exceeds the supported backup file size.');
+          documentFiles.push({ recordId: record.id, fileName: record.file.fileName, mimeType: record.file.mimeType, size: bytes.length, dataBase64: bytes.toString('base64') });
+        }
+        const clear = JSON.stringify({ format: 'RICHEST_LOCAL_SERVER_BACKUP', version: 1, school: SCHOOL, exportedAt: new Date().toISOString(), database: db, documentFiles });
+        const salt = crypto.randomBytes(16);
+        const backupKey = crypto.pbkdf2Sync(backupPassword, salt, 310000, 32, 'sha256');
+        const iv = crypto.randomBytes(12);
+        const cipher = crypto.createCipheriv('aes-256-gcm', backupKey, iv);
+        const ciphertext = Buffer.concat([cipher.update(clear, 'utf8'), cipher.final()]);
+        const backup = {
+          format: 'RICHEST_CBT_ENCRYPTED_BACKUP', version: 1, school: SCHOOL,
+          algorithm: 'PBKDF2-SHA256+A256GCM', kdfIterations: 310000,
+          exportedAt: new Date().toISOString(), salt: salt.toString('base64'),
+          iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'),
+          ciphertext: ciphertext.toString('base64')
+        };
+        audit('encrypted_offline_backup_created', { exportedAt: backup.exportedAt });
+        saveDb();
+        res.setHeader('content-disposition', 'attachment; filename="RICHEST-Encrypted-Offline-Backup.json"');
         return json(res, 200, backup);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/restore') {
+        if (origin !== 'null' || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1') return json(res, 403, { error: 'Encrypted restore is available only inside the RICHEST Windows application.' });
+        if (DB_ENCRYPTION_KEY.length !== 32) return json(res, 503, { error: 'Encrypted local restore is unavailable because the database encryption key is not configured.' });
+        const backup = await readBody(req);
+        const backupPassword = String(backup.backupPassword || '');
+        if (backup.format !== 'RICHEST_CBT_ENCRYPTED_BACKUP' || backup.version !== 1 || backup.school !== SCHOOL || backup.algorithm !== 'PBKDF2-SHA256+A256GCM' || backup.kdfIterations !== 310000) return json(res, 400, { error: 'This is not a supported encrypted RICHEST backup.' });
+        if (backupPassword.length < 12) return json(res, 400, { error: 'Enter the backup password used when this file was created.' });
+        let restored;
+        try {
+          const salt = Buffer.from(String(backup.salt || ''), 'base64');
+          const iv = Buffer.from(String(backup.iv || ''), 'base64');
+          const tag = Buffer.from(String(backup.tag || ''), 'base64');
+          const ciphertext = Buffer.from(String(backup.ciphertext || ''), 'base64');
+          if (salt.length !== 16 || iv.length !== 12 || tag.length !== 16 || ciphertext.length < 2) throw new Error('Invalid encrypted backup fields.');
+          const backupKey = crypto.pbkdf2Sync(backupPassword, salt, 310000, 32, 'sha256');
+          const decipher = crypto.createDecipheriv('aes-256-gcm', backupKey, iv);
+          decipher.setAuthTag(tag);
+          restored = JSON.parse(Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8'));
+        } catch {
+          return json(res, 400, { error: 'Backup authentication failed. The file is damaged or belongs to another RICHEST installation key. Existing records were not changed.' });
+        }
+        const incoming = restored?.database;
+        const incomingFiles = Array.isArray(restored?.documentFiles) ? restored.documentFiles : [];
+        if (restored?.format !== 'RICHEST_LOCAL_SERVER_BACKUP' || restored?.version !== 1 || restored?.school !== SCHOOL || !incoming || incoming.school !== SCHOOL || !Array.isArray(incoming.candidates) || !Array.isArray(incoming.exams) || !Array.isArray(incoming.results) || !Array.isArray(incoming.audit) || !Array.isArray(incoming.attempts)) {
+          return json(res, 400, { error: 'The decrypted backup has an invalid RICHEST database structure. Existing records were not changed.' });
+        }
+        const documentIds = new Set((incoming.documentRecords || []).map(x => x.id));
+        for (const asset of incomingFiles) {
+          if (!asset || !documentIds.has(asset.recordId) || !DOCUMENT_MIMES.has(String(asset.mimeType || '')) || typeof asset.dataBase64 !== 'string') return json(res, 400, { error: 'The encrypted backup contains an invalid document attachment. Existing records were not changed.' });
+          const bytes = Buffer.from(asset.dataBase64, 'base64');
+          const signatureOk = (asset.mimeType === 'application/pdf' && bytes.subarray(0,5).toString() === '%PDF-') ||
+            (asset.mimeType === 'image/png' && bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+            (asset.mimeType === 'image/jpeg' && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) ||
+            (asset.mimeType === 'image/webp' && bytes.subarray(0,4).toString() === 'RIFF' && bytes.subarray(8,12).toString() === 'WEBP');
+          if (!bytes.length || bytes.length > MAX_DOCUMENT_BYTES || !signatureOk) return json(res, 400, { error: 'A backed-up document attachment is invalid, has a mismatched file type, or exceeds 8 MB. Existing records were not changed.' });
+        }
+        const previous = db;
+        const previousAttempts = new Map(attempts);
+        for (const timer of attemptTimers.values()) clearTimeout(timer);
+        attemptTimers.clear();
+        attempts.clear();
+        db = {
+          ...incoming,
+          school: SCHOOL,
+          alerts: Array.isArray(incoming.alerts) ? incoming.alerts : [],
+          gradeBands: Array.isArray(incoming.gradeBands) ? incoming.gradeBands : []
+        };
+        for (const collection of ['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','staffAccounts','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
+          if (!Array.isArray(db[collection])) db[collection] = [];
+        }
+        for (const savedAttempt of db.attempts) if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
+        try {
+          const documentsDir = path.join(DATA_DIR, 'documents');
+          const stagedDocumentsDir = path.join(DATA_DIR, 'documents.restore-' + crypto.randomUUID());
+          fs.mkdirSync(stagedDocumentsDir, { recursive: true, mode: 0o700 });
+          for (const record of db.documentRecords) if (record.file) delete record.file;
+          for (const asset of incomingFiles) {
+            const bytes = Buffer.from(asset.dataBase64, 'base64');
+            const storedName = crypto.randomUUID();
+            fs.writeFileSync(path.join(stagedDocumentsDir, storedName), bytes, { mode: 0o600, flag: 'wx' });
+            const record = db.documentRecords.find(x => x.id === asset.recordId);
+            record.file = { fileName: path.basename(String(asset.fileName || 'document')).slice(0,180), mimeType: asset.mimeType, size: bytes.length, storedName, uploadedAt: new Date().toISOString() };
+          }
+          const oldDocumentsDir = documentsDir + '.previous-' + crypto.randomUUID();
+          let movedOldDocuments = false;
+          if (fs.existsSync(documentsDir)) { fs.renameSync(documentsDir, oldDocumentsDir); movedOldDocuments = true; }
+          try {
+            fs.renameSync(stagedDocumentsDir, documentsDir);
+            audit('encrypted_offline_backup_restored', { restoredAt: new Date().toISOString(), candidates: db.candidates.length, exams: db.exams.length, documentFiles: incomingFiles.length });
+            saveDb();
+            if (movedOldDocuments) fs.rmSync(oldDocumentsDir, { recursive: true, force: true });
+          } catch (restoreError) {
+            try { fs.rmSync(documentsDir, { recursive: true, force: true }); } catch {}
+            if (movedOldDocuments && fs.existsSync(oldDocumentsDir)) fs.renameSync(oldDocumentsDir, documentsDir);
+            try { fs.rmSync(stagedDocumentsDir, { recursive: true, force: true }); } catch {}
+            throw restoreError;
+          }
+          for (const attempt of attempts.values()) scheduleAttempt(attempt);
+        } catch (error) {
+          db = previous;
+          attempts.clear();
+          for (const [id, attempt] of previousAttempts) attempts.set(id, attempt);
+          for (const attempt of attempts.values()) scheduleAttempt(attempt);
+          throw error;
+        }
+        return json(res, 200, { ok: true, candidates: db.candidates.length, exams: db.exams.length, results: db.results.length, attempts: db.attempts.length });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/candidates') {
         const body = await readBody(req); const regNo = String(body.regNo || '').trim().toUpperCase();
         if (!regNo || !String(body.name || '').trim()) return json(res, 400, { error: 'Registration number and candidate name are required.' });
         if (db.candidates.some(c => c.regNo === regNo)) return json(res, 409, { error: 'Registration number already exists.' });
-        const candidate = { regNo, name: String(body.name).trim().slice(0, 160), department: String(body.department || body.courseOfStudy || '').slice(0, 120), courseOfStudy: String(body.courseOfStudy || body.department || '').slice(0, 120), level: String(body.level || '').slice(0, 40), session: String(body.session || '').slice(0, 40), academicYear: String(body.academicYear || '').slice(0, 40), photo: typeof body.photo === 'string' && body.photo.length <= 500000 ? body.photo : '' };
+        const candidate = { regNo, name: String(body.name).trim().slice(0, 160), department: String(body.department || body.courseOfStudy || '').slice(0, 120), courseOfStudy: String(body.courseOfStudy || body.department || '').slice(0, 120), level: String(body.level || '').slice(0, 40), session: String(body.session || '').slice(0, 40), academicYear: String(body.academicYear || '').slice(0, 40), photo: typeof body.photo === 'string' && body.photo.length <= 500000 ? body.photo : '', ...createCandidatePinRecord('0000') };
         db.candidates.push(candidate); audit('candidate_created', { regNo }); saveDb(); return json(res, 201, candidate);
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/results') {
@@ -406,7 +1132,7 @@ const server = http.createServer(async (req, res) => {
         const questions = Array.isArray(body.questions) ? body.questions.map(cleanQuestion) : [];
         if (!body.title || !body.course || !Number.isInteger(Number(body.duration)) || Number(body.duration) < 1 || questions.some(q => !q)) return json(res, 400, { error: 'Exam details or MCQ questions are invalid.' });
         const allowedGuards=['tab_hidden','window_blur','fullscreen_exit','copy_attempt','paste_attempt','context_menu','developer_tools_shortcut'];
-        const exam = { id: String(body.id || crypto.randomUUID()), title: String(body.title).slice(0, 200), course: String(body.course).slice(0, 120), kind: body.kind === 'Test' ? 'Test' : 'Examination', duration: Number(body.duration), passMark: Math.min(100, Math.max(0, Number(body.passMark || 0))), questions, assigned: Array.isArray(body.assigned) ? [...new Set(body.assigned.map(x => String(x).toUpperCase()))] : [],malpracticeGuards:Array.isArray(body.malpracticeGuards)?[...new Set(body.malpracticeGuards.filter(x=>allowedGuards.includes(x)))]:allowedGuards,malpracticeNotifications:body.malpracticeNotifications!==false,autoSubmission:body.autoSubmission!==false,autoLogout:body.autoLogout!==false,status: body.status === 'Published' && questions.length && body.assigned?.length ? 'Published' : 'Draft' };
+        const exam = { id: String(body.id || crypto.randomUUID()), title: String(body.title).slice(0, 200), course: String(body.course).slice(0, 120), kind: ['Examination', 'Test', 'Classwork', 'Assignment'].includes(body.kind) ? body.kind : 'Examination', duration: Number(body.duration), passMark: Math.min(100, Math.max(0, Number(body.passMark || 0))), questions, assigned: Array.isArray(body.assigned) ? [...new Set(body.assigned.map(x => String(x).toUpperCase()))] : [],malpracticeGuards:Array.isArray(body.malpracticeGuards)?[...new Set(body.malpracticeGuards.filter(x=>allowedGuards.includes(x)))]:allowedGuards,malpracticeNotifications:body.malpracticeNotifications!==false,autoSubmission:body.autoSubmission!==false,autoLogout:body.autoLogout!==false,status: body.status === 'Published' && questions.length && body.assigned?.length ? 'Published' : 'Draft' };
         const index = db.exams.findIndex(x => x.id === exam.id); if (index >= 0) db.exams[index] = exam; else db.exams.push(exam);
         audit('exam_saved', { examId: exam.id, status: exam.status }); saveDb(); return json(res, 201, safeExam(exam));
       }
@@ -476,7 +1202,7 @@ const server = http.createServer(async (req, res) => {
       const lookupBody = req.method === 'POST' ? await readBody(req) : {};
       const regNo = String(lookupBody.registrationNumber || url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
       const password = String(lookupBody.password || url.searchParams.get('password') || '');
-      if (!regNo || password !== regNo) return json(res, 401, { error: 'Username and password must both be your registration number.' });
+      if (!regNo || (req.method === 'POST' ? !candidatePinMatches(db.candidates.find(c => c.regNo === regNo), password) : password !== regNo)) return json(res, 401, { error: req.method === 'POST' ? 'Invalid registration number or 4-digit student PIN.' : 'Candidate recovery identity is invalid.' });
       const candidate = db.candidates.find(c => c.regNo === regNo && (
         req.method === 'POST' ||
         (String(c.session || '').trim().toLowerCase() === String(url.searchParams.get('session') || '').trim().toLowerCase() &&
@@ -486,7 +1212,23 @@ const server = http.createServer(async (req, res) => {
       ));
       if (!candidate) return json(res, 404, { error: 'Candidate details did not match the official registration record.' });
       const exams = db.exams.filter(e => e.status === 'Published' && e.assigned.includes(regNo)).map(sendCandidateExam);
-      return json(res, 200, { candidate, exams });
+      return json(res, 200, { candidate: safeCandidate(candidate), exams });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/candidate/pin/change') {
+      const body = await readBody(req);
+      const regNo = String(body.registrationNumber || '').trim().toUpperCase();
+      const candidate = db.candidates.find(c => c.regNo === regNo);
+      const currentPin = String(body.currentPin || '');
+      const newPin = String(body.newPin || '');
+      if (!candidate || !candidatePinMatches(candidate, currentPin)) return json(res, 401, { error: 'Registration number or current student PIN is incorrect.' });
+      if (!/^\d{4}$/.test(newPin) || newPin === currentPin) return json(res, 400, { error: 'Choose a new 4-digit PIN that is different from the current PIN.' });
+      const salt = crypto.randomBytes(16);
+      candidate.pinSalt = salt.toString('hex');
+      candidate.pinHash = crypto.scryptSync(newPin, salt, 64).toString('hex');
+      candidate.pinResetRequired = false;
+      audit('offline_student_pin_changed', { regNo }); saveDb();
+      const exams = db.exams.filter(e => e.status === 'Published' && e.assigned.includes(regNo)).map(sendCandidateExam);
+      return json(res, 200, { candidate: safeCandidate(candidate), exams });
     }
     if (req.method === 'GET' && url.pathname === '/api/candidate/exams') {
       const regNo = String(url.searchParams.get('registrationNumber') || '').trim().toUpperCase();
@@ -495,7 +1237,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/candidate/attempt/start') {
       const body = await readBody(req); const regNo = String(body.registrationNumber || '').trim().toUpperCase();
-      if (!regNo || String(body.password || '') !== regNo) return json(res, 401, { error: 'Username and password must both be your registration number.' });
+      if (!regNo) return json(res, 401, { error: 'Enter your registration number and 4-digit student PIN.' });
+      const candidatePinValid = candidatePinMatches(db.candidates.find(c => c.regNo === regNo), String(body.password || ''));
+      if (!candidatePinValid) return json(res, 401, { error: 'Invalid registration number or 4-digit student PIN.' });
       const identityMatches = db.candidates.some(c => c.regNo === regNo &&
         String(c.session || '').trim().toLowerCase() === String(body.session || '').trim().toLowerCase() &&
         String(c.academicYear || '').trim().toLowerCase() === String(body.academicYear || '').trim().toLowerCase() &&

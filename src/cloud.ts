@@ -278,3 +278,33 @@ export async function uploadCpanelSample(category:CpanelSampleCategory,file:File
 export async function getCpanelSamples(token:string){
  return await cloudRequest('/admin/samples',token) as {samples:any[]};
 }
+
+
+export async function requestOfflineInstallerBuild(token: string) {
+  return await cloudRequest('/admin/offline-installer/build', token, { mode: 'offline' }) as {
+    accepted: boolean;
+    message: string;
+    mode: 'offline';
+  };
+}
+
+export async function getOfflineInstallerBuildStatus(token: string) {
+  return await cloudRequest('/admin/offline-installer/status', token) as {
+    run: null | { id: number; runNumber: number; name: string; status: string; conclusion: string | null; createdAt: string; htmlUrl: string };
+    jobs: { id: number; name: string; status: string; conclusion: string | null }[];
+    artifacts: { id: number; name: string; sizeInBytes: number; expired: boolean }[];
+  };
+}
+
+export async function downloadOfflineInstallerArtifact(token: string, artifactId: number) {
+  const response = await fetch(CBT_API + '/admin/offline-installer/artifacts/' + encodeURIComponent(String(artifactId)), {
+    method: 'GET',
+    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token },
+    cache: 'no-store'
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || 'Could not download the Windows installer package.');
+  }
+  return await response.blob();
+}

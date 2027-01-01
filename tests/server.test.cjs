@@ -139,7 +139,19 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
       method: 'POST', headers: adminHeaders,
       body: JSON.stringify({ regNo: 'RICHEST/TEST/001', name: 'Test Candidate', department: 'CHEW', courseOfStudy: 'Community Health', level: 'ND I', session: '2026/2027', academicYear: '2026', photo: 'data:image/png;base64,AAAA' })
     });
-    assert.equal(candidateResponse.status, 201);
+    assert.equal(candidateResponse.status, 201, await candidateResponse.text());
+    const initialStudentLookup = await fetch(baseUrl + '/api/candidate/lookup', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: '0000' })
+    });
+    assert.equal(initialStudentLookup.status, 200);
+    assert.equal((await initialStudentLookup.json()).candidate.pinResetRequired, true);
+    const studentPinChange = await fetch(baseUrl + '/api/candidate/pin/change', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', currentPin: '0000', newPin: '4826' })
+    });
+    assert.equal(studentPinChange.status, 200);
+    assert.equal((await studentPinChange.json()).candidate.pinResetRequired, false);
 
     const disposableCandidate = await fetch(baseUrl + '/api/admin/candidates', {
       method: 'POST', headers: adminHeaders,
@@ -243,7 +255,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const start = await fetch(baseUrl + '/api/candidate/attempt/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: '4826', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
     });
     assert.equal(start.status, 201);
     const started = await start.json();
@@ -308,7 +320,7 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
 
     const duplicateActiveStart = await fetch(baseUrl + '/api/candidate/attempt/start', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: 'RICHEST/TEST/001', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
+      body: JSON.stringify({ registrationNumber: 'RICHEST/TEST/001', password: '4826', session: '2026/2027', academicYear: '2026', level: 'ND I', courseOfStudy: 'Community Health', examId: 'test-exam-001' })
     });
     assert.equal(duplicateActiveStart.status, 409);
 
@@ -407,14 +419,14 @@ test('Local Server supports secure admin access and recoverable, idempotent CBT 
     assert.ok(adminData.audit.some(event => event.action === 'grade_scale_updated'));
     assert.ok(adminData.audit.some(event => event.action === 'candidate_attempt_submitted'));
 
-    const backupResponse = await fetch(baseUrl + '/api/admin/backup', { headers: { authorization: 'Bearer ' + restoredAdminToken } });
-    assert.equal(backupResponse.status, 200);
-    const backup = await backupResponse.json();
-    assert.equal(backup.format, 'RICHEST_LOCAL_SERVER_BACKUP');
-    assert.equal(backup.database.results.length, 3);
-    assert.equal(backup.database.attempts.length, 1);
-    const deniedBackup = await fetch(baseUrl + '/api/admin/backup');
-    assert.equal(deniedBackup.status, 401);
+    // Plain server/browser sessions must not receive local database backups.
+    // Only the offline desktop origin can export a password-protected encrypted backup.
+    const blockedBrowserBackup = await fetch(baseUrl + '/api/admin/backup', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + restoredAdminToken, 'content-type': 'application/json' },
+      body: JSON.stringify({ backupPassword: 'RICHEST-USB-Backup-2026!' })
+    });
+    assert.equal(blockedBrowserBackup.status, 403);
 
     const logout = await fetch(baseUrl + '/api/admin/logout', {
       method: 'POST', headers: { authorization: 'Bearer ' + restoredAdminToken }
