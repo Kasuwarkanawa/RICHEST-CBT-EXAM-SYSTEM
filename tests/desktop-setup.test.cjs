@@ -108,7 +108,7 @@ test('desktop first-run setup creates a persistent admin credential without a LA
       method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token },
       body: JSON.stringify({ regNo: 'RICHEST/BACKUP/001', name: 'Backup Test Candidate', courseOfStudy: 'CHEW', level: '100L' })
     });
-    assert.equal(candidate.status, 201);
+    assert.equal(candidate.status, 201, await candidate.text());
     const department = await fetch(base + '/api/admin/college/departments', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json', authorization: 'Bearer ' + localSession.token }, body: JSON.stringify({ name: 'Community Health', code: 'CHEW' }) });
     assert.equal(department.status, 201);
     const departmentRecord = await department.json();
