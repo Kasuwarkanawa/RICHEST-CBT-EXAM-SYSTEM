@@ -165,7 +165,7 @@ function staffPasswordMatches(password, hash) { const parts = String(hash || '')
 const STAFF_ROLES = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
 function roleCanAccess(session, method, pathname) {
   if (pathname === '/api/admin/session' && method === 'GET') return true;
-  if (/^\\/api\\/admin\\/(staff-accounts|backup|restore|settings)(?:\\/|$)/.test(pathname)) return session.role === 'admin' || session.role === 'SUPER_ADMIN';
+  if (/^\/api\/admin\/(staff-accounts|backup|restore|settings)(?:\/|$)/.test(pathname)) return session.role === 'admin' || session.role === 'SUPER_ADMIN';
   if (session.role === 'admin' || session.role === 'SUPER_ADMIN' || session.role === 'ADMIN_OFFICER') return true;
   const role = session.role;
   if (pathname === '/api/admin/college-data' && method === 'GET') return ['EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'].includes(role);
