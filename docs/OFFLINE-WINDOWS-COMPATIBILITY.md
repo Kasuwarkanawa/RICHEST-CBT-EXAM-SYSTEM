@@ -33,7 +33,7 @@ Local administrator credentials and student PINs are stored as scrypt hashes. Ne
 - School Main Records: departments, courses, subjects, academic sessions and student records.
 - Staff records with unique staff number/email validation.
 - Approved admission application conversion into a student record and linked CBT candidate, with the initial PIN 0000 flagged for mandatory change at first login.
-- Finance/payment records with amount, status and student-reference validation.
+- Finance/payment records with amount, status and student-reference validation; editable local school bank details and generated, uniquely numbered invoices linked to student/payment records, with the invoice retaining its payment status at generation time.
 - Attendance record entry with student, date and status validation.
 - Timetable record entry with course, weekday and valid start/end time checks.
 - Official academic result entry using the institutional policy: C/A out of 30 plus semester examination out of 70, total out of 100. Grade bands: A 70–100, B 60–69, C 50–59, D 45–49, E 40–44, F 0–39.
@@ -46,7 +46,7 @@ This branch is a staged offline conversion, not yet a complete offline copy of e
 
 - Public offline new-applicant application form, supporting-document upload, screening and admission offer/letter generation.
 - Full staff/admin role management and granular local permissions.
-- Complete finance workflow: invoices, school account details, receipt upload/view, payment approval and allocation.
+- Complete finance workflow: student-facing invoices and account details, payment approval/role separation, fee allocation and reconciliation. The local administrator bank-details and invoice-generation APIs are implemented; invoice presentation and full role-based approval remain to be completed.
 - Full attendance sessions, bulk class marking, approval and student-facing attendance views.
 - Timetable upload, approval, publication, department/course/level allocation, lecturer assignment and student-facing views.
 - Curriculum import and complete academic course/subject allocation workflows.
