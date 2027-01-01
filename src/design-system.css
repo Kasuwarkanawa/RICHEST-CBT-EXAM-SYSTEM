@@ -539,3 +539,16 @@ td{color:#304c3b}
  .richest-wizard-shell .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  .richest-wizard-shell .welcome{min-height:145px!important}
 }
+
+
+/* Runtime layout guard: main.tsx applies generic app-shell rules after stylesheet load. */
+.app-shell.richest-wizard-shell{display:grid!important;grid-template-columns:212px minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important}
+.app-shell.richest-wizard-shell>.school-banner-dashboard{grid-column:1/-1!important;grid-row:1!important;display:block!important}
+.app-shell.richest-wizard-shell>.richest-image-sidebar{grid-column:1!important;grid-row:2!important;display:flex!important}
+.app-shell.richest-wizard-shell>.main{grid-column:2!important;grid-row:2!important;display:block!important;width:auto!important;max-width:none!important}
+@media(max-width:680px){
+ .app-shell.richest-wizard-shell{display:flex!important;flex-direction:column!important}
+ .app-shell.richest-wizard-shell>.school-banner-dashboard{grid-column:auto!important;grid-row:auto!important}
+ .app-shell.richest-wizard-shell>.richest-image-sidebar{grid-column:auto!important;grid-row:auto!important;display:flex!important;flex-direction:row!important}
+ .app-shell.richest-wizard-shell>.main{grid-column:auto!important;grid-row:auto!important;width:100%!important}
+}
