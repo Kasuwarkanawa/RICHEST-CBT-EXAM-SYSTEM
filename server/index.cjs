@@ -33,7 +33,7 @@ if (REQUIRE_DB_ENCRYPTION && DB_ENCRYPTION_KEY.length !== 32) {
 }
 let needsEncryptionMigration = false;
 function emptyDatabase() {
-  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [], faculties: [], departments: [], courses: [], subjects: [], academicSessions: [], admissionsApplications: [], students: [], staff: [], financeRecords: [], attendanceRecords: [], timetableRecords: [], documentRecords: [], cmsPosts: [], academicResults: [] };
+  return { school: SCHOOL, candidates: [], exams: [], results: [], audit: [], attempts: [], faculties: [], departments: [], courses: [], subjects: [], academicSessions: [], admissionsApplications: [], students: [], staff: [], staffAccounts: [], financeRecords: [], attendanceRecords: [], timetableRecords: [], documentRecords: [], cmsPosts: [], academicResults: [] };
 }
 function readDb() {
   if (!fs.existsSync(DB_FILE)) return emptyDatabase();
@@ -65,7 +65,7 @@ function readDb() {
 let db = readDb();
 db.school = SCHOOL;
 if (!Array.isArray(db.attempts)) db.attempts = [];
-for (const collection of ['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
+for (const collection of ['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','staffAccounts','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
   if (!Array.isArray(db[collection])) db[collection] = [];
 }
 if (!Array.isArray(db.gradeBands)) db.gradeBands = [];
@@ -159,6 +159,33 @@ function passwordMatches(password) {
     const actual = crypto.scryptSync(String(password), Buffer.from(parts[1], 'hex'), expected.length);
     return expected.length > 0 && crypto.timingSafeEqual(actual, expected);
   } catch { return false; }
+}
+function staffPasswordHash(password) { const salt = crypto.randomBytes(16); return 'scrypt:' + salt.toString('hex') + ':' + crypto.scryptSync(String(password), salt, 64).toString('hex'); }
+function staffPasswordMatches(password, hash) { const parts = String(hash || '').split(':'); if (parts.length !== 3 || parts[0] !== 'scrypt') return false; try { const expected = Buffer.from(parts[2], 'hex'); const actual = crypto.scryptSync(String(password), Buffer.from(parts[1], 'hex'), expected.length); return expected.length === 64 && crypto.timingSafeEqual(actual, expected); } catch { return false; } }
+const STAFF_ROLES = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
+function roleCanAccess(session, method, pathname) {
+  if (session.role === 'admin' || session.role === 'SUPER_ADMIN' || session.role === 'ADMIN_OFFICER') return true;
+  const role = session.role;
+  if (pathname === '/api/admin/college-data' && method === 'GET') return ['EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'].includes(role);
+  if (pathname.startsWith('/api/admin/college/')) {
+    const collection = pathname.slice('/api/admin/college/'.length).split('/')[0];
+    const rules = {
+      EXAM_OFFICER: ['academicSessions','courses','subjects','students'],
+      CBT_COORDINATOR: [],
+      ADMISSIONS_OFFICER: ['admissionsApplications','students'],
+      ACCOUNTS_OFFICER: ['financeRecords'],
+      CASHIER: ['financeRecords'],
+      LECTURER: [],
+      STAFF: []
+    };
+    if (!(rules[role] || []).includes(collection)) return false;
+    if (role === 'CASHIER' && method === 'DELETE') return false;
+    if (role === 'CASHIER' && /\/status$/.test(pathname) && method === 'POST') return false;
+    return ['GET','POST','PUT','DELETE'].includes(method);
+  }
+  if (role === 'EXAM_OFFICER') return pathname.startsWith('/api/admin/academic-results') && !(method === 'POST' && /\/(approve|reject)$/.test(pathname));
+  if (role === 'CBT_COORDINATOR') return ['/api/admin/exams','/api/admin/candidates','/api/admin/monitor'].includes(pathname) || pathname.startsWith('/api/admin/exams/') || pathname.startsWith('/api/admin/candidates/') || pathname.startsWith('/api/admin/attempts/') || pathname.startsWith('/api/admin/alerts/');
+  return false;
 }
 function auth(req) {
   const value = req.headers.authorization || '';
@@ -281,6 +308,36 @@ const server = http.createServer(async (req, res) => {
       saveDb();
       return json(res, 200, { ok: true, candidates: incomingCandidates.length, exams: incomingExams.length });
     }
+    if (req.method === 'POST' && url.pathname === '/api/staff/login') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const account = db.staffAccounts.find(x => x.email === email && x.active !== false);
+      if (!account || !staffPasswordMatches(body.password, account.passwordHash)) {
+        audit('staff_login_failed', { email: email.slice(0,120) }); saveDb();
+        return json(res, 401, { error: 'Invalid staff email or password.' });
+      }
+      const staff = db.staff.find(x => x.id === account.staffId);
+      if (!staff || !STAFF_ROLES.includes(account.accessRole)) return json(res, 403, { error: 'Staff account is not linked to an active staff record.' });
+      const token = crypto.randomBytes(32).toString('hex');
+      sessions.set(token, { role: account.accessRole, staffId: staff.id, email: account.email, forcePasswordChange: Boolean(account.forcePasswordChange), expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
+      account.lastLoginAt = new Date().toISOString();
+      audit('staff_login', { staffId: staff.id, role: account.accessRole }); saveDb();
+      return json(res, 200, { token, expiresIn: 28800, email: account.email, role: account.accessRole, forcePasswordChange: Boolean(account.forcePasswordChange), staff: { id: staff.id, name: staff.name, staffNo: staff.staffNo, designation: staff.designation, departmentId: staff.departmentId } });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/staff/change-password') {
+      const session = auth(req); if (!session || !session.staffId) return json(res, 401, { error: 'Staff sign-in required.' });
+      const body = await readBody(req); const password = String(body.newPassword || '');
+      if (password.length < 12) return json(res, 400, { error: 'New password must contain at least 12 characters.' });
+      const account = db.staffAccounts.find(x => x.staffId === session.staffId);
+      if (!account || account.active === false) return json(res, 403, { error: 'Staff account is inactive.' });
+      account.passwordHash = staffPasswordHash(password); account.forcePasswordChange = false; account.passwordChangedAt = new Date().toISOString();
+      session.forcePasswordChange = false; audit('staff_password_changed', { staffId: session.staffId }); saveDb();
+      return json(res, 200, { ok: true, forcePasswordChange: false });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/staff/logout') {
+      const session = auth(req); if (!session || !session.staffId) return json(res, 401, { error: 'Staff sign-in required.' });
+      sessions.delete((req.headers.authorization || '').slice(7)); audit('staff_logout', { staffId: session.staffId }); saveDb(); return json(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && url.pathname === '/api/admin/setup') {
       if (ADMIN_HASH) return json(res, 409, { error: 'Administrator account is already configured. Please sign in.' });
       if (!ADMIN_CONFIG_FILE || process.env.RICHEST_ALLOW_FILE_ORIGIN !== '1' || origin !== 'null') return json(res, 403, { error: 'First-run administrator setup is available only inside the installed desktop application.' });
@@ -340,10 +397,48 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (url.pathname.startsWith('/api/admin/')) {
-      if (!auth(req)) return json(res, 401, { error: 'Admin login required.' });
+      const currentSession = auth(req);
+      if (!currentSession) return json(res, 401, { error: 'Administrator or authorised staff sign-in required.' });
+      if (currentSession.forcePasswordChange) return json(res, 403, { error: 'Change your temporary staff password before accessing the portal.' });
+      if (!roleCanAccess(currentSession, req.method, url.pathname)) return json(res, 403, { error: 'Your staff role does not have permission to perform this operation.' });
+      if (req.method === 'GET' && url.pathname === '/api/admin/session') return json(res, 200, { role: currentSession.role === 'admin' ? 'SUPER_ADMIN' : currentSession.role, email: currentSession.email || ADMIN_EMAIL, staffId: currentSession.staffId || null });
+      if (url.pathname === '/api/admin/staff-accounts' && currentSession.role === 'admin' && req.method === 'POST') {
+        const body = await readBody(req); const staffId = String(body.staffId || ''); const email = String(body.email || '').trim().toLowerCase(); const password = String(body.temporaryPassword || '');
+        const staff = db.staff.find(x => x.id === staffId);
+        if (!staff) return json(res, 404, { error: 'Select an existing staff record.' });
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length < 12) return json(res, 400, { error: 'A valid email and temporary password of at least 12 characters are required.' });
+        if (db.staffAccounts.some(x => x.staffId === staffId || x.email === email)) return json(res, 409, { error: 'This staff member or email already has an account.' });
+        const accessRole = String(body.accessRole || staff.accessRole || 'STAFF').toUpperCase(); if (!STAFF_ROLES.includes(accessRole) || accessRole === 'SUPER_ADMIN') return json(res, 400, { error: 'Select a valid non-super-admin staff role.' });
+        const account = { id: crypto.randomUUID(), staffId, email, accessRole, passwordHash: staffPasswordHash(password), forcePasswordChange: true, active: true, createdAt: new Date().toISOString(), createdBy: ADMIN_EMAIL };
+        db.staffAccounts.push(account); audit('staff_account_created', { staffId, accessRole }); saveDb();
+        return json(res, 201, { id: account.id, staffId, email, accessRole, forcePasswordChange: true, active: true });
+      }
+      if (url.pathname.startsWith('/api/admin/staff-accounts/') && currentSession.role === 'admin') {
+        const accountId = url.pathname.split('/')[4]; const account = db.staffAccounts.find(x => x.id === accountId);
+        if (!account) return json(res, 404, { error: 'Staff account not found.' });
+        if (req.method === 'POST' && url.pathname.endsWith('/reset-password')) {
+          const body = await readBody(req); const password = String(body.temporaryPassword || ''); if (password.length < 12) return json(res, 400, { error: 'Temporary password must contain at least 12 characters.' });
+          account.passwordHash = staffPasswordHash(password); account.forcePasswordChange = true; account.active = true; account.passwordResetAt = new Date().toISOString();
+          for (const [token, session] of sessions) if (session.staffId === account.staffId) sessions.delete(token);
+          audit('staff_account_password_reset', { staffId: account.staffId }); saveDb(); return json(res, 200, { ok: true, forcePasswordChange: true });
+        }
+        if (req.method === 'POST' && url.pathname.endsWith('/deactivate')) {
+          account.active = false; for (const [token, session] of sessions) if (session.staffId === account.staffId) sessions.delete(token);
+          audit('staff_account_deactivated', { staffId: account.staffId }); saveDb(); return json(res, 200, { ok: true, active: false });
+        }
+      }
       const collegeCollections = new Set(['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts']);
       if (req.method === 'GET' && url.pathname === '/api/admin/college-data') {
-        return json(res, 200, { schoolBankDetails: db.schoolBankDetails, faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: db.students, staff: db.staff, financeRecords: db.financeRecords.map(x => ({ ...x, receiptAttachment: x.receiptAttachment ? (({ dataBase64, ...file }) => file)(x.receiptAttachment) : undefined })), attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults });
+        const role = currentSession.role;
+        const scoped = role === 'admin' || role === 'ADMIN_OFFICER' ? null : {
+          EXAM_OFFICER: ['departments','courses','subjects','academicSessions','students','academicResults'],
+          ADMISSIONS_OFFICER: ['departments','courses','academicSessions','admissionsApplications','students'],
+          ACCOUNTS_OFFICER: ['financeRecords'], CASHIER: ['financeRecords'],
+          LECTURER: ['staff'], STAFF: ['staff']
+        }[role] || [];
+        const payload = { schoolBankDetails: ['admin','ADMIN_OFFICER','ACCOUNTS_OFFICER','CASHIER'].includes(role) ? db.schoolBankDetails : undefined, faculties: db.faculties, departments: db.departments, courses: db.courses, subjects: db.subjects, academicSessions: db.academicSessions, admissionsApplications: db.admissionsApplications, students: db.students, staff: role === 'LECTURER' || role === 'STAFF' ? db.staff.filter(x => x.id === currentSession.staffId) : db.staff, financeRecords: db.financeRecords.map(x => ({ ...x, receiptAttachment: x.receiptAttachment ? (({ dataBase64, ...file }) => file)(x.receiptAttachment) : undefined })), attendanceRecords: db.attendanceRecords, timetableRecords: db.timetableRecords, documentRecords: db.documentRecords, cmsPosts: db.cmsPosts, academicResults: db.academicResults };
+        if (scoped) for (const key of Object.keys(payload)) if (key !== 'schoolBankDetails' && !scoped.includes(key)) payload[key] = [];
+        return json(res, 200, payload);
       }
       if (url.pathname === '/api/admin/academic-results' || url.pathname.startsWith('/api/admin/academic-results/')) {
         const parts = url.pathname.split('/').filter(Boolean);
