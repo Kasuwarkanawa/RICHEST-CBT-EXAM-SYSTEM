@@ -165,6 +165,7 @@ function staffPasswordMatches(password, hash) { const parts = String(hash || '')
 const STAFF_ROLES = ['SUPER_ADMIN','ADMIN_OFFICER','EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'];
 function roleCanAccess(session, method, pathname) {
   if (pathname === '/api/admin/session' && method === 'GET') return true;
+  if (/^\\/api\\/admin\\/(staff-accounts|backup|restore|settings)(?:\\/|$)/.test(pathname)) return session.role === 'admin' || session.role === 'SUPER_ADMIN';
   if (session.role === 'admin' || session.role === 'SUPER_ADMIN' || session.role === 'ADMIN_OFFICER') return true;
   const role = session.role;
   if (pathname === '/api/admin/college-data' && method === 'GET') return ['EXAM_OFFICER','CBT_COORDINATOR','ADMISSIONS_OFFICER','ACCOUNTS_OFFICER','CASHIER','LECTURER','STAFF'].includes(role);
@@ -412,6 +413,7 @@ const server = http.createServer(async (req, res) => {
       if (currentSession.forcePasswordChange) return json(res, 403, { error: 'Change your temporary staff password before accessing the portal.' });
       if (!roleCanAccess(currentSession, req.method, url.pathname)) return json(res, 403, { error: 'Your staff role does not have permission to perform this operation.' });
       if (req.method === 'GET' && url.pathname === '/api/admin/session') return json(res, 200, { role: currentSession.role === 'admin' ? 'SUPER_ADMIN' : currentSession.role, email: currentSession.email || ADMIN_EMAIL, staffId: currentSession.staffId || null });
+      if (url.pathname === '/api/admin/staff-accounts' && currentSession.role === 'admin' && req.method === 'GET') return json(res, 200, db.staffAccounts.map(({ passwordHash, ...account }) => account));
       if (url.pathname === '/api/admin/staff-accounts' && currentSession.role === 'admin' && req.method === 'POST') {
         const body = await readBody(req); const staffId = String(body.staffId || ''); const email = String(body.email || '').trim().toLowerCase(); const password = String(body.temporaryPassword || '');
         const staff = db.staff.find(x => x.id === staffId);
@@ -1035,7 +1037,7 @@ const server = http.createServer(async (req, res) => {
           alerts: Array.isArray(incoming.alerts) ? incoming.alerts : [],
           gradeBands: Array.isArray(incoming.gradeBands) ? incoming.gradeBands : []
         };
-        for (const collection of ['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
+        for (const collection of ['faculties','departments','courses','subjects','academicSessions','admissionsApplications','students','staff','staffAccounts','financeRecords','attendanceRecords','timetableRecords','documentRecords','cmsPosts','academicResults']) {
           if (!Array.isArray(db[collection])) db[collection] = [];
         }
         for (const savedAttempt of db.attempts) if (savedAttempt && typeof savedAttempt.id === 'string') attempts.set(savedAttempt.id, savedAttempt);
