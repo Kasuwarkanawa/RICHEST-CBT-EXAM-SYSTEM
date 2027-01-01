@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import type {FormEvent} from 'react';
 import LocalCollegeWorkspace from './LocalCollegeWorkspace';
+import OfflineCbtCoordinatorWorkspace from './OfflineCbtCoordinatorWorkspace';
 
 type StaffRole='ADMIN_OFFICER'|'EXAM_OFFICER'|'CBT_COORDINATOR'|'ADMISSIONS_OFFICER'|'ACCOUNTS_OFFICER'|'CASHIER'|'LECTURER'|'STAFF';
 type StaffSession={token:string;email:string;role:StaffRole;forcePasswordChange:boolean;staff:{id:string;name:string;staffNo:string;designation?:string;departmentId?:string}};
@@ -52,7 +53,7 @@ export default function OfflineStaffPortal({baseUrl,onBack}:Props){
     <section style={{background:'#fff',border:'1px solid #dce5df',borderRadius:14,padding:18,marginBottom:16}}>
      <div style={{fontSize:12,color:'#0f5132',fontWeight:800}}>{session.role.replace(/_/g,' ')}</div><h2 style={{margin:'6px 0'}}>{session.staff.name}</h2><p style={{margin:0,color:'#58675d',fontSize:13}}>{session.staff.designation||'Staff'} · {session.email} · {session.staff.staffNo}</p>
     </section>
-    {supported?<LocalCollegeWorkspace baseUrl={baseUrl} token={session.token} role={session.role}/>:<section style={{background:'#fff',border:'1px solid #dce5df',borderRadius:14,padding:20}}>
+    {session.role==='CBT_COORDINATOR'?<OfflineCbtCoordinatorWorkspace baseUrl={baseUrl} token={session.token}/>:supported?<LocalCollegeWorkspace baseUrl={baseUrl} token={session.token} role={session.role}/>:<section style={{background:'#fff',border:'1px solid #dce5df',borderRadius:14,padding:20}}>
       <h2 style={{marginTop:0}}>Staff profile</h2><p>{myStaff?.name||session.staff.name}</p><p style={{color:'#536459',fontSize:13}}>Your staff account is authenticated. The role-specific {session.role.replace(/_/g,' ').toLowerCase()} workspace is not yet connected to the offline desktop navigation. Access to restricted records remains blocked by the local server.</p>
       {session.role==='CBT_COORDINATOR'&&<p>CBT administration navigation integration is pending.</p>}
     </section>}
