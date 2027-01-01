@@ -31,7 +31,7 @@ Local administrator credentials and student PINs are stored as scrypt hashes. Ne
 - Local administrator setup, login and authenticated local APIs.
 - CBT examination, test, classwork and assignment package management, candidate assignment, student PIN authentication, attempts and result storage.
 - School Main Records: departments, courses, subjects, academic sessions and student records.
-- Staff records with unique staff number/email validation.
+- Staff records with unique staff number/email validation, staff login provisioning, forced first-login password changes, password reset and account deactivation.
 - Approved admission application conversion into a student record and linked CBT candidate, with the initial PIN 0000 flagged for mandatory change at first login.
 - Finance/payment records with amount, status and student-reference validation; editable local school bank details and generated, uniquely numbered invoices linked to student/payment records, with the invoice retaining its payment status at generation time.
 - Attendance record entry with student, date and status validation.
@@ -39,19 +39,21 @@ Local administrator credentials and student PINs are stored as scrypt hashes. Ne
 - Official academic result entry using the institutional policy: C/A out of 30 plus semester examination out of 70, total out of 100. Grade bands: A 70–100, B 60–69, C 50–59, D 45–49, E 40–44, F 0–39.
 - Academic result draft, submit-for-approval, approve/reject workflow, credit-unit weighted semester GPA and cumulative CGPA, and printable student statement.
 - Password-protected encrypted database backup and restore, with integrity/authentication checks before existing data is replaced.
+- Offline CBT Coordinator workspace with candidate/assessment registers, live attempt monitoring, pause/resume/suspend controls and malpractice alert dismissal.
+- Lecturer subject allocation and a restricted Lecturer dashboard. Lecturer access is filtered server-side to allocated subjects, linked courses/students, matching timetable entries and results for allocated subject IDs; result editing/approval and CBT/finance administration are denied.
 
 ## Remaining work before full offline portal parity
 
 This branch is a staged offline conversion, not yet a complete offline copy of every online College Management System module. The following workflows still need implementation and end-to-end verification:
 
 - Public offline new-applicant application form, supporting-document upload, screening and admission offer/letter generation.
-- Full staff/admin role management and granular local permissions.
+- Remaining staff dashboards and workflows for Admin Officer, Exam Officer, Admissions Officer, Accounts Officer and Cashier need further end-to-end verification. Lecturer and CBT Coordinator have dedicated offline workspaces; role-specific access for all roles still needs a complete security review.
 - Complete finance workflow: student-facing invoices and account details, payment approval/role separation, fee allocation and reconciliation. The local administrator bank-details and invoice-generation APIs are implemented; invoice presentation and full role-based approval remain to be completed.
 - Full attendance sessions, bulk class marking, approval and student-facing attendance views.
 - Timetable upload, approval, publication, department/course/level allocation, lecturer assignment and student-facing views.
 - Curriculum import and complete academic course/subject allocation workflows.
 - CMS/news/notices, sample uploads and complete public/student document access; the local Document Issuer now supports PDF/JPEG/PNG/WebP upload, authenticated preview/download, and encrypted backup/restore of attachments.
-- Complete student and staff dashboards, profile editing, notifications and offline document access.
+- Complete student and staff dashboards, profile editing, notifications and offline document access. Lecturer and CBT Coordinator dashboards are now integrated, but other staff workflows remain incomplete.
 - Portable backup/restore of other uploaded files and external assets beyond Document Issuer attachments.
 
 Do not describe these outstanding modules as offline-ready until their local persistence, permissions, UI and offline tests are complete.
