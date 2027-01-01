@@ -322,6 +322,8 @@ test('desktop first-run setup creates a persistent admin credential without a LA
     assert.equal(restoredCollege.courses.length, 1);
     assert.equal(restoredCollege.students.length, 1);
     assert.equal(restoredCollege.staff.length, 1);
+    assert.equal(restoredCollege.staffAccounts.length, 1);
+    assert.equal(JSON.stringify(restoredCollege).includes('passwordHash'), false);
     assert.equal(restoredCollege.financeRecords.length, 1);
     assert.equal(restoredCollege.financeRecords[0].amount, 45000);
     assert.equal(restoredCollege.financeRecords[0].invoice.invoiceNo, invoice.invoiceNo);
