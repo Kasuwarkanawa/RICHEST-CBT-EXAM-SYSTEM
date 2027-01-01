@@ -184,7 +184,7 @@ function roleCanAccess(session, method, pathname) {
     return ['GET','POST','PUT','DELETE'].includes(method);
   }
   if (role === 'EXAM_OFFICER') return pathname.startsWith('/api/admin/academic-results') && !(method === 'POST' && /\/(approve|reject)$/.test(pathname));
-  if (role === 'CBT_COORDINATOR') return ['/api/admin/exams','/api/admin/candidates','/api/admin/monitor'].includes(pathname) || pathname.startsWith('/api/admin/exams/') || pathname.startsWith('/api/admin/candidates/') || pathname.startsWith('/api/admin/attempts/') || pathname.startsWith('/api/admin/alerts/');
+  if (role === 'CBT_COORDINATOR' || role === 'EXAM_OFFICER') return ['/api/admin/data','/api/admin/exams','/api/admin/candidates','/api/admin/monitor'].includes(pathname) || pathname.startsWith('/api/admin/exams/') || pathname.startsWith('/api/admin/candidates/') || pathname.startsWith('/api/admin/attempts/') || pathname.startsWith('/api/admin/alerts/');
   return false;
 }
 function auth(req) {
