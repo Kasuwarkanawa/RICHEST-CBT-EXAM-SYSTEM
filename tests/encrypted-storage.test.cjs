@@ -42,14 +42,17 @@ function launch(port, dataDir, key) {
       RICHEST_DB_ENCRYPTION_KEY: key,
       RICHEST_REQUIRE_ENCRYPTION: '1'
     },
-    stdio: 'ignore'
+    stdio: ['ignore', 'pipe', 'pipe']
   });
 }
 
 async function waitForHealth(baseUrl, child) {
+  let serviceOutput = '';
+  child.stdout.on('data', chunk => { serviceOutput += chunk.toString(); });
+  child.stderr.on('data', chunk => { serviceOutput += chunk.toString(); });
   const deadline = Date.now() + 8000;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error('Encrypted local server exited before becoming healthy.');
+    if (child.exitCode !== null) throw new Error('Encrypted local server exited before becoming healthy (code ' + child.exitCode + ', signal ' + child.signalCode + '). ' + serviceOutput);
     try {
       const response = await fetch(baseUrl + '/api/health');
       if (response.ok) return;
