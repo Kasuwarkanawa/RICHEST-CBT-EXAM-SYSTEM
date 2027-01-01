@@ -432,6 +432,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 405, { error: 'Unsupported academic result operation.' });
       }
       const collegePrefix = '/api/admin/college/';
+      const collegeParts = url.pathname.startsWith(collegePrefix) ? url.pathname.slice(collegePrefix.length).split('/') : [];
       const documentFileMatch = url.pathname.match(/^\/api\/admin\/college\/documentRecords\/([^/]+)\/file$/);
       if (documentFileMatch) {
         const recordId = decodeURIComponent(documentFileMatch[1]);
