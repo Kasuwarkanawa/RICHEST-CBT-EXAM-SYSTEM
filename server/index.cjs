@@ -522,6 +522,29 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'GET' && record.invoice) return json(res, 200, record.invoice);
         return json(res, 404, { error: 'Invoice has not been generated for this payment record.' });
       }
+      const financeStatusMatch = url.pathname.match(/^\\/api\\/admin\\/college\\/financeRecords\\/([^/]+)\\/status$/);
+      if (financeStatusMatch && req.method === 'POST') {
+        const record = db.financeRecords.find(x => x.id === decodeURIComponent(financeStatusMatch[1]));
+        if (!record) return json(res, 404, { error: 'Finance record not found.' });
+        const body = await readBody(req);
+        const nextStatus = String(body.status || '').toUpperCase();
+        const currentStatus = String(record.paymentStatus || 'PENDING').toUpperCase();
+        const allowed = (currentStatus === 'PENDING' && nextStatus === 'SUBMITTED') ||
+          (currentStatus === 'SUBMITTED' && ['APPROVED','REJECTED'].includes(nextStatus)) ||
+          (currentStatus === 'REJECTED' && nextStatus === 'SUBMITTED');
+        if (!allowed) return json(res, 409, { error: 'This payment status transition is not allowed.' });
+        if (nextStatus === 'APPROVED' && !record.receiptAttachment) return json(res, 400, { error: 'Upload and review the payment receipt before approving this payment.' });
+        const note = String(body.note || '').trim().slice(0,500);
+        record.paymentStatus = nextStatus;
+        record.statusHistory = Array.isArray(record.statusHistory) ? record.statusHistory : [];
+        const entry = { from: currentStatus, to: nextStatus, note, actorRole: 'admin', at: new Date().toISOString() };
+        record.statusHistory.push(entry);
+        record.updatedAt = entry.at;
+        if (record.invoice) record.invoice.paymentStatus = nextStatus;
+        audit('finance_payment_status_changed', { financeRecordId: record.id, ...entry });
+        saveDb();
+        return json(res, 200, { id: record.id, paymentStatus: record.paymentStatus, statusHistory: record.statusHistory });
+      }
       const financeReceiptParts = url.pathname.split('/');
       if (financeReceiptParts.length === 7 && financeReceiptParts[1] === 'api' && financeReceiptParts[2] === 'admin' && financeReceiptParts[3] === 'college' && financeReceiptParts[4] === 'financeRecords' && financeReceiptParts[6] === 'receipt') {
         const recordId = decodeURIComponent(financeReceiptParts[5]);
@@ -701,7 +724,7 @@ const server = http.createServer(async (req, res) => {
             const amount = Number(body.amount ?? current.amount);
             if (!Number.isFinite(amount) || amount <= 0) return json(res, 400, { error: 'A valid payment amount greater than zero is required.' });
             const status = String(body.paymentStatus ?? current.paymentStatus ?? 'PENDING').toUpperCase();
-            if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status)) return json(res, 400, { error: 'Invalid payment status.' });
+            if (!['PENDING','SUBMITTED','APPROVED','REJECTED'].includes(status) || status !== String(current.paymentStatus || 'PENDING').toUpperCase()) return json(res, 400, { error: 'Payment status must be changed through the review workflow.' });
             next.amount = amount; next.paymentStatus = status;
           }
           if (collection === 'documentRecords') {
