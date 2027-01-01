@@ -492,9 +492,9 @@ const server = http.createServer(async (req, res) => {
           const body = await readBody(req);
           const bankName = String(body.bankName || '').trim().slice(0,100);
           const accountName = String(body.accountName || '').trim().slice(0,120);
-          const accountNumber = String(body.accountNumber || '').replace(/\\s+/g,'');
+          const accountNumber = String(body.accountNumber || '').replace(/\s+/g,'');
           const instructions = String(body.instructions || '').trim().slice(0,1000);
-          if (!bankName || !accountName || !/^\\d{10}$/.test(accountNumber)) return json(res, 400, { error: 'Enter a bank name, account name and valid 10-digit account number.' });
+          if (!bankName || !accountName || !/^\d{10}$/.test(accountNumber)) return json(res, 400, { error: 'Enter a bank name, account name and valid 10-digit account number.' });
           db.schoolBankDetails = { bankName, accountName, accountNumber, instructions, updatedAt: new Date().toISOString() };
           audit('school_bank_details_updated', { bankName, accountNumberLast4: accountNumber.slice(-4) });
           saveDb();
